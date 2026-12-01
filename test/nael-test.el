@@ -1398,6 +1398,55 @@ theorem short : 1 + 1 = 2 := by decide
           (should (get-text-property 0 'nael-test (plist-get (car items) :name))))
       (delete-file file))))
 
+;;;; Interactive "All messages":
+
+(ert-deftest nael-test-infoview-all-messages ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (nael-test-with-buffer "#check 1\n#check 2\n"
+    (setq nael-eglot-diagnostics
+          (list (list :range '(:start (:line 0 :character 0) :end (:line 0 :character 6))
+                      :severity 3 :message "plain")))
+    (let ((src (current-buffer))
+          (all (vector (list :range '(:start (:line 1 :character 0)
+                                      :end (:line 1 :character 6))
+                             :severity 3
+                             :message (list :tag (vector (list :expr nael-test--code)
+                                                         '(:text "2 * a = b")))))))
+      ;; Interactive messages replace the plain ones in "All messages".
+      (nael-infoview--render src 1 nil nil nil all)
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-search "All messages (1)\n  2:1 info\n    2 * a = b"
+                               (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "All messages")
+        (should-not (search-forward "plain" nil t))
+        (goto-char (point-min))
+        (search-forward "2 * a = b")
+        (should (nael-rpc-subexprs-at (- (point) 3))))
+      ;; Without them, the plain ones.
+      (nael-infoview--render src 1 nil nil)
+      (with-current-buffer nael-infoview-buffer-name
+        (goto-char (point-min))
+        (search-forward "All messages")
+        (should (search-forward "plain" nil t)))
+      ;; The cache is valid until the buffer or its diagnostics change.
+      (let ((nael-infoview--all-messages nil)
+            (released nil))
+        (cl-letf (((symbol-function 'nael-rpc-release)
+                   (lambda (_buffer refs) (setq released refs))))
+          (nael-infoview--cache-all-messages
+           (nael-infoview--all-messages-key src) all)
+          (should (eq (nael-infoview--cached-all-messages src) all))
+          (setq nael-eglot-diagnostics (copy-sequence nael-eglot-diagnostics))
+          (should-not (nael-infoview--cached-all-messages src))
+          (nael-infoview--cache-all-messages (nael-infoview--all-messages-key src) all)
+          (insert " ")
+          (should-not (nael-infoview--cached-all-messages src))
+          (nael-infoview-forget-all-messages)
+          (should (equal released '((:p "4") (:p "3") (:p "2") (:p "1"))))
+          (should-not nael-infoview--all-messages))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

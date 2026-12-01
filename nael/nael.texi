@@ -135,7 +135,7 @@ Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or
 @item
 Hypothesis filters@comma{} for goals cluttered by instances as in Mathlib: @samp{f i} hides instance hypotheses (@samp{inst✝ : Ring R})@comma{} @samp{f t} type hypotheses (@samp{α : Type u})@comma{} @samp{f a} inaccessible hypotheses (names with @samp{✝})@comma{} @samp{f l} the values of let-bound hypotheses@comma{} and @samp{f c} shows everything again.  Goals then say how many hypotheses are hidden@comma{} and the header line lists the active filters.
 @item
-Messages at point are interactive too: their terms show their types like goals do@comma{} and traces (e.g. from @code{set_option trace.Meta.synthInstance true in}) are trees you expand and collapse with @samp{RET} or a click on @samp{▶}.  Expanded traces stay expanded as the infoview refreshes.  In Flymake and inline messages@comma{} traces are summarized as “N trace messages”.
+Messages are interactive too@comma{} both those at point and all messages of the file: their terms show their types like goals do@comma{} and traces (e.g. from @code{set_option trace.Meta.synthInstance true in}) are trees you expand and collapse with @samp{RET} or a click on @samp{▶}.  Expanded traces stay expanded as the infoview refreshes.  All messages are fetched again only when the file or its diagnostics change.  In Flymake and inline messages@comma{} traces are summarized as “N trace messages”.
 @item
 Goal diffs: with point after a tactic@comma{} the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic@comma{} the parts that it will change are highlighted in red.
 @item
@@ -493,6 +493,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 @item
 Bind the call hierarchy to @samp{C-c C-j} and label the unnamed uses that Lean reports with their source line.
 @item

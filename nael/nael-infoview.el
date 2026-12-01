@@ -178,6 +178,12 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
 (defvar nael-infoview--last-render nil
   "Arguments of the last call of `nael-infoview--render'.")
 
+(defvar nael-infoview--all-messages nil
+  "Cache of the interactive messages of a whole file.
+A list (BUFFER TICK DIAGNOSTICS MESSAGES REFS): MESSAGES were fetched
+when BUFFER had the modification TICK and the plain DIAGNOSTICS, and
+hold the server references REFS.")
+
 (defvar nael-infoview--solved 0
   "Number of goals that the tactic line before point solved.")
 
@@ -707,13 +713,15 @@ with +."
              (<= (line-number-at-pos beg) line (line-number-at-pos end))))
          nael-eglot-diagnostics)))))
 
-(defun nael-infoview--render (buffer pos goals term-goal &optional messages)
+(defun nael-infoview--render (buffer pos goals term-goal &optional messages all)
   "Render the infoview for POS in BUFFER, with GOALS and TERM-GOAL.
 GOALS is nil outside tactic blocks, and otherwise a sequence of plain
 goals (strings) or interactive goals (plists).  TERM-GOAL is nil, a
 string or an interactive goal.  MESSAGES is nil or a vector of the
-interactive messages at POS, which replace the plain ones."
-  (setq nael-infoview--last-render (list buffer pos goals term-goal messages))
+interactive messages at POS, which replace the plain ones, and ALL is
+nil or a vector of all interactive messages of BUFFER."
+  (setq nael-infoview--last-render
+        (list buffer pos goals term-goal messages all))
   (with-current-buffer (nael-infoview--buffer)
     (let* ((inhibit-read-only t)
            (folded (save-excursion
@@ -730,7 +738,10 @@ interactive messages at POS, which replace the plain ones."
                                  (append messages nil))
                    (nael-infoview--diagnostics-at buffer pos)))
            (all (seq-remove #'nael-eglot-diagnostic-silent-p
-                            (buffer-local-value 'nael-eglot-diagnostics buffer)))
+                            (if all
+                                (append all nil)
+                              (buffer-local-value 'nael-eglot-diagnostics
+                                                  buffer))))
            (line (with-current-buffer buffer
                    (save-restriction (widen) (line-number-at-pos pos)))))
       (erase-buffer)
@@ -812,19 +823,27 @@ Call CALLBACK with the goals and the expected type."
 Call CALLBACK with the goals, the expected type and the messages.  If
 the server does not respond to the remote procedure calls, fall back to
 the plain goals and messages."
-  (let ((pending 3) failed goals term-goal messages)
+  (let* ((all (and nael-eglot-interactive-messages
+                   nael-infoview-show-all-messages
+                   (nael-infoview--cached-all-messages buffer)))
+         (fetch-all (and nael-eglot-interactive-messages
+                         nael-infoview-show-all-messages
+                         (not all)))
+         (pending (if fetch-all 4 3))
+         failed goals term-goal messages)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
-                  (cond
-                   (failed (nael-infoview--fetch-plain buffer pos callback))
-                   (nael-infoview-goal-markers
-                    (nael-infoview--mark-goal-changes
-                     buffer pos goals
-                     (lambda (goals solved)
-                       (setq nael-infoview--solved solved)
-                       (funcall callback goals term-goal messages))))
-                   (t (setq nael-infoview--solved 0)
-                      (funcall callback goals term-goal messages)))))
+                  (let ((all (and all (if (eq all 'none) nil all))))
+                    (cond
+                     (failed (nael-infoview--fetch-plain buffer pos callback))
+                     (nael-infoview-goal-markers
+                      (nael-infoview--mark-goal-changes
+                       buffer pos goals
+                       (lambda (goals solved)
+                         (setq nael-infoview--solved solved)
+                         (funcall callback goals term-goal messages all))))
+                     (t (setq nael-infoview--solved 0)
+                        (funcall callback goals term-goal messages all))))))
               (fail () (setq failed t)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
                      (lambda (r) (setq goals (plist-get r :goals)) (done))
@@ -842,7 +861,49 @@ the plain goals and messages."
                          (list :lineRange (list :start line :end (1+ line)))
                          (lambda (r) (setq messages (or r [])) (done))
                          ;; Plain messages are a fine fallback.
-                         #'done))))))
+                         #'done)))
+      (when fetch-all
+        (let ((key (nael-infoview--all-messages-key buffer)))
+          (nael-rpc-call buffer pos "Lean.Widget.getInteractiveDiagnostics"
+                         ;; Without a line range: all of them.
+                         (make-hash-table)
+                         (lambda (r)
+                           (setq all (nael-infoview--cache-all-messages
+                                      key (or r [])))
+                           (done))
+                         (lambda () (setq all 'none) (done))))))))
+
+(defun nael-infoview--all-messages-key (buffer)
+  "Return the state of BUFFER that its messages depend on."
+  (list buffer
+        (buffer-chars-modified-tick buffer)
+        (buffer-local-value 'nael-eglot-diagnostics buffer)))
+
+(defun nael-infoview--cached-all-messages (buffer)
+  "Return the cached interactive messages of BUFFER, if still current."
+  (pcase nael-infoview--all-messages
+    (`(,b ,tick ,diagnostics ,messages ,_refs)
+     (and (eq b buffer)
+          (= tick (buffer-chars-modified-tick buffer))
+          (eq diagnostics (buffer-local-value 'nael-eglot-diagnostics buffer))
+          messages))))
+
+(defun nael-infoview--cache-all-messages (key messages)
+  "Cache MESSAGES for KEY, see `nael-infoview--all-messages-key'.
+Release the references of the messages cached before.  Return MESSAGES."
+  (nael-infoview-forget-all-messages)
+  (pcase-let ((`(,buffer ,tick ,diagnostics) key))
+    (setq nael-infoview--all-messages
+          (list buffer tick diagnostics messages
+                (nael-rpc-collect-refs messages))))
+  messages)
+
+(defun nael-infoview-forget-all-messages ()
+  "Forget the cached messages of a file and release their references."
+  (pcase nael-infoview--all-messages
+    (`(,buffer ,_ ,_ ,_ ,refs)
+     (nael-rpc-release buffer refs)))
+  (setq nael-infoview--all-messages nil))
 
 (defun nael-infoview--other-side (buffer pos)
   "Return the other side of the tactic line at POS in BUFFER.
@@ -961,7 +1022,9 @@ Call CALLBACK with the marked goals and the number of solved goals."
                      #'nael-infoview--fetch-interactive
                    #'nael-infoview--fetch-plain)
                  buffer pos
-                 (lambda (goals term-goal &optional messages)
+                 (lambda (goals term-goal &optional messages all)
+                   ;; The references of ALL are cached and released
+                   ;; separately.
                    (let ((refs (nael-rpc-collect-refs
                                 (list :g goals :t term-goal :m messages))))
                      (if (and (= generation nael-infoview--generation)
@@ -970,7 +1033,7 @@ Call CALLBACK with the marked goals and the number of solved goals."
                            (nael-infoview--release-refs buffer refs)
                            (clrhash nael-infoview--lazy-traces)
                            (nael-infoview--render buffer pos goals term-goal
-                                                  messages))
+                                                  messages all))
                        (nael-rpc-release buffer refs)))))))))
 
 (defun nael-infoview--schedule ()
