@@ -635,6 +635,26 @@ Return nil if the line should be left alone, e.g. inside a comment."
         (nael--alternative-indentation "_ "))
        ((not (save-excursion (nael--previous-code-line)))
         0)
+       ;; After a blank line, an empty line or a comment most likely
+       ;; starts something new at the top level: Lean code rarely has
+       ;; blank lines within declarations.  Repeated indentation still
+       ;; offers the deeper columns.
+       ((and (or (string-blank-p code) (string-prefix-p "--" code))
+             (save-excursion
+               (and (zerop (forward-line -1))
+                    (looking-at-p "[ \t]*$"))))
+        0)
+       ;; Below a comment, an empty line or comment aligns with it.
+       ((and (or (string-blank-p code) (string-prefix-p "--" code))
+             (save-excursion
+               (and (zerop (forward-line -1))
+                    (not (looking-at-p "[ \t]*$"))
+                    (not (nael--code-line-p)))))
+        (save-excursion
+          (forward-line -1)
+          (goto-char (or (nth 8 (nael--ppss (line-beginning-position)))
+                         (progn (back-to-indentation) (point))))
+          (current-indentation)))
        (t
         (save-excursion
           (nael--previous-code-line)

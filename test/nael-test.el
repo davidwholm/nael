@@ -224,6 +224,35 @@ def f (n : Nat) : Nat :=
       (nael-indent-line)
       (should (= (current-indentation) 2)))))
 
+(ert-deftest nael-test-indent-after-blank-line ()
+  ;; Right after a proof, the next line continues it.
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n¦"
+    (should (= (nael-calculate-indentation) 2)))
+  ;; After a blank line, an empty line or comment starts at the top level.
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\n¦"
+    (should (= (nael-calculate-indentation) 0)))
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\n  ¦-- note"
+    (should (= (nael-calculate-indentation) 0)))
+  ;; Below a comment, an empty line aligns with the comment.
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\n-- note\n¦"
+    (should (= (nael-calculate-indentation) 0)))
+  (nael-test-with-buffer "theorem t : True := by\n  -- first\n¦"
+    (should (= (nael-calculate-indentation) 2)))
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\n/-- A doc\n  comment. -/\n¦"
+    (should (= (nael-calculate-indentation) 0)))
+  ;; Code after a blank line still continues the block.
+  (nael-test-with-buffer "theorem t : True := by\n  skip\n\n¦trivial"
+    (should (= (nael-calculate-indentation) 2)))
+  ;; Repeated TAB offers the deeper column.
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\n¦"
+    (let ((this-command 'indent-for-tab-command)
+          (last-command nil))
+      (nael-indent-line)
+      (should (= (current-indentation) 0))
+      (setq last-command 'indent-for-tab-command)
+      (nael-indent-line)
+      (should (> (current-indentation) 0)))))
+
 (ert-deftest nael-test-indent-region-keeps-plausible ()
   (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n  exact this\n"
     (let ((before (buffer-string)))

@@ -395,6 +395,9 @@ list.
    Navigation and editing:
 
    • ‘TAB’ indents.  Repeat it to cycle through other plausible columns.
+     A new line continues the block above it, except after a blank line,
+     where it starts at the top level, and below a comment, which it
+     aligns with.
    • ‘C-M-a’ / ‘C-M-e’ move to the beginning or end of a declaration,
      including its doc comment and attributes.
    • ‘M-g i’ (‘imenu’) jumps to a declaration.
@@ -593,6 +596,9 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Indentation: after a blank line, a new line starts at the top level
+     instead of continuing the declaration above; below a comment, it
+     aligns with the comment.
    • ElDoc leaves the goals to the infoview while it is displayed, and
      shows the documentation and diagnostics at point
      (‘nael-eglot-eldoc-goals’).
@@ -754,17 +760,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration21548
-Node: Installation25305
-Node: Development26364
-Node: Changelog28044
-Node: Version 090 (unreleased)28540
-Node: Version 082 from 2026-02-2235129
-Node: Version 080 from 2026-12-1635522
-Node: Version 070 from 2025-12-1536167
-Node: Version 062 from 2025-11-3036766
-Node: Version 060 from 2025-11-3037119
-Node: License and Credits38217
+Node: Configuration21708
+Node: Installation25465
+Node: Development26524
+Node: Changelog28204
+Node: Version 090 (unreleased)28700
+Node: Version 082 from 2026-02-2235464
+Node: Version 080 from 2026-12-1635857
+Node: Version 070 from 2025-12-1536502
+Node: Version 062 from 2025-11-3037101
+Node: Version 060 from 2025-11-3037454
+Node: License and Credits38552
 
 End Tag Table
 

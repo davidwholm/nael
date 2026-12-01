@@ -281,7 +281,7 @@ Navigation and editing:
 
 @itemize
 @item
-@samp{TAB} indents.  Repeat it to cycle through other plausible columns.
+@samp{TAB} indents.  Repeat it to cycle through other plausible columns.  A new line continues the block above it@comma{} except after a blank line@comma{} where it starts at the top level@comma{} and below a comment@comma{} which it aligns with.
 @item
 @samp{C-M-a} / @samp{C-M-e} move to the beginning or end of a declaration@comma{} including its doc comment and attributes.
 @item
@@ -435,6 +435,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Indentation: after a blank line@comma{} a new line starts at the top level instead of continuing the declaration above; below a comment@comma{} it aligns with the comment.
 @item
 ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows the documentation and diagnostics at point (@code{nael-eglot-eldoc-goals}).
 @item

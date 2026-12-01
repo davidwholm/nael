@@ -141,7 +141,7 @@ Build:
 
 Navigation and editing:
 
-- =TAB= indents.  Repeat it to cycle through other plausible columns.
+- =TAB= indents.  Repeat it to cycle through other plausible columns.  A new line continues the block above it, except after a blank line, where it starts at the top level, and below a comment, which it aligns with.
 - =C-M-a= / =C-M-e= move to the beginning or end of a declaration, including its doc comment and attributes.
 - =M-g i= (~imenu~) jumps to a declaration.
 - =M-;= (~comment-dwim~) comments with =--=; see ~nael-comment-use-block~.
@@ -241,6 +241,7 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Indentation: after a blank line, a new line starts at the top level instead of continuing the declaration above; below a comment, it aligns with the comment.
 - ElDoc leaves the goals to the infoview while it is displayed, and shows the documentation and diagnostics at point (~nael-eglot-eldoc-goals~).
 - Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake, =sorry= warnings marked only in the fringe and not counted, and the infoview's “All messages” folded with a summary by severity.
 - Add integration tests that run against a real Lean server (=make integration=).
