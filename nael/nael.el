@@ -986,6 +986,24 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (require 'nael-input)
   (call-interactively #'nael-input-describe-at-point))
 
+;; Commands of other Nael libraries, loaded on first use:
+(autoload 'nael-infoview "nael-infoview"
+  "Toggle the Lean infoview, which shows goals and messages at point." t)
+(autoload 'nael-eval "nael-commands"
+  "Evaluate an expression with #eval in the context of point." t)
+(autoload 'nael-check "nael-commands"
+  "Show the type of an expression with #check in the context of point." t)
+(autoload 'nael-reduce "nael-commands"
+  "Reduce an expression with #reduce in the context of point." t)
+(autoload 'nael-print-axioms "nael-commands"
+  "Show the axioms that a declaration depends on." t)
+(autoload 'nael-run-command "nael-commands"
+  "Run a hash command in the context of point." t)
+(autoload 'nael-toggle-inline-messages "nael-commands"
+  "Toggle the display of inline messages in the current buffer." t)
+(autoload 'nael-input-insert "nael-input"
+  "Insert a Lean symbol chosen with completion." t)
+
 (defvar-keymap nael-mode-map
   :doc "Keymap for `nael-mode'."
   "<remap> <display-local-help>" #'eldoc-doc-buffer
@@ -994,7 +1012,11 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-c" #'project-compile
   "C-c C-d" #'nael-restart-file
   "C-c C-e" #'eglot
+  "C-c C-i" #'nael-infoview
   "C-c C-k" #'nael-describe-input-at-point
+  "C-c C-p" #'nael-print-axioms
+  "C-c C-t" #'nael-check
+  "C-c C-v" #'nael-eval
   "C-c C-r" (if (fboundp 'refactor-rename) #'refactor-rename 'eglot-rename)
   "C-c C-x" #'nael-compile-file)
 
@@ -1006,11 +1028,20 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Code actions" (call-interactively (keymap-lookup nael-mode-map "C-c C-a"))]
     ["Rename symbol" (call-interactively (keymap-lookup nael-mode-map "C-c C-r"))]
     "---"
+    ["Toggle infoview" nael-infoview]
+    ["Evaluate expression (#eval)" nael-eval]
+    ["Type of expression (#check)" nael-check]
+    ["Reduce expression (#reduce)" nael-reduce]
+    ["Axioms of declaration" nael-print-axioms]
+    ["Run hash command" nael-run-command]
+    ["Toggle inline messages" nael-toggle-inline-messages]
+    "---"
     ["Elaborate file with Lean" nael-compile-file]
     ["Build project (lake build)" nael-lake-build]
     "---"
     ["Show goals and docs" eldoc-doc-buffer]
     ["Describe input of char at point" nael-describe-input-at-point]
+    ["Insert symbol by name" nael-input-insert]
     ["Toggle input method" toggle-input-method]
     "---"
     ["Customize Nael" (customize-group 'nael)]))
@@ -1099,7 +1130,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
 
 ;; Only after `provide', because these files require `nael'.
 (with-eval-after-load 'eglot
-  (require 'nael-eglot))
+  (require 'nael-eglot)
+  (require 'nael-commands))
 
 (with-eval-after-load 'tempel
   (require 'nael-tempel))

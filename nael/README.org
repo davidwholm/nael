@@ -14,7 +14,8 @@ Features:
 - Syntax highlighting for Lean 4, including doc comments, attributes, hash commands like =#check= and =#eval=, and the language server's semantic tokens.
 - Indentation that knows tactic blocks, focusing dots, =match= and =induction= alternatives, =calc= steps, =where= clauses and Mathlib's signature style.  Pressing =TAB= repeatedly cycles through other plausible columns.
 - The =\=-prefixed Unicode input method of the official VS Code extension, e.g. =\a= → α, =\forall= → ∀ and =\<>= → ⟨⟩ with point in between.
-- Goals and expected types at point in ElDoc, akin to the “[[https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview][info view]]” of VS Code.  Results of =#eval=, =#check= and friends show up as Flymake notes.
+- An infoview window, akin to the “[[https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview][info view]]” of VS Code, that follows point and shows all goals, the expected type and the messages.  Goals are also shown through ElDoc.
+- Results of =#eval=, =#check= and friends are displayed at the end of their line.  Commands such as ~nael-eval~ and ~nael-print-axioms~ run hash commands in the context of point without editing your file.
 - File processing progress in the fringe and mode line.
 - Detection of the project root, also for files of dependencies in =.lake/packages=.
 - Tempel templates for declarations, tactics and commands.
@@ -41,7 +42,16 @@ Language server (via Eglot):
 - =M-.= and =M-?= find definitions and references, as usual with Eglot.
 - =C-x `= (~next-error~) jumps to the next error.
 
-Hash commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output appears as a Flymake note on the command, shown in the echo area when point is on it and in =C-h .=.
+Infoview:
+
+- =C-c C-i= (~nael-infoview~) toggles a side window that follows point.  It shows the tactic state with all goals and their case names, the expected type, the messages at point, and all messages of the file.
+- In the infoview, =TAB= folds a section, =RET= visits the message at point, =p= (~nael-infoview-pin~) pins the view to the current position while you edit elsewhere, =g= refreshes, and =q= closes it.
+
+Hash commands:
+
+- Commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output is displayed at the end of their line, e.g. =#eval 6 * 7  ⇒ 42=.  =M-x nael-toggle-inline-messages= turns that off; see also ~nael-inline-severities~.
+- =C-c C-v= (~nael-eval~) evaluates an expression, =C-c C-t= (~nael-check~) shows the type of an expression (default: the symbol at point), and =M-x nael-reduce= reduces one.  =C-c C-p= (~nael-print-axioms~) shows the axioms the current declaration depends on; =sorryAx= means it is unfinished.  =M-x nael-run-command= runs any hash command.
+- These commands do not edit your file.  They copy it, up to the end of the current declaration, into a hidden scratch file =.lake/nael/Scratch.lean= of the same project and append the command.  So everything in scope at point is available: imports, =open=, namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file, so repeated commands are fast.  Short output goes to the echo area, longer output to the =*Lean Output*= buffer.
 
 Unicode input (via Quail):
 
@@ -77,6 +87,8 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-eglot-server-command~: the server command, if the automatic choice does not suit you.
 - ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
 - ~nael-eglot-restart-on-stale-dependency~: restart automatically when imports change.
+- ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
+- ~nael-inline-messages~, ~nael-inline-severities~ and ~nael-inline-max-width~: inline display of messages.
 
 Bind custom keys in ~nael-mode-map~:
 
@@ -194,6 +206,9 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Navigation by declaration includes doc comments and attributes; Imenu groups declarations; Outline support.
 - Remove the ~nael-lsp~ package and the ~nael-abbrev~ and ~nael-skeleton~ libraries.
 - Add an ERT test suite.
+- Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
+- Display the output of =#eval=, =#check= and other hash commands at the end of their line (=nael-commands.el=).
+- Add ~nael-eval~, ~nael-check~, ~nael-reduce~, ~nael-print-axioms~ and ~nael-run-command~, which run hash commands in the context of point via a hidden scratch file.
 
 ** Version 0.8.2 from 2026-02-22
 

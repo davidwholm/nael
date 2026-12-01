@@ -228,6 +228,41 @@ Use this after changing a file that the current file imports."
                (substitute-command-keys
                 "\\<nael-mode-map>\\[nael-restart-file]")))))
 
+;;;; Diagnostics:
+
+;; Eglot hands diagnostics to Flymake, which drops Lean's extensions
+;; (`fullRange', `isSilent', `leanTags').  Keep the raw diagnostics too,
+;; for the infoview and for inline messages.
+
+(defvar-local nael-eglot-diagnostics nil
+  "The Lean server's latest diagnostics for this buffer.
+A list of LSP Diagnostic plists.")
+
+(defvar nael-eglot-diagnostics-functions nil
+  "Abnormal hook run after the diagnostics of a buffer changed.
+Each function is called with the buffer as argument.")
+
+(cl-defmethod eglot-handle-notification :after
+  ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
+   &key uri diagnostics &allow-other-keys)
+  "Remember the DIAGNOSTICS of URI and run `nael-eglot-diagnostics-functions'."
+  (when-let* ((buffer (find-buffer-visiting (eglot-uri-to-path uri))))
+    (with-current-buffer buffer
+      (setq nael-eglot-diagnostics (append diagnostics nil)))
+    (run-hook-with-args 'nael-eglot-diagnostics-functions buffer)))
+
+(defun nael-eglot-diagnostic-region (diagnostic &optional full)
+  "Return the region (BEG . END) of DIAGNOSTIC in the current buffer.
+If FULL is non-nil, prefer Lean's `fullRange' extension."
+  (save-restriction
+    (widen)
+    (eglot-range-region (or (and full (plist-get diagnostic :fullRange))
+                            (plist-get diagnostic :range)))))
+
+(defun nael-eglot-diagnostic-silent-p (diagnostic)
+  "Return non-nil if Lean marked DIAGNOSTIC as not to be displayed inline."
+  (eq (plist-get diagnostic :isSilent) t))
+
 ;;;; ElDoc:
 
 (defface nael-eglot-eldoc-header
@@ -235,14 +270,30 @@ Use this after changing a file that the current file imports."
   "Face for section headers in Nael's ElDoc documentation."
   :group 'nael-eglot)
 
+(defun nael-eglot-request-at (buffer pos method callback)
+  "Send position request METHOD for POS in BUFFER to the Lean server.
+Call CALLBACK with the result, or with nil on error or timeout.
+Return non-nil if the request was sent."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when-let* (((eglot-managed-p))
+                  (server (eglot-current-server)))
+        (let ((params (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char pos)
+                          (eglot--TextDocumentPositionParams))))
+              (fail (lambda (&rest _) (funcall callback nil))))
+          (jsonrpc-async-request server method params
+                                 :success-fn callback
+                                 :error-fn fail
+                                 :timeout-fn fail)
+          t)))))
+
 (defun nael-eglot--request (method callback)
   "Send METHOD at point to the server, call CALLBACK with the result."
-  (when-let* ((server (eglot-current-server)))
-    (jsonrpc-async-request
-     server method (eglot--TextDocumentPositionParams)
-     :success-fn callback
-     :error-fn #'ignore
-     :timeout-fn #'ignore)))
+  (nael-eglot-request-at (current-buffer) (point) method
+                         (lambda (result) (when result (funcall callback result)))))
 
 (defun nael-eglot--indent (string)
   "Indent all lines of STRING by two columns."
@@ -342,7 +393,9 @@ For `eglot-managed-mode-hook'."
     (remove-hook 'eldoc-documentation-functions #'nael-eglot-eldoc-term-goal t)
     (setq nael-eglot--progress nil)
     (nael-eglot--progress-redisplay (current-buffer))
-    (kill-local-variable 'mode-line-process))))
+    (kill-local-variable 'mode-line-process)
+    (setq nael-eglot-diagnostics nil)
+    (run-hook-with-args 'nael-eglot-diagnostics-functions (current-buffer)))))
 
 (provide 'nael-eglot)
 

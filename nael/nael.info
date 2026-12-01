@@ -34,10 +34,14 @@ and works well with Corfu and Tempel (https://github.com/minad/tempel).
    • The ‘\’-prefixed Unicode input method of the official VS Code
      extension, e.g.  ‘\a’ → α, ‘\forall’ → ∀ and ‘\<>’ → ⟨⟩ with point
      in between.
-   • Goals and expected types at point in ElDoc, akin to the “info view
+   • An infoview window, akin to the “info view
      (https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview)”
-     of VS Code.  Results of ‘#eval’, ‘#check’ and friends show up as
-     Flymake notes.
+     of VS Code, that follows point and shows all goals, the expected
+     type and the messages.  Goals are also shown through ElDoc.
+   • Results of ‘#eval’, ‘#check’ and friends are displayed at the end
+     of their line.  Commands such as ‘nael-eval’ and
+     ‘nael-print-axioms’ run hash commands in the context of point
+     without editing your file.
    • File processing progress in the fringe and mode line.
    • Detection of the project root, also for files of dependencies in
      ‘.lake/packages’.
@@ -113,10 +117,38 @@ Language server (via Eglot):
      Eglot.
    • ‘C-x `’ (‘next-error’) jumps to the next error.
 
-   Hash commands such as ‘#check’, ‘#eval’, ‘#print’, ‘#reduce’ and
-‘#synth’ are elaborated by the server as you type.  Their output appears
-as a Flymake note on the command, shown in the echo area when point is
-on it and in ‘C-h .’.
+   Infoview:
+
+   • ‘C-c C-i’ (‘nael-infoview’) toggles a side window that follows
+     point.  It shows the tactic state with all goals and their case
+     names, the expected type, the messages at point, and all messages
+     of the file.
+   • In the infoview, ‘TAB’ folds a section, ‘RET’ visits the message at
+     point, ‘p’ (‘nael-infoview-pin’) pins the view to the current
+     position while you edit elsewhere, ‘g’ refreshes, and ‘q’ closes
+     it.
+
+   Hash commands:
+
+   • Commands such as ‘#check’, ‘#eval’, ‘#print’, ‘#reduce’ and
+     ‘#synth’ are elaborated by the server as you type.  Their output is
+     displayed at the end of their line, e.g.  ‘#eval 6 * 7 ⇒ 42’.  ‘M-x
+     nael-toggle-inline-messages’ turns that off; see also
+     ‘nael-inline-severities’.
+   • ‘C-c C-v’ (‘nael-eval’) evaluates an expression, ‘C-c C-t’
+     (‘nael-check’) shows the type of an expression (default: the symbol
+     at point), and ‘M-x nael-reduce’ reduces one.  ‘C-c C-p’
+     (‘nael-print-axioms’) shows the axioms the current declaration
+     depends on; ‘sorryAx’ means it is unfinished.  ‘M-x
+     nael-run-command’ runs any hash command.
+   • These commands do not edit your file.  They copy it, up to the end
+     of the current declaration, into a hidden scratch file
+     ‘.lake/nael/Scratch.lean’ of the same project and append the
+     command.  So everything in scope at point is available: imports,
+     ‘open’, namespaces and the declarations above.  Lean only
+     re-elaborates the changed end of the scratch file, so repeated
+     commands are fast.  Short output goes to the echo area, longer
+     output to the ‘*Lean Output*’ buffer.
 
    Unicode input (via Quail):
 
@@ -174,6 +206,10 @@ Notable ones:
    • ‘nael-eglot-show-progress’ and ‘nael-eglot-semantic-tokens’.
    • ‘nael-eglot-restart-on-stale-dependency’: restart automatically
      when imports change.
+   • ‘nael-infoview-display-action’: where the infoview window appears
+     (a side window on the right by default).
+   • ‘nael-inline-messages’, ‘nael-inline-severities’ and
+     ‘nael-inline-max-width’: inline display of messages.
 
    Bind custom keys in ‘nael-mode-map’:
 
@@ -376,6 +412,14 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
    • Remove the ‘nael-lsp’ package and the ‘nael-abbrev’ and
      ‘nael-skeleton’ libraries.
    • Add an ERT test suite.
+   • Add the infoview (‘nael-infoview.el’): a window following point
+     with all goals, the expected type, messages at point and all
+     messages, foldable sections, visiting messages and pinning.
+   • Display the output of ‘#eval’, ‘#check’ and other hash commands at
+     the end of their line (‘nael-commands.el’).
+   • Add ‘nael-eval’, ‘nael-check’, ‘nael-reduce’, ‘nael-print-axioms’
+     and ‘nael-run-command’, which run hash commands in the context of
+     point via a hidden scratch file.
 
 
 File: nael.info,  Node: Version 082 from 2026-02-22,  Next: Version 080 from 2026-12-16,  Prev: Version 090 (unreleased fork),  Up: Changelog
@@ -466,25 +510,25 @@ GPL-3.0.
 
 Tag Table:
 Node: Top192
-Node: Get Started2832
-Node: Usage3385
-Node: Configuration6471
-Node: Installation7554
-Node: Installation of this Fork7773
-Node: Installation from Melpa8366
-Node: Installation from Sources9446
-Node: Manual Installation9677
-Node: Installation via package-vc10488
-Ref: Installation via package-vc-selected-packages11161
-Ref: Installation via use-package vc12023
-Node: Changelog12669
-Node: Version 090 (unreleased fork)13180
-Node: Version 082 from 2026-02-2214897
-Node: Version 080 from 2026-12-1615295
-Node: Version 070 from 2025-12-1515940
-Node: Version 062 from 2025-11-3016539
-Node: Version 060 from 2025-11-3016892
-Node: License and Maintenance17990
+Node: Get Started3087
+Node: Usage3640
+Node: Configuration8252
+Node: Installation9588
+Node: Installation of this Fork9807
+Node: Installation from Melpa10400
+Node: Installation from Sources11480
+Node: Manual Installation11711
+Node: Installation via package-vc12522
+Ref: Installation via package-vc-selected-packages13195
+Ref: Installation via use-package vc14057
+Node: Changelog14703
+Node: Version 090 (unreleased fork)15214
+Node: Version 082 from 2026-02-2217474
+Node: Version 080 from 2026-12-1617872
+Node: Version 070 from 2025-12-1518517
+Node: Version 062 from 2025-11-3019116
+Node: Version 060 from 2025-11-3019469
+Node: License and Maintenance20567
 
 End Tag Table
 

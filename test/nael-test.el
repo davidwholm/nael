@@ -388,6 +388,103 @@ def c := 3"
                "by\n  induction  with\n  | zero => \n  | succ n ih => "
                (buffer-substring-no-properties (point-min) (point-max)))))))
 
+;;;; Infoview and hash commands (need Eglot for position conversion):
+
+(defun nael-test--diagnostic (line col end-col severity message &optional silent)
+  "Return a fake LSP diagnostic."
+  (let ((range (list :start (list :line line :character col)
+                     :end (list :line line :character end-col))))
+    (append (list :range range :fullRange range :severity severity
+                  :message message)
+            (when silent (list :isSilent t)))))
+
+(ert-deftest nael-test-inline-messages ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (nael-test-with-buffer "def x := 1\n#eval x\n#check x\ntheorem t : True := sorry\n"
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 1 0 5 3 "1")
+                (nael-test--diagnostic 2 0 6 3 "x : Nat\nmore")
+                (nael-test--diagnostic 3 8 9 2 "declaration uses `sorry`")
+                (nael-test--diagnostic 3 0 7 3 "Goals accomplished!" t)))
+    (nael-inline-update)
+    (let ((shown (sort (mapcar (lambda (ov)
+                                 (cons (line-number-at-pos (overlay-start ov))
+                                       (substring-no-properties
+                                        (overlay-get ov 'after-string))))
+                               nael-inline--overlays)
+                       (lambda (a b) (< (car a) (car b))))))
+      (should (equal shown '((2 . "  ⇒ 1") (3 . "  ⇒ x : Nat …")))))
+    (let ((nael-inline-messages nil))
+      (nael-inline-update)
+      (should-not nael-inline--overlays))))
+
+(ert-deftest nael-test-infoview-render ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n#eval 1\n"
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 2 0 5 3 "1")))
+    (let ((src (current-buffer)))
+      (nael-infoview--render src 25 ["case a\nh : x\n⊢ True" "⊢ False"] "Prop")
+      (with-current-buffer nael-infoview-buffer-name
+        (let ((text (buffer-string)))
+          (should (string-match-p "Tactic state (2)" text))
+          (should (string-match-p "Goal 1/2  case a" text))
+          (should (string-match-p "⊢ False" text))
+          (should (string-match-p "Expected type" text))
+          (should-not (string-match-p "Messages here" text))
+          (should (string-match-p "All messages (1)" text))))
+      (nael-infoview--render src (with-current-buffer src
+                                   (save-excursion (goto-char (point-min))
+                                                   (search-forward "#eval")))
+                             nil nil)
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-match-p "Messages here (1)" (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "3:1")
+        (let ((button (button-at (1- (point)))))
+          (should button)
+          (should (eq (car (button-get button 'nael-location)) src))))
+      (nael-infoview--render src 1 [] nil)
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-match-p "\\`Tactic state\n  No goals" (buffer-string)))))))
+
+(ert-deftest nael-test-scratch-set-text ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (with-temp-buffer
+    (insert "import Foo\n\n#eval 1\n")
+    (let ((changes nil))
+      (add-hook 'after-change-functions
+                (lambda (beg _end _len) (push beg changes)) nil t)
+      (nael--scratch-set-text "import Foo\n\n#eval 2\n")
+      (should (equal (buffer-string) "import Foo\n\n#eval 2\n"))
+      ;; Only the changed end was touched.
+      (should (cl-every (lambda (pos) (>= pos 18)) changes))
+      (should-not (buffer-modified-p)))))
+
+(ert-deftest nael-test-command-context ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (nael-test-with-buffer "def a := 1\n\ntheorem b : True := by\n  ¦trivial\n\n/-- doc -/\ndef c := 2\n"
+    (should (equal (buffer-substring-no-properties (point-min) (nael--context-end))
+                   "def a := 1\n\ntheorem b : True := by\n  trivial\n\n"))
+    (goto-char (point-max))
+    (should (= (nael--context-end) (point-max)))))
+
+(ert-deftest nael-test-format-output ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (should (equal (substring-no-properties
+                  (nael--format-output "#eval x"
+                                       (list (list :severity 3 :message "42\n"))))
+                 "42"))
+  (should (string-prefix-p "error: "
+                           (nael--format-output
+                            "#eval y" (list (list :severity 1 :message "Unknown")))))
+  (should (string-match-p "no output" (nael--format-output "#check z" nil))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

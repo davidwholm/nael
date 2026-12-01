@@ -35,7 +35,9 @@ Indentation that knows tactic blocks@comma{} focusing dots@comma{} @samp{match} 
 @item
 The @samp{\}-prefixed Unicode input method of the official VS Code extension@comma{} e.g. @samp{\a} → α@comma{} @samp{\forall} → ∀ and @samp{\<>} → ⟨⟩ with point in between.
 @item
-Goals and expected types at point in ElDoc@comma{} akin to the “@uref{https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview, info view}” of VS Code.  Results of @samp{#eval}@comma{} @samp{#check} and friends show up as Flymake notes.
+An infoview window@comma{} akin to the “@uref{https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview, info view}” of VS Code@comma{} that follows point and shows all goals@comma{} the expected type and the messages.  Goals are also shown through ElDoc.
+@item
+Results of @samp{#eval}@comma{} @samp{#check} and friends are displayed at the end of their line.  Commands such as @code{nael-eval} and @code{nael-print-axioms} run hash commands in the context of point without editing your file.
 @item
 File processing progress in the fringe and mode line.
 @item
@@ -113,7 +115,25 @@ Language server (via Eglot):
 @samp{C-x `} (@code{next-error}) jumps to the next error.
 @end itemize
 
-Hash commands such as @samp{#check}@comma{} @samp{#eval}@comma{} @samp{#print}@comma{} @samp{#reduce} and @samp{#synth} are elaborated by the server as you type.  Their output appears as a Flymake note on the command@comma{} shown in the echo area when point is on it and in @samp{C-h .}.
+Infoview:
+
+@itemize
+@item
+@samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.
+@item
+In the infoview@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{p} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
+@end itemize
+
+Hash commands:
+
+@itemize
+@item
+Commands such as @samp{#check}@comma{} @samp{#eval}@comma{} @samp{#print}@comma{} @samp{#reduce} and @samp{#synth} are elaborated by the server as you type.  Their output is displayed at the end of their line@comma{} e.g. @samp{#eval 6 * 7  ⇒ 42}.  @samp{M-x nael-toggle-inline-messages} turns that off; see also @code{nael-inline-severities}.
+@item
+@samp{C-c C-v} (@code{nael-eval}) evaluates an expression@comma{} @samp{C-c C-t} (@code{nael-check}) shows the type of an expression (default: the symbol at point)@comma{} and @samp{M-x nael-reduce} reduces one.  @samp{C-c C-p} (@code{nael-print-axioms}) shows the axioms the current declaration depends on; @samp{sorryAx} means it is unfinished.  @samp{M-x nael-run-command} runs any hash command.
+@item
+These commands do not edit your file.  They copy it@comma{} up to the end of the current declaration@comma{} into a hidden scratch file @samp{.lake/nael/Scratch.lean} of the same project and append the command.  So everything in scope at point is available: imports@comma{} @samp{open}@comma{} namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file@comma{} so repeated commands are fast.  Short output goes to the echo area@comma{} longer output to the @samp{*Lean Output*} buffer.
+@end itemize
 
 Unicode input (via Quail):
 
@@ -176,6 +196,10 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @code{nael-eglot-show-progress} and @code{nael-eglot-semantic-tokens}.
 @item
 @code{nael-eglot-restart-on-stale-dependency}: restart automatically when imports change.
+@item
+@code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
+@item
+@code{nael-inline-messages}@comma{} @code{nael-inline-severities} and @code{nael-inline-max-width}: inline display of messages.
 @end itemize
 
 Bind custom keys in @code{nael-mode-map}:
@@ -339,6 +363,12 @@ Navigation by declaration includes doc comments and attributes; Imenu groups dec
 Remove the @code{nael-lsp} package and the @code{nael-abbrev} and @code{nael-skeleton} libraries.
 @item
 Add an ERT test suite.
+@item
+Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
+@item
+Display the output of @samp{#eval}@comma{} @samp{#check} and other hash commands at the end of their line (@samp{nael-commands.el}).
+@item
+Add @code{nael-eval}@comma{} @code{nael-check}@comma{} @code{nael-reduce}@comma{} @code{nael-print-axioms} and @code{nael-run-command}@comma{} which run hash commands in the context of point via a hidden scratch file.
 @end itemize
 
 @node Version 082 from 2026-02-22
