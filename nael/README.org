@@ -64,6 +64,12 @@ Suggestions (“Try this”):
 - In the infoview, =RET= or a click on =[apply]= applies that suggestion.
 - =M-x nael-apply-all-suggestions= applies every single-choice suggestion in the buffer at once, e.g. turning all =simp?= into =simp only [...]=, as one undoable change.
 
+Tests with =#guard_msgs=:
+
+- When the output of a command no longer matches the doc comment of its =#guard_msgs=, the infoview shows the difference, with the expected lines (=-=) in red and the actual ones (=+=) in green.
+- =C-c C-s= on the failing command replaces the doc comment by the actual output.
+- =M-x nael-update-all-guard-msgs= does so for every failing =#guard_msgs= in the buffer, as one undoable change.  This accepts the current output as correct, so check the diff first.
+
 Searching theorems (via [[https://loogle.lean-lang.org][Loogle]]):
 
 - =C-c C-l= (~nael-loogle~) searches Lean's libraries and Mathlib.  Queries can be a name (=Real.sin=), part of a name in quotes (="comm"=), a pattern in the type (=_ * (_ + _)=), a conclusion (=|- _ < _=), or several of these separated by commas.  Results appear in the =*Loogle*= buffer: =RET= inserts the name where you searched, =o= opens its documentation, =w= copies it, =n= / =p= move between results, and =s= searches again.
@@ -233,6 +239,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.
+- Support =#guard_msgs=: a coloured diff in the infoview, =C-c C-s= to update one doc comment and ~nael-update-all-guard-msgs~ to update all.
 - Add Lake commands (=nael-lake.el=): a menu on =C-c C-o= with build, target, clean, exe, update, cache, test, lint and shake, and restarting the Lean server after dependency or configuration changes.
 - Link the errors, warnings and infos of =lake build= and =lean= in compilation buffers to their exact position, with their severity.
 - Add “Try this” support: =C-c C-s= applies the suggestion at point, =[apply]= links in the infoview apply theirs, ~nael-apply-all-suggestions~ applies all of them, and suggestions show cleanly inline and in Flymake.

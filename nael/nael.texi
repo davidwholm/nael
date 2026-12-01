@@ -156,6 +156,17 @@ In the infoview@comma{} @samp{RET} or a click on @samp{[apply]} applies that sug
 @samp{M-x nael-apply-all-suggestions} applies every single-choice suggestion in the buffer at once@comma{} e.g. turning all @samp{simp?} into @samp{simp only [...]}@comma{} as one undoable change.
 @end itemize
 
+Tests with @samp{#guard_msgs}:
+
+@itemize
+@item
+When the output of a command no longer matches the doc comment of its @samp{#guard_msgs}@comma{} the infoview shows the difference@comma{} with the expected lines (@samp{-}) in red and the actual ones (@samp{+}) in green.
+@item
+@samp{C-c C-s} on the failing command replaces the doc comment by the actual output.
+@item
+@samp{M-x nael-update-all-guard-msgs} does so for every failing @samp{#guard_msgs} in the buffer@comma{} as one undoable change.  This accepts the current output as correct@comma{} so check the diff first.
+@end itemize
+
 Searching theorems (via @uref{https://loogle.lean-lang.org, Loogle}):
 
 @itemize
@@ -415,6 +426,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} inaccessible hypotheses or let values.
+@item
+Support @samp{#guard_msgs}: a coloured diff in the infoview@comma{} @samp{C-c C-s} to update one doc comment and @code{nael-update-all-guard-msgs} to update all.
 @item
 Add Lake commands (@samp{nael-lake.el}): a menu on @samp{C-c C-o} with build@comma{} target@comma{} clean@comma{} exe@comma{} update@comma{} cache@comma{} test@comma{} lint and shake@comma{} and restarting the Lean server after dependency or configuration changes.
 @item

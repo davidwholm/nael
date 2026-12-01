@@ -913,6 +913,54 @@ def c := 3"
       (should (equal restarted '("/r/" "/p/")))
       (should (= (length asked) 1)))))
 
+;;;; #guard_msgs:
+
+(ert-deftest nael-test-guard-msgs ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (require 'nael-infoview)
+  (let ((failure (list :severity 1
+                       :range '(:start (:line 1 :character 0)
+                                :end (:line 1 :character 14))
+                       :message "❌️ Docstring on `#guard_msgs` does not match generated message:\n\n- info: 5\n+ info: 4\n")))
+    (should (nael-guard-msgs-failure-p failure))
+    (should-not (nael-guard-msgs-failure-p (list :severity 3 :message "4")))
+    ;; Updating all failures applies the edits of the quick fixes.
+    (nael-test-with-buffer "/-- info: 5 -/\n#guard_msgs in\n#eval 2 + 2\n"
+      (setq nael-eglot-diagnostics (list failure))
+      (cl-letf* (((symbol-function 'eglot-managed-p) #'always)
+                 ((symbol-function 'eglot-path-to-uri) (lambda (_) "file:///x.lean"))
+                 ((symbol-function 'nael--quickfixes)
+                  (lambda (_beg _end)
+                    (list (list :title "Update #guard_msgs with generated message"
+                                :data '(:lazy t)))))
+                 ((symbol-function 'nael--resolve-action)
+                  (lambda (action)
+                    (append action
+                            (list :edit
+                                  (list :documentChanges
+                                        (vector
+                                         (list :textDocument '(:uri "file:///x.lean")
+                                               :edits
+                                               (vector
+                                                (list :range '(:start (:line 0 :character 0)
+                                                               :end (:line 1 :character 0))
+                                                      :newText "/-- info: 4 -/\n")))))))))
+                 ((symbol-function 'yes-or-no-p) #'always))
+        (let ((buffer-file-name "/x.lean"))
+          (nael-update-all-guard-msgs)))
+      (should (equal (buffer-string) "/-- info: 4 -/\n#guard_msgs in\n#eval 2 + 2\n")))
+    ;; The infoview highlights the diff.
+    (with-temp-buffer
+      (insert "    ❌️ Docstring on `#guard_msgs` does not match generated message:\n"
+              "    \n    - info: 5\n    + info: 4\n")
+      (nael-infoview--fontify-diff (point-min) (point-max))
+      (goto-char (point-min))
+      (search-forward "- info")
+      (should (memq 'diff-removed (ensure-list (get-text-property (point) 'face))))
+      (search-forward "+ info")
+      (should (memq 'diff-added (ensure-list (get-text-property (point) 'face)))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

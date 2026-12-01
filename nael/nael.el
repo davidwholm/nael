@@ -1047,6 +1047,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
                    nael-lake-update nael-lake-cache-get nael-lake-test
                    nael-lake-lint nael-lake-shake nael-lake-restart-server))
   (autoload command "nael-lake" nil t))
+(autoload 'nael-update-all-guard-msgs "nael-commands"
+  "Update the doc comments of all failing #guard_msgs in the buffer." t)
 (autoload 'nael-loogle "nael-loogle"
   "Search Lean declarations with Loogle." t)
 (autoload 'nael-loogle-insert "nael-loogle"
@@ -1090,6 +1092,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Run hash command" nael-run-command]
     ["Apply suggestion (Try this)" nael-apply-suggestion]
     ["Apply all suggestions in buffer" nael-apply-all-suggestions]
+    ["Update all failing #guard_msgs" nael-update-all-guard-msgs]
     ["Search declarations (Loogle)" nael-loogle]
     ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]

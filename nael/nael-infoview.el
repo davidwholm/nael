@@ -627,14 +627,36 @@ path.  Sub-terms have the `nael-subexprs' property, see
                                    (button-get button 'nael-location)))
                         'help-echo "RET or mouse-1: visit this location")
     (insert " " (propertize name 'face face) "\n")
-    (nael-infoview--insert-indented
-     (cond ((not (stringp message))
-            (nael-infoview--message-string
-             message (nael-infoview--diagnostic-key diagnostic)))
-           ((string-match-p "⊢" message)
-            (nael-fontify-string message t))
-           (t message))
-     4)))
+    (let ((start (point)))
+      (nael-infoview--insert-message buffer diagnostic message)
+      (when (string-match-p "Docstring on `#guard_msgs` does not match"
+                            (buffer-substring-no-properties
+                             start (min (point) (+ start 120))))
+        (nael-infoview--fontify-diff start (point))))))
+
+(defun nael-infoview--fontify-diff (beg end)
+  "Highlight the lines of a diff between BEG and END.
+`#guard_msgs' reports the expected output with - and the actual output
+with +."
+  (require 'diff-mode)
+  (save-excursion
+    (goto-char beg)
+    (while (re-search-forward "^ *\\([-+]\\)\\(?: .*\\)?$" end t)
+      (add-face-text-property (match-beginning 0) (match-end 0)
+                              (if (equal (match-string 1) "-")
+                                  'diff-removed
+                                'diff-added)))))
+
+(defun nael-infoview--insert-message (_buffer diagnostic message)
+  "Insert MESSAGE of DIAGNOSTIC, indented."
+  (nael-infoview--insert-indented
+   (cond ((not (stringp message))
+          (nael-infoview--message-string
+           message (nael-infoview--diagnostic-key diagnostic)))
+         ((string-match-p "⊢" message)
+          (nael-fontify-string message t))
+         (t message))
+   4))
 
 (defun nael-infoview--diagnostics-at (buffer pos)
   "Return the diagnostics of BUFFER whose full range includes POS's line."

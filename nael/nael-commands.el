@@ -421,6 +421,58 @@ Suggestions with several choices (\"Try these\") are left alone."
       (message "Applied %d suggestion%s" (nael-apply-edits edits)
                (if (cdr edits) "s" ""))))))
 
+;;;; #guard_msgs:
+
+;; `#guard_msgs' checks that the messages of a command match the doc
+;; comment above it, which makes it the usual way to test Lean code.
+;; When the output changes, the server offers a quick fix that rewrites
+;; the doc comment; C-c C-s applies it for one command, and
+;; `nael-update-all-guard-msgs' for all of them.
+
+(defconst nael--guard-msgs-failure-rx
+  (rx string-start (* (not (any "\n"))) "Docstring on `#guard_msgs` does not match")
+  "Regexp for the error of a failing `#guard_msgs'.")
+
+(defun nael-guard-msgs-failure-p (diagnostic)
+  "Return non-nil if DIAGNOSTIC reports a failing `#guard_msgs'."
+  (and (eql (plist-get diagnostic :severity) 1)
+       (string-match-p nael--guard-msgs-failure-rx
+                       (plist-get diagnostic :message))))
+
+(defun nael--resolve-action (action)
+  "Return ACTION with its edit, resolving it with the server if needed."
+  (if (or (plist-get action :edit) (not (plist-get action :data)))
+      action
+    (jsonrpc-request (eglot-current-server) :codeAction/resolve action)))
+
+;;;###autoload
+(defun nael-update-all-guard-msgs ()
+  "Update the doc comments of all failing `#guard_msgs' in the buffer.
+Each doc comment is replaced by the messages that its command now
+produces, as one undoable change.  Check the result: this accepts the
+current output as correct."
+  (interactive)
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Updating #guard_msgs needs Eglot; start it with M-x eglot"))
+  (let ((failures (seq-filter #'nael-guard-msgs-failure-p
+                              nael-eglot-diagnostics))
+        edits)
+    (dolist (d failures)
+      (pcase-let ((`(,beg . ,end) (nael-eglot-diagnostic-region d)))
+        (when-let* ((action (seq-find
+                             (lambda (a)
+                               (string-prefix-p "Update #guard_msgs"
+                                                (plist-get a :title)))
+                             (nael--quickfixes beg end))))
+          (setq edits (append (nael--edits-of (nael--resolve-action action))
+                              edits)))))
+    (cond
+     ((null failures) (message "All #guard_msgs pass"))
+     ((null edits) (message "The server offered no updates"))
+     ((yes-or-no-p (format "Replace the expected output of %d #guard_msgs? "
+                           (length edits)))
+      (message "Updated %d #guard_msgs" (nael-apply-edits edits))))))
+
 (provide 'nael-commands)
 
 ;;; nael-commands.el ends here
