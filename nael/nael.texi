@@ -23,27 +23,35 @@
 @node Top
 @top Nael — An Emacs major mode for Lean
 
-Nael is a major mode for the @uref{https://lean-lang.org, Lean 4} language in @uref{https://www.gnu.org/software/emacs/, GNU Emacs}.  It is a radically refactored fork of @uref{https://github.com/leanprover-community/lean4-mode, Lean4-Mode} with focus on simplicity and integration into Emacs' core: it builds on @uref{https://www.gnu.org/software/emacs/manual/html_node/eglot/, Eglot}@comma{} @uref{https://www.gnu.org/software/emacs/manual/html_node/emacs/Programming-Language-Doc.html, ElDoc}@comma{} Flymake@comma{} Project and @uref{https://www.gnu.org/software/emacs/manual/html_node/emacs/Input-Methods.html, Quail} and works well with Corfu and @uref{https://github.com/minad/tempel, Tempel}.
+Nael is a major mode for the @uref{https://lean-lang.org, Lean 4} language in @uref{https://www.gnu.org/software/emacs/, GNU Emacs}.  It aims to make Emacs a complete environment for writing Lean@comma{} with what the VS Code extension offers and more@comma{} while building on Emacs' own facilities: @uref{https://www.gnu.org/software/emacs/manual/html_node/eglot/, Eglot} for the language server@comma{} @uref{https://www.gnu.org/software/emacs/manual/html_node/emacs/Programming-Language-Doc.html, ElDoc}@comma{} Flymake@comma{} Project@comma{} Compilation and @uref{https://www.gnu.org/software/emacs/manual/html_node/emacs/Input-Methods.html, Quail}.  It works well with Corfu and @uref{https://github.com/minad/tempel, Tempel}.  Its displays stay out of the way: goals and messages appear in a side window@comma{} the echo area@comma{} the mode line and tooltips@comma{} not in popups over your code.
 
 Features:
 
 @itemize
 @item
-Syntax highlighting for Lean 4@comma{} including doc comments@comma{} attributes@comma{} hash commands like @samp{#check} and @samp{#eval}@comma{} and the language server's semantic tokens.
+@strong{Editing:} syntax highlighting@comma{} including doc comments@comma{} attributes@comma{} hash commands and the server's semantic tokens; indentation that knows tactic blocks@comma{} focusing dots@comma{} @samp{match} alternatives@comma{} @samp{calc} steps and Mathlib's signature style@comma{} cycling through plausible columns on repeated @samp{TAB}; navigation by declaration@comma{} Imenu and Outline; Tempel templates.
 @item
-Indentation that knows tactic blocks@comma{} focusing dots@comma{} @samp{match} and @samp{induction} alternatives@comma{} @samp{calc} steps@comma{} @samp{where} clauses and Mathlib's signature style.  Pressing @samp{TAB} repeatedly cycles through other plausible columns.
+@strong{Unicode input:} the @samp{\}-abbreviations of the VS Code extension@comma{} e.g. @samp{\a} → α and @samp{\<>} → ⟨⟩ with point in between@comma{} as a Quail input method or through completion.
 @item
-The @samp{\}-prefixed Unicode input method of the official VS Code extension@comma{} e.g. @samp{\a} → α@comma{} @samp{\forall} → ∀ and @samp{\<>} → ⟨⟩ with point in between.
+@strong{Infoview:} a side window that follows point and shows the goals@comma{} the expected type@comma{} the messages at point and all messages of the file.  Goals and messages are interactive like in VS Code: inspect the type and documentation of any sub-term@comma{} visit its definition or its online documentation@comma{} expand traces@comma{} and see what each tactic changed@comma{} which goals it created and which it solved.  Hypotheses can be filtered@comma{} the view pinned@comma{} and earlier goal states revisited.
 @item
-An infoview window@comma{} akin to the “@uref{https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview, info view}” of VS Code@comma{} that follows point and shows all goals@comma{} the expected type and the messages.  Goals are interactive@comma{} like in VS Code: you can ask for the type and documentation of any sub-term@comma{} visit its definition@comma{} and see what the tactic at point changed.  Goals are also shown through ElDoc.
+@strong{Goals everywhere:} through ElDoc@comma{} as the goal count in the mode line@comma{} and in tooltips when the mouse rests on a term.
 @item
-Results of @samp{#eval}@comma{} @samp{#check} and friends are displayed at the end of their line.  Commands such as @code{nael-eval} and @code{nael-print-axioms} run hash commands in the context of point without editing your file.
+@strong{Stepping through proofs} tactic by tactic@comma{} with the infoview showing each state.
 @item
-File processing progress in the fringe and mode line.
+@strong{Output inline:} results of @samp{#eval}@comma{} @samp{#check} and friends at the end of their line@comma{} and commands that run any hash command in the context of point without editing the file.
 @item
-Detection of the project root@comma{} also for files of dependencies in @samp{.lake/packages}.
+@strong{Suggestions:} apply the “Try this” suggestions of @samp{exact?}@comma{} @samp{simp?} and friends@comma{} one or all at once@comma{} and update @samp{#guard_msgs} expectations.
 @item
-Tempel templates for declarations@comma{} tactics and commands.
+@strong{Imports:} add the import for an unknown identifier@comma{} or for all of them; notice outdated imports and restart files@comma{} optionally by itself.
+@item
+@strong{Search and documentation:} Loogle search from Emacs@comma{} the Mathlib documentation of the declaration at point@comma{} and the call hierarchy of declarations.
+@item
+@strong{A worklist} of the project's unfinished proofs (@samp{sorry}@comma{} @samp{admit})@comma{} errors and warnings.
+@item
+@strong{Lake:} a menu of Lake commands@comma{} builds whose errors link to their positions@comma{} and restarting the server after configuration changes.
+@item
+@strong{Projects:} the root of Lake projects is found also for files of dependencies in @samp{.lake/packages}@comma{} and file processing progress shows in the fringe and mode line.
 @end itemize
 
 @end ifnottex
@@ -53,27 +61,16 @@ Tempel templates for declarations@comma{} tactics and commands.
 * Usage::
 * Configuration::
 * Installation::
-* Changelog::
 * Development::
-* License and Maintenance::
+* Changelog::
+* License and Credits::
 
 @detailmenu
 --- The Detailed Node Listing ---
 
-Installation
-
-* Installation of this Fork::
-* Installation from Melpa::
-* Installation from Sources::
-
-Installation from Sources
-
-* Manual Installation::
-* Installation via @code{package-vc}::
-
 Changelog
 
-* Version 0.9.0 (unreleased fork): Version 090 (unreleased fork). 
+* Version 0.9.0 (unreleased): Version 090 (unreleased). 
 * Version 0.8.2 from 2026-02-22: Version 082 from 2026-02-22. 
 * Version 0.8.0 from 2026-12-16: Version 080 from 2026-12-16. 
 * Version 0.7.0 from 2025-12-15: Version 070 from 2025-12-15. 
@@ -341,7 +338,7 @@ Bind custom keys in @code{nael-mode-map}:
 (keymap-set nael-mode-map "C-c ." #'highlight-symbol-at-point)
 @end lisp
 
-A typical setup with Corfu and Tempel:
+A typical setup:
 
 @lisp
 (use-package nael
@@ -353,118 +350,48 @@ A typical setup with Corfu and Tempel:
 @node Installation
 @chapter Installation
 
-@menu
-* Installation of this Fork::
-* Installation from Melpa::
-* Installation from Sources::
-@end menu
+Nael needs GNU Emacs with Eglot; it is developed and tested with Emacs 32.  Its language server features need Lean 4@comma{} @uref{https://lean-lang.org/install/manual/, installed} with elan.  Tempel is used if installed@comma{} for templates@comma{} and so is Corfu@comma{} for completion.
 
-@node Installation of this Fork
-@section Installation of this Fork
-
-Point @code{load-path} at the @samp{nael} directory of the fork.  It must come before any Melpa installation of Nael@comma{} so remove that one or make sure the fork's directory is first:
+Add the @samp{nael} directory of this repository to @code{load-path}:
 
 @lisp
 (use-package nael
-  :load-path "~/Documents/personal/lean-modes/nael-fork/nael"
+  :load-path "~/path/to/nael/nael"
   :hook (nael-mode . eglot-ensure))
 @end lisp
 
-Nael's language server features require Lean version 4 to be @uref{https://lean-lang.org/install/manual/, installed}.
+If another package named @code{nael} is installed@comma{} e.g. from a package archive@comma{} this directory must come before it in @code{load-path}@comma{} or that package be removed; otherwise Emacs loads the other one.
 
-@node Installation from Melpa
-@section Installation from Melpa
-
-The upstream @code{nael} package is available on @uref{https://melpa.org/#/nael, Melpa} (and @uref{https://stable.melpa.org/#/nael, Melpa-Stable}); this fork is not.  To install@comma{} first add the package-archive by adding this code to your Emacs initialization file and evaluating it interactively.
+Byte-compile the libraries for speed with @samp{make compile}.  To read this manual in Emacs with @samp{C-h i}@comma{} add the @samp{nael} directory to @code{Info-directory-list}:
 
 @lisp
-(require 'package)
-(add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-(package-initialize)
+(with-eval-after-load 'info
+  (info-initialize)
+  (add-to-list 'Info-directory-list "~/path/to/nael/nael"))
 @end lisp
 
-Then type @samp{M-x package-refresh-contents RET}.  Finally@comma{} choose one of the following approaches:  ⦿ To install interactively@comma{} type @samp{M-x package-install RET nael RET}.  ⦿ To install via package selection@comma{} add @samp{(setopt package-selected-packages '(nael))} to your init file@comma{} evaluate it@comma{} and type @samp{M-x package-install-selected-packages RET}.  ⦿ To install via Use-Package@comma{} add @samp{(use-package nael :ensure t)} to your init file and evaluate it.
+@node Development
+@chapter Development
 
-@node Installation from Sources
-@section Installation from Sources
+@samp{make check} byte-compiles all libraries@comma{} treating warnings as errors@comma{} and runs the ERT test suite@comma{} both in a batch Emacs started with @samp{-Q}.  The tests are hermetic: they start no Lean server and need no Lean toolchain.  Run them from the repository root:
 
-@menu
-* Manual Installation::
-* Installation via @code{package-vc}::
-@end menu
+@example
+make check                        # compile and test
+make test                         # only the tests
+make test SELECTOR=infoview       # only the tests whose names match a regexp
+make integration                  # the tests with a real Lean server
+make check EMACS=/path/to/emacs   # with another Emacs
+@end example
 
-@node Manual Installation
-@subsection Manual Installation
+@samp{make integration} runs the integration tests (@samp{test/nael-integration-test.el})@comma{} which start a real Lean server.  They create a small project in a temporary directory and check what depends on the server: diagnostics@comma{} inline output@comma{} goals@comma{} the goal count in the mode line@comma{} the interactive infoview@comma{} sub-term types@comma{} hover@comma{} hash commands and the documentation key.  They need @samp{lean} from elan in @samp{PATH} and use its toolchain@comma{} or the one @samp{NAEL_LEAN_TOOLCHAIN} names (e.g. @samp{leanprover/lean4:v4.36.0}); without Lean they are skipped.  @samp{SELECTOR} works for them too.
 
-First clone the Git repository@comma{} then@comma{} in your Emacs initialization file@comma{} add Nael to @code{load-path} and load it.  For lazy loading the autoloads-file needs to be build beforehand.
-
-@lisp
-;; git clone https://codeberg.org/mekeor/nael.git ~/path/to/nael
-
-(add-to-list 'load-path "~/path/to/nael/nael")
-
-;; Option 1@comma{} eager loading:
-(require 'nael)
-
-;; Option 2@comma{} lazy loading:
-;; cd ~/path/to/nael && ./build.el autoloads
-;; (require 'nael-autoloads)
-
-;; Optionally@comma{} make readme available as info manual:
-(require 'info)
-(info-initialize)
-(add-to-list 'Info-directory-list "~/path/to/nael/nael")
-@end lisp
-
-@node Installation via @code{package-vc}
-@subsection Installation via @code{package-vc}
-
-Since version 29 from 2023@comma{} Emacs ships with @code{package-vc} which enables the built-in package manager @code{package} to install from version-controlled source repositories.  Keep in mind to regularly upgrade such packages with the command @code{package-vc-upgrade} or @code{package-vc-upgrade-all}.  (And please ignore the warnings that arise when @code{package-vc} attempts to byte-compile all Elisp source files in the repository instead of just the package-specific ones.)
-
-@enumerate
-@item
-@anchor{Installation via @code{package-vc-selected-packages}}Installation via @code{package-vc-selected-packages}
-
-
-In your Emacs session@comma{} select packages per @code{package-vc-selected-packages} variable and install them with @samp{M-x package-vc-install-selected-packages RET}.  Persist the package selection in your Emacs initialization file too.  @code{package-vc} will generate the autoloads-file automatically.  To lazy-load Nael@comma{} load the autoloads-file.
-
-@lisp
-(require 'package-vc)
-
-(setopt package-vc-selected-packages
-        '((nael
-           :doc "nael/README.org"
-           :lisp-dir "nael"
-           :url "https://codeberg.org/mekeor/nael.git")))
-
-(package-initialize)
-
-;; Option 1@comma{} lazy loading:
-(require 'nael-autoloads)
-
-;; Option 2@comma{} eager loading:
-;; (require 'nael)
-@end lisp
-
-@item
-@anchor{Installation via @code{use-package} @samp{vc}}Installation via @code{use-package} @samp{:vc}
-
-
-Since version 30 from 2025@comma{} Emacs' popular @code{use-package} macro supports a @samp{:vc} keyword as interface to @code{package-vc}.  (Because each package has autoload-cookies on relevant expressions@comma{} and because @code{use-package} will load the autoloads-file that is generated at installation@comma{} you don't need to specify load-triggers like @samp{:mode}.  I.e. lazy-loading should work out of the box.)
-
-@lisp
-(use-package nael
-  :vc ( :doc "nael/README.org"
-        :lisp-dir "nael"
-        :url "https://codeberg.org/mekeor/nael.git"))
-@end lisp
-@end enumerate
+Optional packages come from your package directory (@code{package-user-dir})@comma{} e.g. Tempel for the template tests@comma{} which are skipped without it.  Set @samp{NAEL_PACKAGE_DIR} to use another directory@comma{} or to @samp{none} to use no packages.  Source files newer than their byte code are preferred@comma{} so stale @samp{.elc} files do not hide changes; @samp{make clean} removes them.
 
 @node Changelog
 @chapter Changelog
 
 @menu
-* Version 0.9.0 (unreleased fork): Version 090 (unreleased fork). 
+* Version 0.9.0 (unreleased): Version 090 (unreleased). 
 * Version 0.8.2 from 2026-02-22: Version 082 from 2026-02-22. 
 * Version 0.8.0 from 2026-12-16: Version 080 from 2026-12-16. 
 * Version 0.7.0 from 2025-12-15: Version 070 from 2025-12-15. 
@@ -472,8 +399,8 @@ Since version 30 from 2025@comma{} Emacs' popular @code{use-package} macro suppo
 * Version 0.6.0 from 2025-11-30: Version 060 from 2025-11-30. 
 @end menu
 
-@node Version 090 (unreleased fork)
-@section Version 0.9.0 (unreleased fork)
+@node Version 090 (unreleased)
+@section Version 0.9.0 (unreleased)
 
 @itemize
 @item
@@ -614,28 +541,11 @@ Rename nael-abbrev-table-only-skeletons to nael-abbrev-skeleton-table.
 @end itemize
 @end itemize
 
-@node Development
-@chapter Development
+@node License and Credits
+@chapter License and Credits
 
-@samp{make check} byte-compiles all libraries@comma{} treating warnings as errors@comma{} and runs the ERT test suite@comma{} both in a batch Emacs started with @samp{-Q}.  The tests are hermetic: they start no Lean server and need no Lean toolchain.  Run them from the repository root:
+Nael is effectively licensed under GNU GPL version 3 only.  More precisely@comma{} it is licensed under Apache-2.0 and sublicensed under GPL-3.0; see @samp{LICENSE}.
 
-@example
-make check                        # compile and test
-make test                         # only the tests
-make test SELECTOR=infoview       # only the tests whose names match a regexp
-make integration                  # the tests with a real Lean server
-make check EMACS=/path/to/emacs   # with another Emacs
-@end example
-
-@samp{make integration} runs the integration tests (@samp{test/nael-integration-test.el})@comma{} which start a real Lean server.  They create a small project in a temporary directory and check what depends on the server: diagnostics@comma{} inline output@comma{} goals@comma{} the goal count in the mode line@comma{} the interactive infoview@comma{} sub-term types@comma{} hover@comma{} hash commands and the documentation key.  They need @samp{lean} from elan in @samp{PATH} and use its toolchain@comma{} or the one @samp{NAEL_LEAN_TOOLCHAIN} names (e.g. @samp{leanprover/lean4:v4.36.0}); without Lean they are skipped.  @samp{SELECTOR} works for them too.
-
-Optional packages come from your package directory (@code{package-user-dir})@comma{} e.g. Tempel for the template tests@comma{} which are skipped without it.  Set @samp{NAEL_PACKAGE_DIR} to use another directory@comma{} or to @samp{none} to use no packages.  Source files newer than their byte code are preferred@comma{} so stale @samp{.elc} files do not hide changes; @samp{make clean} removes them.
-
-@node License and Maintenance
-@chapter License and Maintenance
-
-Nael is effectively licensed under GNU GPL version 3 only.  More precisely@comma{} it is licensed under Apache-2.0 and sublicensed under GPL-3.0.
-
-Nael is maintained by @emph{Mekeor Melire} (@email{mailto:mekeor@@posteo.de, mekeor@@posteo.de}) on @uref{https://codeberg.org/mekeor/nael, Codeberg}.
+Nael was created by Mekeor Melire (@uref{https://codeberg.org/mekeor/nael, Codeberg})@comma{} building on Lean4-Mode and the work of its many authors@comma{} who are listed in @samp{nael.el}.
 
 @bye

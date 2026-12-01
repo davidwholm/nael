@@ -12,43 +12,61 @@ Nael — An Emacs major mode for Lean
 ***********************************
 
 Nael is a major mode for the Lean 4 (https://lean-lang.org) language in
-GNU Emacs (https://www.gnu.org/software/emacs/).  It is a radically
-refactored fork of Lean4-Mode
-(https://github.com/leanprover-community/lean4-mode) with focus on
-simplicity and integration into Emacs' core: it builds on Eglot
-(https://www.gnu.org/software/emacs/manual/html_node/eglot/), ElDoc
+GNU Emacs (https://www.gnu.org/software/emacs/).  It aims to make Emacs
+a complete environment for writing Lean, with what the VS Code extension
+offers and more, while building on Emacs' own facilities: Eglot
+(https://www.gnu.org/software/emacs/manual/html_node/eglot/) for the
+language server, ElDoc
 (https://www.gnu.org/software/emacs/manual/html_node/emacs/Programming-Language-Doc.html),
-Flymake, Project and Quail
-(https://www.gnu.org/software/emacs/manual/html_node/emacs/Input-Methods.html)
-and works well with Corfu and Tempel (https://github.com/minad/tempel).
+Flymake, Project, Compilation and Quail
+(https://www.gnu.org/software/emacs/manual/html_node/emacs/Input-Methods.html).
+It works well with Corfu and Tempel (https://github.com/minad/tempel).
+Its displays stay out of the way: goals and messages appear in a side
+window, the echo area, the mode line and tooltips, not in popups over
+your code.
 
    Features:
 
-   • Syntax highlighting for Lean 4, including doc comments, attributes,
-     hash commands like ‘#check’ and ‘#eval’, and the language server's
-     semantic tokens.
-   • Indentation that knows tactic blocks, focusing dots, ‘match’ and
-     ‘induction’ alternatives, ‘calc’ steps, ‘where’ clauses and
-     Mathlib's signature style.  Pressing ‘TAB’ repeatedly cycles
-     through other plausible columns.
-   • The ‘\’-prefixed Unicode input method of the official VS Code
-     extension, e.g.  ‘\a’ → α, ‘\forall’ → ∀ and ‘\<>’ → ⟨⟩ with point
-     in between.
-   • An infoview window, akin to the “info view
-     (https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview)”
-     of VS Code, that follows point and shows all goals, the expected
-     type and the messages.  Goals are interactive, like in VS Code: you
-     can ask for the type and documentation of any sub-term, visit its
-     definition, and see what the tactic at point changed.  Goals are
-     also shown through ElDoc.
-   • Results of ‘#eval’, ‘#check’ and friends are displayed at the end
-     of their line.  Commands such as ‘nael-eval’ and
-     ‘nael-print-axioms’ run hash commands in the context of point
-     without editing your file.
-   • File processing progress in the fringe and mode line.
-   • Detection of the project root, also for files of dependencies in
-     ‘.lake/packages’.
-   • Tempel templates for declarations, tactics and commands.
+   • *Editing:* syntax highlighting, including doc comments, attributes,
+     hash commands and the server's semantic tokens; indentation that
+     knows tactic blocks, focusing dots, ‘match’ alternatives, ‘calc’
+     steps and Mathlib's signature style, cycling through plausible
+     columns on repeated ‘TAB’; navigation by declaration, Imenu and
+     Outline; Tempel templates.
+   • *Unicode input:* the ‘\’-abbreviations of the VS Code extension,
+     e.g.  ‘\a’ → α and ‘\<>’ → ⟨⟩ with point in between, as a Quail
+     input method or through completion.
+   • *Infoview:* a side window that follows point and shows the goals,
+     the expected type, the messages at point and all messages of the
+     file.  Goals and messages are interactive like in VS Code: inspect
+     the type and documentation of any sub-term, visit its definition or
+     its online documentation, expand traces, and see what each tactic
+     changed, which goals it created and which it solved.  Hypotheses
+     can be filtered, the view pinned, and earlier goal states
+     revisited.
+   • *Goals everywhere:* through ElDoc, as the goal count in the mode
+     line, and in tooltips when the mouse rests on a term.
+   • *Stepping through proofs* tactic by tactic, with the infoview
+     showing each state.
+   • *Output inline:* results of ‘#eval’, ‘#check’ and friends at the
+     end of their line, and commands that run any hash command in the
+     context of point without editing the file.
+   • *Suggestions:* apply the “Try this” suggestions of ‘exact?’,
+     ‘simp?’ and friends, one or all at once, and update ‘#guard_msgs’
+     expectations.
+   • *Imports:* add the import for an unknown identifier, or for all of
+     them; notice outdated imports and restart files, optionally by
+     itself.
+   • *Search and documentation:* Loogle search from Emacs, the Mathlib
+     documentation of the declaration at point, and the call hierarchy
+     of declarations.
+   • *A worklist* of the project's unfinished proofs (‘sorry’, ‘admit’),
+     errors and warnings.
+   • *Lake:* a menu of Lake commands, builds whose errors link to their
+     positions, and restarting the server after configuration changes.
+   • *Projects:* the root of Lake projects is found also for files of
+     dependencies in ‘.lake/packages’, and file processing progress
+     shows in the fringe and mode line.
 
 * Menu:
 
@@ -56,26 +74,15 @@ and works well with Corfu and Tempel (https://github.com/minad/tempel).
 * Usage::
 * Configuration::
 * Installation::
-* Changelog::
 * Development::
-* License and Maintenance::
+* Changelog::
+* License and Credits::
 
 -- The Detailed Node Listing --
 
-Installation
-
-* Installation of this Fork::
-* Installation from Melpa::
-* Installation from Sources::
-
-Installation from Sources
-
-* Manual Installation::
-* Installation via package-vc::
-
 Changelog
 
-* Version 0.9.0 (unreleased fork): Version 090 (unreleased fork).
+* Version 0.9.0 (unreleased): Version 090 (unreleased).
 * Version 0.8.2 from 2026-02-22: Version 082 from 2026-02-22.
 * Version 0.8.0 from 2026-12-16: Version 080 from 2026-12-16.
 * Version 0.7.0 from 2025-12-15: Version 070 from 2025-12-15.
@@ -433,7 +440,7 @@ Notable ones:
 
      (keymap-set nael-mode-map "C-c ." #'highlight-symbol-at-point)
 
-   A typical setup with Corfu and Tempel:
+   A typical setup:
 
      (use-package nael
        :load-path "~/path/to/nael/nael"
@@ -441,157 +448,77 @@ Notable ones:
               (nael-mode . outline-minor-mode)))
 
 
-File: nael.info,  Node: Installation,  Next: Changelog,  Prev: Configuration,  Up: Top
+File: nael.info,  Node: Installation,  Next: Development,  Prev: Configuration,  Up: Top
 
 4 Installation
 **************
 
-* Menu:
+Nael needs GNU Emacs with Eglot; it is developed and tested with Emacs
+32.  Its language server features need Lean 4, installed
+(https://lean-lang.org/install/manual/) with elan.  Tempel is used if
+installed, for templates, and so is Corfu, for completion.
 
-* Installation of this Fork::
-* Installation from Melpa::
-* Installation from Sources::
-
-
-File: nael.info,  Node: Installation of this Fork,  Next: Installation from Melpa,  Up: Installation
-
-4.1 Installation of this Fork
-=============================
-
-Point ‘load-path’ at the ‘nael’ directory of the fork.  It must come
-before any Melpa installation of Nael, so remove that one or make sure
-the fork's directory is first:
+   Add the ‘nael’ directory of this repository to ‘load-path’:
 
      (use-package nael
-       :load-path "~/Documents/personal/lean-modes/nael-fork/nael"
+       :load-path "~/path/to/nael/nael"
        :hook (nael-mode . eglot-ensure))
 
-   Nael's language server features require Lean version 4 to be
-installed (https://lean-lang.org/install/manual/).
+   If another package named ‘nael’ is installed, e.g.  from a package
+archive, this directory must come before it in ‘load-path’, or that
+package be removed; otherwise Emacs loads the other one.
+
+   Byte-compile the libraries for speed with ‘make compile’.  To read
+this manual in Emacs with ‘C-h i’, add the ‘nael’ directory to
+‘Info-directory-list’:
+
+     (with-eval-after-load 'info
+       (info-initialize)
+       (add-to-list 'Info-directory-list "~/path/to/nael/nael"))
 
 
-File: nael.info,  Node: Installation from Melpa,  Next: Installation from Sources,  Prev: Installation of this Fork,  Up: Installation
+File: nael.info,  Node: Development,  Next: Changelog,  Prev: Installation,  Up: Top
 
-4.2 Installation from Melpa
-===========================
+5 Development
+*************
 
-The upstream ‘nael’ package is available on Melpa
-(https://melpa.org/#/nael) (and Melpa-Stable
-(https://stable.melpa.org/#/nael)); this fork is not.  To install, first
-add the package-archive by adding this code to your Emacs initialization
-file and evaluating it interactively.
+‘make check’ byte-compiles all libraries, treating warnings as errors,
+and runs the ERT test suite, both in a batch Emacs started with ‘-Q’.
+The tests are hermetic: they start no Lean server and need no Lean
+toolchain.  Run them from the repository root:
 
-     (require 'package)
-     (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-     (package-initialize)
+     make check                        # compile and test
+     make test                         # only the tests
+     make test SELECTOR=infoview       # only the tests whose names match a regexp
+     make integration                  # the tests with a real Lean server
+     make check EMACS=/path/to/emacs   # with another Emacs
 
-   Then type ‘M-x package-refresh-contents RET’.  Finally, choose one of
-the following approaches: ⦿ To install interactively, type ‘M-x
-package-install RET nael RET’.  ⦿ To install via package selection, add
-‘(setopt package-selected-packages '(nael))’ to your init file, evaluate
-it, and type ‘M-x package-install-selected-packages RET’.  ⦿ To install
-via Use-Package, add ‘(use-package nael :ensure t)’ to your init file
-and evaluate it.
+   ‘make integration’ runs the integration tests
+(‘test/nael-integration-test.el’), which start a real Lean server.  They
+create a small project in a temporary directory and check what depends
+on the server: diagnostics, inline output, goals, the goal count in the
+mode line, the interactive infoview, sub-term types, hover, hash
+commands and the documentation key.  They need ‘lean’ from elan in
+‘PATH’ and use its toolchain, or the one ‘NAEL_LEAN_TOOLCHAIN’ names
+(e.g.  ‘leanprover/lean4:v4.36.0’); without Lean they are skipped.
+‘SELECTOR’ works for them too.
 
-
-File: nael.info,  Node: Installation from Sources,  Prev: Installation from Melpa,  Up: Installation
-
-4.3 Installation from Sources
-=============================
-
-* Menu:
-
-* Manual Installation::
-* Installation via package-vc::
-
-
-File: nael.info,  Node: Manual Installation,  Next: Installation via package-vc,  Up: Installation from Sources
-
-4.3.1 Manual Installation
--------------------------
-
-First clone the Git repository, then, in your Emacs initialization file,
-add Nael to ‘load-path’ and load it.  For lazy loading the
-autoloads-file needs to be build beforehand.
-
-     ;; git clone https://codeberg.org/mekeor/nael.git ~/path/to/nael
-
-     (add-to-list 'load-path "~/path/to/nael/nael")
-
-     ;; Option 1, eager loading:
-     (require 'nael)
-
-     ;; Option 2, lazy loading:
-     ;; cd ~/path/to/nael && ./build.el autoloads
-     ;; (require 'nael-autoloads)
-
-     ;; Optionally, make readme available as info manual:
-     (require 'info)
-     (info-initialize)
-     (add-to-list 'Info-directory-list "~/path/to/nael/nael")
+   Optional packages come from your package directory
+(‘package-user-dir’), e.g.  Tempel for the template tests, which are
+skipped without it.  Set ‘NAEL_PACKAGE_DIR’ to use another directory, or
+to ‘none’ to use no packages.  Source files newer than their byte code
+are preferred, so stale ‘.elc’ files do not hide changes; ‘make clean’
+removes them.
 
 
-File: nael.info,  Node: Installation via package-vc,  Prev: Manual Installation,  Up: Installation from Sources
+File: nael.info,  Node: Changelog,  Next: License and Credits,  Prev: Development,  Up: Top
 
-4.3.2 Installation via ‘package-vc’
------------------------------------
-
-Since version 29 from 2023, Emacs ships with ‘package-vc’ which enables
-the built-in package manager ‘package’ to install from
-version-controlled source repositories.  Keep in mind to regularly
-upgrade such packages with the command ‘package-vc-upgrade’ or
-‘package-vc-upgrade-all’.  (And please ignore the warnings that arise
-when ‘package-vc’ attempts to byte-compile all Elisp source files in the
-repository instead of just the package-specific ones.)
-
-  1. Installation via ‘package-vc-selected-packages’
-
-     In your Emacs session, select packages per
-     ‘package-vc-selected-packages’ variable and install them with ‘M-x
-     package-vc-install-selected-packages RET’.  Persist the package
-     selection in your Emacs initialization file too.  ‘package-vc’ will
-     generate the autoloads-file automatically.  To lazy-load Nael, load
-     the autoloads-file.
-
-          (require 'package-vc)
-
-          (setopt package-vc-selected-packages
-                  '((nael
-                     :doc "nael/README.org"
-                     :lisp-dir "nael"
-                     :url "https://codeberg.org/mekeor/nael.git")))
-
-          (package-initialize)
-
-          ;; Option 1, lazy loading:
-          (require 'nael-autoloads)
-
-          ;; Option 2, eager loading:
-          ;; (require 'nael)
-
-  2. Installation via ‘use-package’ ‘:vc’
-
-     Since version 30 from 2025, Emacs' popular ‘use-package’ macro
-     supports a ‘:vc’ keyword as interface to ‘package-vc’.  (Because
-     each package has autoload-cookies on relevant expressions, and
-     because ‘use-package’ will load the autoloads-file that is
-     generated at installation, you don't need to specify load-triggers
-     like ‘:mode’.  I.e.  lazy-loading should work out of the box.)
-
-          (use-package nael
-            :vc ( :doc "nael/README.org"
-                  :lisp-dir "nael"
-                  :url "https://codeberg.org/mekeor/nael.git"))
-
-
-File: nael.info,  Node: Changelog,  Next: Development,  Prev: Installation,  Up: Top
-
-5 Changelog
+6 Changelog
 ***********
 
 * Menu:
 
-* Version 0.9.0 (unreleased fork): Version 090 (unreleased fork).
+* Version 0.9.0 (unreleased): Version 090 (unreleased).
 * Version 0.8.2 from 2026-02-22: Version 082 from 2026-02-22.
 * Version 0.8.0 from 2026-12-16: Version 080 from 2026-12-16.
 * Version 0.7.0 from 2025-12-15: Version 070 from 2025-12-15.
@@ -599,10 +526,10 @@ File: nael.info,  Node: Changelog,  Next: Development,  Prev: Installation,  Up:
 * Version 0.6.0 from 2025-11-30: Version 060 from 2025-11-30.
 
 
-File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2026-02-22,  Up: Changelog
+File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-02-22,  Up: Changelog
 
-5.1 Version 0.9.0 (unreleased fork)
-===================================
+6.1 Version 0.9.0 (unreleased)
+==============================
 
    • Replace the Abbrev- and Skeleton-based abbreviations by the Quail
      input method ‘Lean’ (‘nael-input.el’).  Point is placed inside
@@ -702,9 +629,9 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      point via a hidden scratch file.
 
 
-File: nael.info,  Node: Version 082 from 2026-02-22,  Next: Version 080 from 2026-12-16,  Prev: Version 090 (unreleased fork),  Up: Changelog
+File: nael.info,  Node: Version 082 from 2026-02-22,  Next: Version 080 from 2026-12-16,  Prev: Version 090 (unreleased),  Up: Changelog
 
-5.2 Version 0.8.2 from 2026-02-22
+6.2 Version 0.8.2 from 2026-02-22
 =================================
 
    • Improved rules for Font-Lock: Highlight identifiers in their
@@ -714,7 +641,7 @@ File: nael.info,  Node: Version 082 from 2026-02-22,  Next: Version 080 from 202
 
 File: nael.info,  Node: Version 080 from 2026-12-16,  Next: Version 070 from 2025-12-15,  Prev: Version 082 from 2026-02-22,  Up: Changelog
 
-5.3 Version 0.8.0 from 2026-12-16
+6.3 Version 0.8.0 from 2026-12-16
 =================================
 
    • Fix bugs related to automatic abbreviation expansion:
@@ -729,7 +656,7 @@ File: nael.info,  Node: Version 080 from 2026-12-16,  Next: Version 070 from 202
 
 File: nael.info,  Node: Version 070 from 2025-12-15,  Next: Version 062 from 2025-11-30,  Prev: Version 080 from 2026-12-16,  Up: Changelog
 
-5.4 Version 0.7.0 from 2025-12-15
+6.4 Version 0.7.0 from 2025-12-15
 =================================
 
    • Remove the ‘nael-markdown’ package.  Move its code into ‘nael’
@@ -742,7 +669,7 @@ File: nael.info,  Node: Version 070 from 2025-12-15,  Next: Version 062 from 202
 
 File: nael.info,  Node: Version 062 from 2025-11-30,  Next: Version 060 from 2025-11-30,  Prev: Version 070 from 2025-12-15,  Up: Changelog
 
-5.5 Version 0.6.2 from 2025-11-30
+6.5 Version 0.6.2 from 2025-11-30
 =================================
 
    • Re-add readme as .texi and .info to repository because Nael might
@@ -751,7 +678,7 @@ File: nael.info,  Node: Version 062 from 2025-11-30,  Next: Version 060 from 202
 
 File: nael.info,  Node: Version 060 from 2025-11-30,  Prev: Version 062 from 2025-11-30,  Up: Changelog
 
-5.6 Version 0.6.0 from 2025-11-30
+6.6 Version 0.6.0 from 2025-11-30
 =================================
 
    • Remove .texi, .info, and -autoloads.el files from repository.
@@ -774,76 +701,35 @@ File: nael.info,  Node: Version 060 from 2025-11-30,  Prev: Version 062 from 202
           nael-abbrev-skeleton-table.
 
 
-File: nael.info,  Node: Development,  Next: License and Maintenance,  Prev: Changelog,  Up: Top
+File: nael.info,  Node: License and Credits,  Prev: Changelog,  Up: Top
 
-6 Development
-*************
-
-‘make check’ byte-compiles all libraries, treating warnings as errors,
-and runs the ERT test suite, both in a batch Emacs started with ‘-Q’.
-The tests are hermetic: they start no Lean server and need no Lean
-toolchain.  Run them from the repository root:
-
-     make check                        # compile and test
-     make test                         # only the tests
-     make test SELECTOR=infoview       # only the tests whose names match a regexp
-     make integration                  # the tests with a real Lean server
-     make check EMACS=/path/to/emacs   # with another Emacs
-
-   ‘make integration’ runs the integration tests
-(‘test/nael-integration-test.el’), which start a real Lean server.  They
-create a small project in a temporary directory and check what depends
-on the server: diagnostics, inline output, goals, the goal count in the
-mode line, the interactive infoview, sub-term types, hover, hash
-commands and the documentation key.  They need ‘lean’ from elan in
-‘PATH’ and use its toolchain, or the one ‘NAEL_LEAN_TOOLCHAIN’ names
-(e.g.  ‘leanprover/lean4:v4.36.0’); without Lean they are skipped.
-‘SELECTOR’ works for them too.
-
-   Optional packages come from your package directory
-(‘package-user-dir’), e.g.  Tempel for the template tests, which are
-skipped without it.  Set ‘NAEL_PACKAGE_DIR’ to use another directory, or
-to ‘none’ to use no packages.  Source files newer than their byte code
-are preferred, so stale ‘.elc’ files do not hide changes; ‘make clean’
-removes them.
-
-
-File: nael.info,  Node: License and Maintenance,  Prev: Development,  Up: Top
-
-7 License and Maintenance
-*************************
+7 License and Credits
+*********************
 
 Nael is effectively licensed under GNU GPL version 3 only.  More
 precisely, it is licensed under Apache-2.0 and sublicensed under
-GPL-3.0.
+GPL-3.0; see ‘LICENSE’.
 
-   Nael is maintained by _Mekeor Melire_ (mekeor@posteo.de
-<mailto:mekeor@posteo.de>) on Codeberg
-(https://codeberg.org/mekeor/nael).
+   Nael was created by Mekeor Melire (Codeberg
+(https://codeberg.org/mekeor/nael)), building on Lean4-Mode and the work
+of its many authors, who are listed in ‘nael.el’.
 
 
 Tag Table:
 Node: Top192
-Node: Get Started3283
-Node: Usage3836
-Node: Configuration19448
-Node: Installation22571
-Node: Installation of this Fork22790
-Node: Installation from Melpa23383
-Node: Installation from Sources24463
-Node: Manual Installation24694
-Node: Installation via package-vc25505
-Ref: Installation via package-vc-selected-packages26178
-Ref: Installation via use-package vc27040
-Node: Changelog27686
-Node: Version 090 (unreleased fork)28185
-Node: Version 082 from 2026-02-2234347
-Node: Version 080 from 2026-12-1634745
-Node: Version 070 from 2025-12-1535390
-Node: Version 062 from 2025-11-3035989
-Node: Version 060 from 2025-11-3036342
-Node: Development37440
-Node: License and Maintenance39131
+Node: Get Started4151
+Node: Usage4704
+Node: Configuration20316
+Node: Installation23417
+Node: Development24476
+Node: Changelog26156
+Node: Version 090 (unreleased)26652
+Node: Version 082 from 2026-02-2232799
+Node: Version 080 from 2026-12-1633192
+Node: Version 070 from 2025-12-1533837
+Node: Version 062 from 2025-11-3034436
+Node: Version 060 from 2025-11-3034789
+Node: License and Credits35887
 
 End Tag Table
 
