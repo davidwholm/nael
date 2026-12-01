@@ -1090,6 +1090,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-n" #'nael-step-forward
   "C-c C-w" #'nael-list-problems
   "C-c C-f" #'nael-browse-docs
+  "C-c C-j" #'eglot-show-call-hierarchy
   "C-c C-S-n" #'nael-step-backward
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
@@ -1128,6 +1129,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Import modules of all unknown identifiers" nael-add-all-imports]
     ["Search declarations (Loogle)" nael-loogle]
     ["Documentation of declaration" nael-browse-docs]
+    ["Uses and dependencies (call hierarchy)" eglot-show-call-hierarchy
+     :active (fboundp 'eglot-show-call-hierarchy)]
     ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]
     "---"

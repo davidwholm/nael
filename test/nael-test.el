@@ -1374,6 +1374,30 @@ theorem short : 1 + 1 = 2 := by decide
         (nael-browse-docs))
       (should (equal url "https://docs/Mathlib/Order/Basic.html")))))
 
+;;;; Call hierarchy:
+
+(ert-deftest nael-test-call-hierarchy-labels ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let ((file (make-temp-file "nael-hierarchy" nil ".lean"
+                              "def double (n : Nat) := 2 * n\n\n  #eval double 21  \n")))
+    (unwind-protect
+        (let* ((uri (eglot-path-to-uri file))
+               (anonymous (list :name (propertize "[anonymous]" 'nael-test t)
+                                :uri uri
+                                :range '(:start (:line 2 :character 8)
+                                         :end (:line 2 :character 14))))
+               (named (list :name "double_add" :uri uri
+                            :range '(:start (:line 0 :character 0)
+                                     :end (:line 0 :character 3))))
+               (items (nael-eglot-label-anonymous (list anonymous named))))
+          (should (equal (mapcar (lambda (i) (substring-no-properties (plist-get i :name)))
+                                 items)
+                         '("#eval double 21" "double_add")))
+          ;; Eglot's text properties on the name are kept.
+          (should (get-text-property 0 'nael-test (plist-get (car items) :name))))
+      (delete-file file))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

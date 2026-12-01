@@ -580,6 +580,62 @@ CALLBACK is the ElDoc callback.  Uses `$/lean/plainTermGoal'."
        (funcall callback nil))))
   t)
 
+;;;; Call hierarchy:
+
+;; Eglot shows the call hierarchy (`eglot-show-call-hierarchy'): for a
+;; Lean declaration, the declarations that use it ("called by") and
+;; those it uses ("calls").  Lean reports uses in commands such as
+;; `#eval' and in some tactics as "[anonymous]"; label them with their
+;; source line instead.
+
+(defun nael-eglot--source-line (uri line)
+  "Return the text of LINE (from 0) of the file at URI, or nil."
+  (let ((file (eglot-uri-to-path uri)))
+    (when (and file (file-readable-p file))
+      (let ((text (lambda ()
+                    (save-excursion
+                      (save-restriction
+                        (widen)
+                        (goto-char (point-min))
+                        (when (zerop (forward-line line))
+                          (string-trim
+                           (buffer-substring-no-properties
+                            (line-beginning-position) (line-end-position)))))))))
+        (if-let* ((buffer (find-buffer-visiting file)))
+            (with-current-buffer buffer (funcall text))
+          (with-temp-buffer
+            (insert-file-contents file)
+            (funcall text)))))))
+
+(defun nael-eglot-label-anonymous (items)
+  "Give the anonymous call hierarchy ITEMS the text of their source line.
+ITEMS are LSP CallHierarchyItems, modified in place; return them."
+  (dolist (item items)
+    (let ((name (plist-get item :name)))
+      (when (and (stringp name)
+                 (equal (substring-no-properties name) "[anonymous]"))
+        (when-let* ((line (plist-get (plist-get (plist-get item :range) :start)
+                                     :line))
+                    (text (nael-eglot--source-line (plist-get item :uri) line))
+                    ((not (string-empty-p text))))
+          (plist-put item :name
+                     (apply #'propertize
+                            (truncate-string-to-width text 60 nil nil "…")
+                            (text-properties-at 0 name)))))))
+  items)
+
+(defun nael-eglot--hierarchy-children (children node)
+  "Call CHILDREN with NODE, labelling anonymous items for Lean servers.
+For `:around' advice of `eglot--hierarchy-children'."
+  (let ((items (funcall children node)))
+    (if (cl-typep (eglot-current-server) 'nael-eglot-server)
+        (nael-eglot-label-anonymous items)
+      items)))
+
+(when (fboundp 'eglot--hierarchy-children)
+  (advice-add 'eglot--hierarchy-children :around
+              #'nael-eglot--hierarchy-children))
+
 ;;;; Semantic tokens:
 
 (defcustom nael-eglot-semantic-tokens t

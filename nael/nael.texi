@@ -149,6 +149,15 @@ Documentation:
 @samp{C-c C-f} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  @samp{C-u C-c C-f} reads a declaration's name and finds it with Loogle.
 @end itemize
 
+Uses and dependencies:
+
+@itemize
+@item
+@samp{C-c C-j} (@code{eglot-show-call-hierarchy}) shows the call hierarchy of the declaration at point: the declarations and commands that use it (@samp{←}) and the declarations it uses (@samp{→})@comma{} as a tree you expand with @samp{RET} or a click on @samp{[+]}.  Clicking a name visits it.  @samp{C-u C-c C-j} asks for one direction only.
+@item
+Uses in commands like @samp{#eval} and in some tactics@comma{} which Lean leaves unnamed@comma{} are labelled with their source line.
+@end itemize
+
 Sorries and errors:
 
 @itemize
@@ -484,6 +493,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Bind the call hierarchy to @samp{C-c C-j} and label the unnamed uses that Lean reports with their source line.
 @item
 Add @code{nael-browse-docs} (@samp{C-c C-f}): the Mathlib documentation of the declaration at point@comma{} of an import@comma{} or of a declaration named and found with Loogle.
 @item

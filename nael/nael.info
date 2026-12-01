@@ -185,6 +185,16 @@ Language server (via Eglot):
      Mathlib's other dependencies; see ‘nael-loogle-docs-url’.  ‘C-u C-c
      C-f’ reads a declaration's name and finds it with Loogle.
 
+   Uses and dependencies:
+
+   • ‘C-c C-j’ (‘eglot-show-call-hierarchy’) shows the call hierarchy of
+     the declaration at point: the declarations and commands that use it
+     (‘←’) and the declarations it uses (‘→’), as a tree you expand with
+     ‘RET’ or a click on ‘[+]’.  Clicking a name visits it.  ‘C-u C-c
+     C-j’ asks for one direction only.
+   • Uses in commands like ‘#eval’ and in some tactics, which Lean
+     leaves unnamed, are labelled with their source line.
+
    Sorries and errors:
 
    • ‘C-c C-w’ (‘nael-list-problems’) lists what is left to do in the
@@ -612,6 +622,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Bind the call hierarchy to ‘C-c C-j’ and label the unnamed uses
+     that Lean reports with their source line.
    • Add ‘nael-browse-docs’ (‘C-c C-f’): the Mathlib documentation of
      the declaration at point, of an import, or of a declaration named
      and found with Loogle.
@@ -753,23 +765,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration18019
-Node: Installation21032
-Node: Installation of this Fork21251
-Node: Installation from Melpa21844
-Node: Installation from Sources22924
-Node: Manual Installation23155
-Node: Installation via package-vc23966
-Ref: Installation via package-vc-selected-packages24639
-Ref: Installation via use-package vc25501
-Node: Changelog26147
-Node: Version 090 (unreleased fork)26658
-Node: Version 082 from 2026-02-2232012
-Node: Version 080 from 2026-12-1632410
-Node: Version 070 from 2025-12-1533055
-Node: Version 062 from 2025-11-3033654
-Node: Version 060 from 2025-11-3034007
-Node: License and Maintenance35105
+Node: Configuration18540
+Node: Installation21553
+Node: Installation of this Fork21772
+Node: Installation from Melpa22365
+Node: Installation from Sources23445
+Node: Manual Installation23676
+Node: Installation via package-vc24487
+Ref: Installation via package-vc-selected-packages25160
+Ref: Installation via use-package vc26022
+Node: Changelog26668
+Node: Version 090 (unreleased fork)27179
+Node: Version 082 from 2026-02-2232655
+Node: Version 080 from 2026-12-1633053
+Node: Version 070 from 2025-12-1533698
+Node: Version 062 from 2025-11-3034297
+Node: Version 060 from 2025-11-3034650
+Node: License and Maintenance35748
 
 End Tag Table
 
