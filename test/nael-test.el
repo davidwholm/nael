@@ -827,6 +827,45 @@ def c := 3"
       (with-current-buffer nael-infoview-buffer-name
         (should-error (nael-infoview-apply-suggestion) :type 'user-error)))))
 
+;;;; Compilation errors:
+
+(ert-deftest nael-test-compilation-errors ()
+  (require 'compile)
+  (with-temp-buffer
+    (insert "⚠ [2/14] Replayed Demo.Basic\n"
+            "info: Demo/Basic.lean:4:0: 42\n"
+            "warning: Demo/Basic.lean:16:8: declaration uses `sorry`\n"
+            "error: Demo/Err.lean:1:29: Unknown identifier `x`\n"
+            "error: build failed\n"
+            "Demo/Err.lean:1:29: error(lean.unknownIdentifier): Unknown identifier `x`\n"
+            "Demo/Err.lean:3:8: warning: declaration uses `sorry`\n"
+            ".lake/packages/x/X.lean:2:4: info: hello\n")
+    (compilation-mode)
+    (font-lock-ensure)
+    (let (messages)
+      (goto-char (point-min))
+      (while (not (eobp))
+        (when-let* ((m (get-text-property (point) 'compilation-message)))
+          (let ((loc (compilation--message->loc m)))
+            (push (list (line-number-at-pos)
+                        (compilation--message->type m)
+                        (caar (compilation--loc->file-struct loc))
+                        (compilation--loc->line loc)
+                        (compilation--loc->col loc))
+                  messages)))
+        (forward-line 1))
+      (should (equal (nreverse messages)
+                     '((2 0 "Demo/Basic.lean" 4 0)
+                       (3 1 "Demo/Basic.lean" 16 8)
+                       (4 2 "Demo/Err.lean" 1 29)
+                       (6 2 "Demo/Err.lean" 1 29)
+                       (7 1 "Demo/Err.lean" 3 8)
+                       (8 0 ".lake/packages/x/X.lean" 2 4))))))
+  ;; Lean counts columns from 0, in characters.
+  (nael-test-with-buffer "def x := 1\n"
+    (should (eql compilation-first-column 0))
+    (should-not compilation-error-screen-columns)))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

@@ -193,6 +193,8 @@ Build:
 @samp{C-c C-b} (@code{nael-lake-build}) runs @samp{lake build} in the project root.
 @item
 @samp{C-c C-c} (@code{project-compile}) prompts for a build command@comma{} defaulting to @samp{lake build}.
+@item
+In the output of all of these@comma{} errors@comma{} warnings and infos of Lake and Lean link to their file@comma{} line and column: @samp{RET} or a click visits one@comma{} and @samp{M-g n} / @samp{M-g p} in the compilation buffer move between them@comma{} skipping infos such as @samp{#eval} output.  Lean counts columns from 0@comma{} so @code{nael-mode} sets @code{compilation-first-column} to 0 in Lean buffers.
 @end itemize
 
 Navigation and editing:
@@ -409,6 +411,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} inaccessible hypotheses or let values.
+@item
+Link the errors@comma{} warnings and infos of @samp{lake build} and @samp{lean} in compilation buffers to their exact position@comma{} with their severity.
 @item
 Add “Try this” support: @samp{C-c C-s} applies the suggestion at point@comma{} @samp{[apply]} links in the infoview apply theirs@comma{} @code{nael-apply-all-suggestions} applies all of them@comma{} and suggestions show cleanly inline and in Flymake.
 @item

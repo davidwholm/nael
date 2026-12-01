@@ -913,6 +913,42 @@ that `project-find-file' and friends stay fast, or a transient project."
   (or (nael-project-root)
       (user-error "Not inside a Lean project (no lean-toolchain found)")))
 
+;;;; Compilation errors:
+
+(defconst nael-compilation-error-regexp-alist-alist
+  `((lake
+     ,(rx line-start
+          (or (group-n 4 "warning") (group-n 5 "info") "error")
+          ": " (group-n 1 (+ (not (any ":\n"))) ".lean")
+          ":" (group-n 2 (+ digit)) ":" (group-n 3 (+ digit)) ":")
+     1 2 3 (4 . 5))
+    (lean
+     ,(rx line-start
+          (group-n 1 (+ (not (any ": \n"))) ".lean")
+          ":" (group-n 2 (+ digit)) ":" (group-n 3 (+ digit)) ": "
+          (or (group-n 4 "warning") (group-n 5 "info") "error")
+          (? "(" (* (not (any ")\n"))) ")")
+          ":")
+     1 2 3 (4 . 5)))
+  "Compilation error regexps for the output of `lake build' and `lean'.
+Lake prints \"error: FILE:LINE:COL: message\", and Lean prints
+\"FILE:LINE:COL: error(name): message\".  Columns are counted from 0,
+see `compilation-first-column' in `nael-mode'.")
+
+(defvar compilation-error-regexp-alist-alist)
+(defvar compilation-error-regexp-alist)
+(defvar compilation-first-column)
+(defvar compilation-error-screen-columns)
+
+(with-eval-after-load 'compile
+  (dolist (entry nael-compilation-error-regexp-alist-alist)
+    (setf (alist-get (car entry) compilation-error-regexp-alist-alist)
+          (cdr entry))
+    ;; First, since the first match wins: generic rules such as `gnu'
+    ;; take every line of Lake for an error.
+    (setq compilation-error-regexp-alist
+          (cons (car entry) (delq (car entry) compilation-error-regexp-alist)))))
+
 (defun nael-lake-build (&optional edit)
   "Build the current Lean project with `lake build'.
 With prefix argument EDIT, edit the command before running it."
@@ -1107,6 +1143,9 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   ;; Projects and compilation:
   (add-hook 'project-find-functions #'nael-project-find nil t)
   (setq-local compile-command (concat nael-lake-program " build"))
+  ;; Lean counts columns of messages from 0, in characters.
+  (setq-local compilation-first-column 0)
+  (setq-local compilation-error-screen-columns nil)
   ;; Errors:
   (setq-local next-error-function #'flymake-goto-next-error)
   ;; Unicode input:
