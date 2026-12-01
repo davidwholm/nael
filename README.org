@@ -61,6 +61,13 @@ Hash commands:
 - =C-c C-v= (~nael-eval~) evaluates an expression, =C-c C-t= (~nael-check~) shows the type of an expression (default: the symbol at point), and =M-x nael-reduce= reduces one.  =C-c C-p= (~nael-print-axioms~) shows the axioms the current declaration depends on; =sorryAx= means it is unfinished.  =M-x nael-run-command= runs any hash command.
 - These commands do not edit your file.  They copy it, up to the end of the current declaration, into a hidden scratch file =.lake/nael/Scratch.lean= of the same project and append the command.  So everything in scope at point is available: imports, =open=, namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file, so repeated commands are fast.  Short output goes to the echo area, longer output to the =*Lean Output*= buffer.
 
+Searching theorems (via [[https://loogle.lean-lang.org][Loogle]]):
+
+- =C-c C-l= (~nael-loogle~) searches Lean's libraries and Mathlib.  Queries can be a name (=Real.sin=), part of a name in quotes (="comm"=), a pattern in the type (=_ * (_ + _)=), a conclusion (=|- _ < _=), or several of these separated by commas.  Results appear in the =*Loogle*= buffer: =RET= inserts the name where you searched, =o= opens its documentation, =w= copies it, =n= / =p= move between results, and =s= searches again.
+- =C-c C-S-l= (~nael-loogle-insert~) offers the results for completion, annotated with their types, and inserts the chosen name.
+- In the infoview, =s= searches Loogle, by default for the selected sub-term.
+- Loogle is a web service, so your query is sent to =loogle.lean-lang.org=.  It searches the current Mathlib, which may be newer than your project's.
+
 Unicode input (via Quail):
 
 - Type =\= followed by an abbreviation, e.g. =\a= for α, =\to= for →, =\N= for ℕ or =\<>= for ⟨⟩.  The input method is active by default; =C-\= (~toggle-input-method~) toggles it.
@@ -220,6 +227,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.
+- Add Loogle search (=nael-loogle.el=): a results buffer that inserts names, opens documentation and copies, and completion that inserts the chosen name.
 - Add interactive messages: terms in messages at point can be inspected like goals, and traces are expandable trees, fetched lazily from the server.
 - Display the output of =#eval=, =#check= and other hash commands at the end of their line (=nael-commands.el=).
 - Add ~nael-eval~, ~nael-check~, ~nael-reduce~, ~nael-print-axioms~ and ~nael-run-command~, which run hash commands in the context of point via a hidden scratch file.

@@ -175,6 +175,24 @@ Language server (via Eglot):
      commands are fast.  Short output goes to the echo area, longer
      output to the ‘*Lean Output*’ buffer.
 
+   Searching theorems (via Loogle (https://loogle.lean-lang.org)):
+
+   • ‘C-c C-l’ (‘nael-loogle’) searches Lean's libraries and Mathlib.
+     Queries can be a name (‘Real.sin’), part of a name in quotes
+     (‘"comm"’), a pattern in the type (‘_ * (_ + _)’), a conclusion
+     (‘|- _ < _’), or several of these separated by commas.  Results
+     appear in the ‘*Loogle*’ buffer: ‘RET’ inserts the name where you
+     searched, ‘o’ opens its documentation, ‘w’ copies it, ‘n’ / ‘p’
+     move between results, and ‘s’ searches again.
+   • ‘C-c C-S-l’ (‘nael-loogle-insert’) offers the results for
+     completion, annotated with their types, and inserts the chosen
+     name.
+   • In the infoview, ‘s’ searches Loogle, by default for the selected
+     sub-term.
+   • Loogle is a web service, so your query is sent to
+     ‘loogle.lean-lang.org’.  It searches the current Mathlib, which may
+     be newer than your project's.
+
    Unicode input (via Quail):
 
    • Type ‘\’ followed by an abbreviation, e.g.  ‘\a’ for α, ‘\to’ for
@@ -458,6 +476,9 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      alive and reconnected after the server restarts the file.
    • Add hypothesis filters to the infoview: hide instances, types,
      inaccessible hypotheses or let values.
+   • Add Loogle search (‘nael-loogle.el’): a results buffer that inserts
+     names, opens documentation and copies, and completion that inserts
+     the chosen name.
    • Add interactive messages: terms in messages at point can be
      inspected like goals, and traces are expandable trees, fetched
      lazily from the server.
@@ -558,23 +579,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration9912
-Node: Installation11939
-Node: Installation of this Fork12158
-Node: Installation from Melpa12751
-Node: Installation from Sources13831
-Node: Manual Installation14062
-Node: Installation via package-vc14873
-Ref: Installation via package-vc-selected-packages15546
-Ref: Installation via use-package vc16408
-Node: Changelog17054
-Node: Version 090 (unreleased fork)17565
-Node: Version 082 from 2026-02-2220455
-Node: Version 080 from 2026-12-1620853
-Node: Version 070 from 2025-12-1521498
-Node: Version 062 from 2025-11-3022097
-Node: Version 060 from 2025-11-3022450
-Node: License and Maintenance23548
+Node: Configuration10913
+Node: Installation12940
+Node: Installation of this Fork13159
+Node: Installation from Melpa13752
+Node: Installation from Sources14832
+Node: Manual Installation15063
+Node: Installation via package-vc15874
+Ref: Installation via package-vc-selected-packages16547
+Ref: Installation via use-package vc17409
+Node: Changelog18055
+Node: Version 090 (unreleased fork)18566
+Node: Version 082 from 2026-02-2221629
+Node: Version 080 from 2026-12-1622027
+Node: Version 070 from 2025-12-1522672
+Node: Version 062 from 2025-11-3023271
+Node: Version 060 from 2025-11-3023624
+Node: License and Maintenance24722
 
 End Tag Table
 

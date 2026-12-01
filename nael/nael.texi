@@ -143,6 +143,19 @@ Commands such as @samp{#check}@comma{} @samp{#eval}@comma{} @samp{#print}@comma{
 These commands do not edit your file.  They copy it@comma{} up to the end of the current declaration@comma{} into a hidden scratch file @samp{.lake/nael/Scratch.lean} of the same project and append the command.  So everything in scope at point is available: imports@comma{} @samp{open}@comma{} namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file@comma{} so repeated commands are fast.  Short output goes to the echo area@comma{} longer output to the @samp{*Lean Output*} buffer.
 @end itemize
 
+Searching theorems (via @uref{https://loogle.lean-lang.org, Loogle}):
+
+@itemize
+@item
+@samp{C-c C-l} (@code{nael-loogle}) searches Lean's libraries and Mathlib.  Queries can be a name (@samp{Real.sin})@comma{} part of a name in quotes (@samp{"comm"})@comma{} a pattern in the type (@samp{_ * (_ + _)})@comma{} a conclusion (@samp{|- _ < _})@comma{} or several of these separated by commas.  Results appear in the @samp{*Loogle*} buffer: @samp{RET} inserts the name where you searched@comma{} @samp{o} opens its documentation@comma{} @samp{w} copies it@comma{} @samp{n} / @samp{p} move between results@comma{} and @samp{s} searches again.
+@item
+@samp{C-c C-S-l} (@code{nael-loogle-insert}) offers the results for completion@comma{} annotated with their types@comma{} and inserts the chosen name.
+@item
+In the infoview@comma{} @samp{s} searches Loogle@comma{} by default for the selected sub-term.
+@item
+Loogle is a web service@comma{} so your query is sent to @samp{loogle.lean-lang.org}.  It searches the current Mathlib@comma{} which may be newer than your project's.
+@end itemize
+
 Unicode input (via Quail):
 
 @itemize
@@ -383,6 +396,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} inaccessible hypotheses or let values.
+@item
+Add Loogle search (@samp{nael-loogle.el}): a results buffer that inserts names@comma{} opens documentation and copies@comma{} and completion that inserts the chosen name.
 @item
 Add interactive messages: terms in messages at point can be inspected like goals@comma{} and traces are expandable trees@comma{} fetched lazily from the server.
 @item

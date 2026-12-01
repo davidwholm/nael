@@ -8,7 +8,8 @@ BATCH = $(EMACS) -Q --batch \
 
 SRCS = nael/nael-input-data.el nael/nael.el nael/nael-input.el \
        nael/nael-eglot.el nael/nael-tempel.el nael/nael-rpc.el \
-       nael/nael-infoview.el nael/nael-commands.el
+       nael/nael-infoview.el nael/nael-commands.el \
+       nael/nael-loogle.el
 
 .PHONY: check compile test clean
 

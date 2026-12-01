@@ -697,6 +697,73 @@ def c := 3"
         (with-current-buffer nael-infoview-buffer-name
           (should (string-match-p "Goal  · 3 hidden" (buffer-string))))))))
 
+;;;; Loogle:
+
+(defconst nael-test--loogle-response
+  '(:count 3 :header "Found 3 declarations mentioning Nat.add_comm.\n"
+    :hits ((:name "Nat.add_comm" :type " (n m : ℕ) : n + m = m + n"
+            :module "Init.Data.Nat.Basic" :doc nil)
+           (:name "Nat.add_comm'" :type " (n m : ℕ) : m + n = n + m"
+            :module "Mathlib.Algebra.Group.Nat" :doc "Commutativity.\nMore.")))
+  "A Loogle response, with fewer hits than its count.")
+
+(ert-deftest nael-test-loogle-render ()
+  (require 'nael-loogle)
+  (should (string-match-p "q=%22comm%22%2C%20_%20%2A%20_"
+                          (nael-loogle--request-url "\"comm\", _ * _")))
+  (with-temp-buffer
+    (nael-loogle-mode)
+    (nael-loogle--render "Nat.add_comm" nael-test--loogle-response)
+    (let ((text (buffer-string)))
+      (should (string-search "Nat.add_comm (n m : ℕ) : n + m = m + n\n  Init.Data.Nat.Basic"
+                             text))
+      (should (string-match-p "  Commutativity\\.\n" text))
+      (should-not (string-search "More." text))
+      (should (string-match-p "Showing 2 of 3" text)))
+    ;; Point starts on the first hit.
+    (should (equal (plist-get (nael-loogle--hit) :name) "Nat.add_comm"))
+    (nael-loogle-next)
+    (should (equal (plist-get (nael-loogle--hit) :name) "Nat.add_comm'"))
+    (nael-loogle-next)
+    (should (equal (plist-get (nael-loogle--hit) :name) "Nat.add_comm'"))
+    (nael-loogle-previous)
+    (should (equal (plist-get (nael-loogle--hit) :name) "Nat.add_comm"))
+    (should (equal (nael-loogle-docs-url (nael-loogle--hit))
+                   (concat nael-loogle-docs-url
+                           "Init/Data/Nat/Basic.html#Nat.add_comm")))
+    ;; Errors show suggestions as buttons.
+    (nael-loogle--render "Foo" '(:error "unknown identifier 'Foo'"
+                                 :suggestions ("\"Foo\"")))
+    (should (string-match-p "Error: unknown identifier" (buffer-string)))
+    (goto-char (point-min))
+    (search-forward "\"Foo\"")
+    (should (button-at (1- (point))))))
+
+(ert-deftest nael-test-loogle-insert-name ()
+  (require 'nael-loogle)
+  (nael-test-with-buffer "theorem t (a b : Nat) : a + b = b + a := ¦"
+    (let ((origin (point-marker))
+          (source (current-buffer)))
+      (with-temp-buffer
+        (nael-loogle-mode)
+        (setq nael-loogle--origin origin)
+        (nael-loogle--render "Nat.add_comm" nael-test--loogle-response)
+        (cl-letf (((symbol-function 'pop-to-buffer)
+                   (lambda (buffer &rest _) (set-buffer buffer))))
+          (nael-loogle-insert-name)))
+      (with-current-buffer source
+        (should (string-suffix-p ":= Nat.add_comm" (buffer-string))))))
+  (nael-test-with-buffer "example := ¦"
+    (cl-letf (((symbol-function 'nael-loogle--request-sync)
+               (lambda (_) nael-test--loogle-response))
+              ((symbol-function 'completing-read)
+               (lambda (_prompt table &rest _)
+                 (should (equal (all-completions "" table)
+                                '("Nat.add_comm" "Nat.add_comm'")))
+                 "Nat.add_comm'")))
+      (nael-loogle-insert "Nat.add_comm"))
+    (should (equal (buffer-string) "example := Nat.add_comm'"))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

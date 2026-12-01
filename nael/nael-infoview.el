@@ -30,7 +30,8 @@
 ;;
 ;; `f' toggles filters of the hypotheses: `f i' hides instances, `f t'
 ;; types, `f a' inaccessible hypotheses, `f l' let values, and `f c'
-;; shows everything again.
+;; shows everything again.  `s' searches Loogle, by default for the
+;; selected sub-term.
 ;;
 ;; The infoview needs Eglot to manage the Lean buffer.
 
@@ -41,6 +42,9 @@
 (require 'nael)
 (require 'nael-eglot)
 (require 'nael-rpc)
+
+(defvar nael-loogle-history)
+(declare-function nael-loogle "nael-loogle" (query))
 
 (defgroup nael-infoview nil
   "Window showing goals and messages at point."
@@ -195,6 +199,7 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
   "." #'nael-infoview-goto-definition
   "t" #'nael-infoview-goto-type-definition
   "i" #'nael-infoview-toggle-interactive
+  "s" #'nael-infoview-loogle
   "f" 'nael-infoview-filter-map)
 
 (defvar-keymap nael-infoview-filter-map
@@ -1009,6 +1014,23 @@ KIND is \"definition\" or \"type\"."
   "Visit the definition of the type of the selected sub-term at point."
   (interactive)
   (nael-infoview--goto "type"))
+
+(defun nael-infoview-loogle (query)
+  "Search Loogle for QUERY, defaulting to the selected sub-term at point.
+Names found are inserted at the position the infoview shows."
+  (interactive
+   (list (let* ((subexpr (nael-infoview--subexpr))
+                (default
+                 (and subexpr
+                      (pcase-let ((`(,beg . ,end)
+                                   (nael-rpc-subexpr-bounds subexpr (point))))
+                        (replace-regexp-in-string
+                         "[ \t\n]+" " " (buffer-substring-no-properties beg end))))))
+           (read-string (if default
+                            (format "Loogle (default %s): " default)
+                          "Loogle: ")
+                        nil 'nael-loogle-history default))))
+  (nael-loogle query))
 
 (defun nael-infoview-toggle-interactive ()
   "Toggle between interactive and plain goals in the infoview."

@@ -1001,6 +1001,10 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Run a hash command in the context of point." t)
 (autoload 'nael-toggle-inline-messages "nael-commands"
   "Toggle the display of inline messages in the current buffer." t)
+(autoload 'nael-loogle "nael-loogle"
+  "Search Lean declarations with Loogle." t)
+(autoload 'nael-loogle-insert "nael-loogle"
+  "Search Loogle and insert the name of the chosen declaration." t)
 (autoload 'nael-input-insert "nael-input"
   "Insert a Lean symbol chosen with completion." t)
 
@@ -1014,6 +1018,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-e" #'eglot
   "C-c C-i" #'nael-infoview
   "C-c C-k" #'nael-describe-input-at-point
+  "C-c C-l" #'nael-loogle
+  "C-c C-S-l" #'nael-loogle-insert
   "C-c C-p" #'nael-print-axioms
   "C-c C-t" #'nael-check
   "C-c C-v" #'nael-eval
@@ -1034,6 +1040,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Reduce expression (#reduce)" nael-reduce]
     ["Axioms of declaration" nael-print-axioms]
     ["Run hash command" nael-run-command]
+    ["Search declarations (Loogle)" nael-loogle]
+    ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]
     "---"
     ["Elaborate file with Lean" nael-compile-file]
