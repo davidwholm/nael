@@ -1233,6 +1233,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (add-to-list 'org-src-lang-modes (cons "lean" 'nael))
   (add-to-list 'org-src-lang-modes (cons "lean4" 'nael)))
 
+(defvar markdown-code-lang-modes)
+
 ;;;###autoload
 (with-eval-after-load 'markdown-mode
   (add-to-list 'markdown-code-lang-modes (cons "lean" 'nael-mode))
