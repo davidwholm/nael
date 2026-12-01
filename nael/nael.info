@@ -111,6 +111,10 @@ Language server (via Eglot):
    • ‘C-c C-d’ (‘nael-restart-file’) restarts the server's worker for
      the current file.  This rebuilds and reloads the file's imports;
      use it after editing an imported file.
+   • The mode line shows the number of goals at point, e.g.  ‘(Lean 2
+     goals)’, or ‘no goals’ where a proof is complete; outside tactic
+     proofs it shows nothing.  Hover over it to see the goals, click it
+     to toggle the infoview.  See ‘nael-eglot-mode-line-goals’.
    • When an imported file was changed and saved, or rebuilt, the server
      reports the imports as out of date.  The mode line then shows
      ‘↻imports’; click it or type ‘C-c C-d’ to restart the file.  With
@@ -344,6 +348,10 @@ Notable ones:
    • ‘nael-eglot-server-command’: the server command, if the automatic
      choice does not suit you.
    • ‘nael-eglot-show-progress’ and ‘nael-eglot-semantic-tokens’.
+   • ‘nael-eglot-mode-line-goals’: whether the mode line shows the
+     number of goals at point (default ‘t’), and
+     ‘nael-eglot-mode-line-goals-delay’: the idle time before it updates
+     after an edit.
    • ‘nael-eglot-restart-on-stale-dependency’: whether to restart files
      with outdated imports automatically, once they are displayed
      (default ‘nil’: show ‘↻imports’ in the mode line).
@@ -579,6 +587,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Show the number of goals at point in the mode line, with the goals
+     on hover and the infoview on click.
    • Add proof stepping (‘nael-step.el’): ‘C-c C-n’ and then ‘n’, ‘p’,
      ‘<’ and ‘>’ move through the tactics of proofs while the infoview
      shows each state.
@@ -713,23 +723,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration16591
-Node: Installation19184
-Node: Installation of this Fork19403
-Node: Installation from Melpa19996
-Node: Installation from Sources21076
-Node: Manual Installation21307
-Node: Installation via package-vc22118
-Ref: Installation via package-vc-selected-packages22791
-Ref: Installation via use-package vc23653
-Node: Changelog24299
-Node: Version 090 (unreleased fork)24810
-Node: Version 082 from 2026-02-2229730
-Node: Version 080 from 2026-12-1630128
-Node: Version 070 from 2025-12-1530773
-Node: Version 062 from 2025-11-3031372
-Node: Version 060 from 2025-11-3031725
-Node: License and Maintenance32823
+Node: Configuration16881
+Node: Installation19697
+Node: Installation of this Fork19916
+Node: Installation from Melpa20509
+Node: Installation from Sources21589
+Node: Manual Installation21820
+Node: Installation via package-vc22631
+Ref: Installation via package-vc-selected-packages23304
+Ref: Installation via use-package vc24166
+Node: Changelog24812
+Node: Version 090 (unreleased fork)25323
+Node: Version 082 from 2026-02-2230358
+Node: Version 080 from 2026-12-1630756
+Node: Version 070 from 2025-12-1531401
+Node: Version 062 from 2025-11-3032000
+Node: Version 060 from 2025-11-3032353
+Node: License and Maintenance33451
 
 End Tag Table
 

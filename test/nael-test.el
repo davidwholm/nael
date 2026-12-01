@@ -1268,6 +1268,41 @@ theorem short : 1 + 1 = 2 := by decide
         (goto-char (point-max))
         (should-error (nael-step-forward) :type 'user-error)))))
 
+;;;; Goal count in the mode line:
+
+(ert-deftest nael-test-mode-line-goals ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "example : True := by\n  trivial\n"
+    (let ((nael-eglot-mode-line-goals t)
+          (key (nael-eglot--goals-key)))
+      ;; Outside tactic proofs, nothing.
+      (should-not (nael-eglot--goals-mode-line))
+      (nael-eglot--record-goals (current-buffer) key '(:goals ["⊢ True" "⊢ False"]))
+      (should (equal (substring-no-properties (nael-eglot--goals-mode-line)) " 2 goals"))
+      (should (string-search "⊢ False" (get-text-property 1 'help-echo (nael-eglot--goals-mode-line))))
+      (nael-eglot--record-goals (current-buffer) key '(:goals ["⊢ True"]))
+      (should (equal (substring-no-properties (nael-eglot--goals-mode-line)) " 1 goal"))
+      (nael-eglot--record-goals (current-buffer) key '(:goals []))
+      (should (equal (substring-no-properties (nael-eglot--goals-mode-line)) " no goals"))
+      (nael-eglot--record-goals (current-buffer) key nil)
+      (should-not (nael-eglot--goals-mode-line))
+      ;; Responses for another position are ignored.
+      (forward-char 1)
+      (nael-eglot--record-goals (current-buffer) key '(:goals []))
+      (should-not (nael-eglot--goals-mode-line))
+      ;; Known goals need no request.
+      (nael-eglot--record-goals (current-buffer) (nael-eglot--goals-key) '(:goals []))
+      (let ((nael-eglot--goals-timer nil))
+        (nael-eglot--schedule-goals)
+        (should-not nael-eglot--goals-timer)
+        (insert " ")
+        (nael-eglot--schedule-goals)
+        (should nael-eglot--goals-timer)
+        (cancel-timer nael-eglot--goals-timer))
+      (let ((nael-eglot-mode-line-goals nil))
+        (should-not (nael-eglot--goals-mode-line))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

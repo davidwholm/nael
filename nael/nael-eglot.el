@@ -191,6 +191,102 @@ Notifications arrive in bursts; redrawing is coalesced."
               (run-at-time nael-eglot-progress-delay nil
                            #'nael-eglot--progress-redisplay buffer))))))
 
+;;;; Goals in the mode line:
+
+(defcustom nael-eglot-mode-line-goals t
+  "Whether the mode line shows the number of goals at point.
+It shows \"2 goals\" in a tactic proof, \"no goals\" where the proof
+is complete, and nothing outside tactic proofs."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defcustom nael-eglot-mode-line-goals-delay 0.6
+  "Seconds of idle time before the goal count in the mode line updates.
+ElDoc's requests for the goals at point update it too."
+  :type 'number
+  :group 'nael-eglot)
+
+(defvar-local nael-eglot--goals 'none
+  "The goals at point as last reported: a list of strings, or `none'.
+`none' means that point is not in a tactic proof.")
+
+(defvar-local nael-eglot--goals-for nil
+  "The key, see `nael-eglot--goals-key', that `nael-eglot--goals' is for.")
+
+(defvar nael-eglot--goals-timer nil
+  "Idle timer that updates the goal count in the mode line.")
+
+(defun nael-eglot--goals-key ()
+  "Return the position and version of the buffer that goals depend on."
+  (cons (point) (buffer-chars-modified-tick)))
+
+(defun nael-eglot--record-goals (buffer key response)
+  "Record the RESPONSE to `$/lean/plainGoal' for KEY in BUFFER.
+Ignore it if point moved or the buffer changed since the request."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (equal key (nael-eglot--goals-key))
+        (setq nael-eglot--goals-for key
+              nael-eglot--goals (if response
+                                    (append (plist-get response :goals) nil)
+                                  'none))
+        (force-mode-line-update)))))
+
+(defun nael-eglot--update-goals (buffer)
+  "Ask for the goals at point in BUFFER, unless they are known."
+  (setq nael-eglot--goals-timer nil)
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let ((key (nael-eglot--goals-key)))
+        (unless (equal key nael-eglot--goals-for)
+          (nael-eglot-request-at
+           buffer (point) :$/lean/plainGoal
+           (lambda (response)
+             (nael-eglot--record-goals buffer key response))))))))
+
+(defun nael-eglot--schedule-goals ()
+  "Update the goal count in the mode line once Emacs is idle.
+For the buffer-local `post-command-hook'."
+  (when (and nael-eglot-mode-line-goals
+             (not (equal (nael-eglot--goals-key) nael-eglot--goals-for)))
+    (when nael-eglot--goals-timer
+      (cancel-timer nael-eglot--goals-timer))
+    (setq nael-eglot--goals-timer
+          (run-with-idle-timer nael-eglot-mode-line-goals-delay nil
+                               #'nael-eglot--update-goals (current-buffer)))))
+
+(defun nael-eglot--toggle-infoview-from-mode-line (event)
+  "Toggle the infoview for the buffer whose mode line was clicked in EVENT."
+  (interactive "e")
+  (with-selected-window (posn-window (event-start event))
+    (nael-infoview)))
+
+(defvar nael-eglot--goals-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mode-line mouse-1]
+                #'nael-eglot--toggle-infoview-from-mode-line)
+    map)
+  "Keymap of the goal count in the mode line.")
+
+(defun nael-eglot--goals-mode-line ()
+  "Return the goal count at point for the mode line, or nil."
+  (when (and nael-eglot-mode-line-goals (listp nael-eglot--goals))
+    (let* ((goals nael-eglot--goals)
+           (n (length goals))
+           (text (string-join goals "\n\n")))
+      (propertize
+       (cond ((zerop n) " no goals")
+             ((= n 1) " 1 goal")
+             (t (format " %d goals" n)))
+       'face (if (zerop n) 'success nil)
+       'mouse-face 'mode-line-highlight
+       'help-echo (concat (if (> (length text) 2000)
+                              (concat (substring text 0 2000) "…")
+                            text)
+                          (if goals "\n\n" "")
+                          "mouse-1: toggle the infoview")
+       'local-map nael-eglot--goals-map))))
+
 ;;;; Stale dependencies and restarting:
 
 (defcustom nael-eglot-restart-on-stale-dependency nil
@@ -287,12 +383,14 @@ For the buffer-local `window-buffer-change-functions'."
 
 (defun nael-eglot-mode-line ()
   "Return the mode line indicator of the Lean server's progress.
-It also shows whether the imports of the file are out of date."
+It also shows the number of goals at point and whether the imports of
+the file are out of date."
   (concat
    (when nael-eglot--progress-percent
      (propertize (format " ⧗%d%%" nael-eglot--progress-percent)
                  'face 'mode-line-emphasis
                  'help-echo "Lean is processing this file"))
+   (nael-eglot--goals-mode-line)
    (when nael-eglot--outdated
      (propertize " ↻imports"
                  'face 'warning
@@ -451,14 +549,18 @@ Return non-nil if the request was sent."
 
 (defun nael-eglot-eldoc-goal (callback &rest _)
   "ElDoc function showing the tactic goals at point.
-CALLBACK is the ElDoc callback.  Uses `$/lean/plainGoal'."
-  (nael-eglot--request
-   :$/lean/plainGoal
-   (lambda (response)
-     (if-let* ((goals (plist-get response :goals)))
-         (pcase-let ((`(,doc . ,echo) (nael-eglot-format-goals goals)))
-           (funcall callback doc :echo echo))
-       (funcall callback nil))))
+CALLBACK is the ElDoc callback.  Uses `$/lean/plainGoal'.  The result
+also updates the goal count in the mode line."
+  (let ((buffer (current-buffer))
+        (key (nael-eglot--goals-key)))
+    (nael-eglot-request-at
+     buffer (point) :$/lean/plainGoal
+     (lambda (response)
+       (nael-eglot--record-goals buffer key response)
+       (if-let* ((goals (plist-get response :goals)))
+           (pcase-let ((`(,doc . ,echo) (nael-eglot-format-goals goals)))
+             (funcall callback doc :echo echo))
+         (funcall callback nil)))))
   t)
 
 (defun nael-eglot-eldoc-term-goal (callback &rest _)
@@ -508,6 +610,7 @@ For `eglot-managed-mode-hook'."
     (add-hook 'eldoc-documentation-functions
               #'nael-eglot-eldoc-term-goal -80 t)
     (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
+    (add-hook 'post-command-hook #'nael-eglot--schedule-goals nil t)
     (when (and (not nael-eglot-semantic-tokens)
                (bound-and-true-p eglot-semantic-tokens-mode))
       (eglot-semantic-tokens-mode -1)))
@@ -517,6 +620,9 @@ For `eglot-managed-mode-hook'."
     (setq nael-eglot--progress nil)
     (nael-eglot--progress-redisplay (current-buffer))
     (kill-local-variable 'mode-line-process)
+    (remove-hook 'post-command-hook #'nael-eglot--schedule-goals t)
+    (setq nael-eglot--goals 'none
+          nael-eglot--goals-for nil)
     (setq nael-eglot-diagnostics nil)
     (run-hook-with-args 'nael-eglot-diagnostics-functions (current-buffer)))))
 
