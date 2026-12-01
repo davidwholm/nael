@@ -31,7 +31,7 @@
 ;; Package-Requires: ((emacs "29.1"))
 ;; SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
 ;; URL: https://codeberg.org/mekeor/nael
-;; Version: 0.8.3
+;; Version: 0.9.0
 
 ;; This is licensed under GNU General Public License (version 3 only),
 ;; see LICENSE.GPL3.  To be precise, it is licensed under Apache-2.0,
@@ -39,364 +39,913 @@
 
 ;;; Commentary:
 
-;; `nael-mode' is a major mode for the Lean language.  For more
-;; information, read the manual:
+;; `nael-mode' is a major mode for the Lean 4 language.  It relies on
+;; built-in Emacs facilities only:
 ;;
-;; - As Org file `README.org' in the `nael' folder or repository.
+;; - Eglot talks to the Lean language server (see `nael-eglot').
+;; - ElDoc shows goals and expected types at point.
+;; - Quail provides the \-prefixed Unicode input method (see
+;;   `nael-input').
+;; - Tempel templates are provided when Tempel is installed (see
+;;   `nael-tempel').
 ;;
-;; - After installation, as local Info manual per C-h i d nael RET or
-;;   (info "(nael) Top")
-;;
-;; - As HTML webpage at <https://codeberg.org/mekeor/nael>.
+;; For more information, read the manual: README.org in the `nael'
+;; folder, or (info "(nael) Top") after installation.
 
 ;;; Code:
 
-(require 'jsonrpc)
 (require 'project)
 (require 'rx)
 (require 'seq)
+(require 'subr-x)
 
-;; Avoid strict loading of optional features, files or dependencies.
-(defvar lsp-managed-mode-hook)
 (declare-function flymake-goto-next-error "flymake"
                   (&optional n filter interactive))
-(declare-function lsp "lsp-mode" (&optional arg))
-(declare-function nael-abbrev-configure "nael-abbrev" ())
-(declare-function nael-abbrev-help "nael-abbrev" (&optional beg end))
-(declare-function nael-eglot-configure-when-initialized "nael-eglot"
-                  (_))
 (declare-function nael-eglot-configure-when-managed "nael-eglot" ())
-(declare-function nael-lsp-configure-when-managed "nael-lsp" ())
+(declare-function nael-eglot-restart-file "nael-eglot" ())
+(declare-function nael-input-describe-at-point "nael-input" (&optional pos))
+(declare-function nael-input-capf "nael-input" ())
+(declare-function eglot-code-actions "eglot")
+(declare-function eglot-rename "eglot")
+(defvar nael-input-method-name)
 
 (defgroup nael nil
   "Major mode for Lean."
   :group 'languages
+  :link '(info-link :tag "Info Manual" "(nael)")
   :link '(emacs-library-link :tag "Source Lisp File" "nael.el")
   :link '(url-link :tag "Website" "https://codeberg.org/mekeor/nael")
   :prefix "nael-"
   :tag "Nael")
 
+;;;; Syntax:
+
 (defvar nael-mode-syntax-table
   (let ((table (make-syntax-table)))
-    ;; Parentheses:
+    ;; Brackets.  Lean's anonymous constructor ⟨…⟩, strict implicit
+    ;; binders ⦃…⦄, and quoted identifiers «…» are balanced too, so that
+    ;; sexp motion and `show-paren-mode' work on them.
     (modify-syntax-entry ?\[ "(]" table)
     (modify-syntax-entry ?\] ")[" table)
     (modify-syntax-entry ?\{ "(}" table)
     (modify-syntax-entry ?\} "){" table)
+    (modify-syntax-entry ?⟨ "(⟩" table)
+    (modify-syntax-entry ?⟩ ")⟨" table)
+    (modify-syntax-entry ?⦃ "(⦄" table)
+    (modify-syntax-entry ?⦄ ")⦃" table)
+    (modify-syntax-entry ?⟦ "(⟧" table)
+    (modify-syntax-entry ?⟧ ")⟦" table)
+    (modify-syntax-entry ?« "(»" table)
+    (modify-syntax-entry ?» ")«" table)
 
-    ;; Comments:
+    ;; Comments: "--" to end of line, and nestable "/-" … "-/".
     (modify-syntax-entry ?/  ". 14nb" table)
     (modify-syntax-entry ?-  ". 123"  table)
     (modify-syntax-entry ?\n ">"      table)
-    (modify-syntax-entry ?«  "<"      table)
-    (modify-syntax-entry ?»  ">"      table)
 
-    ;; Words:
-    (mapc
-     (lambda (character) (modify-syntax-entry character "w" table))
-     '(;; Latin characters:
-       ?a ?b ?c ?d ?e ?f ?g ?h ?i ?j ?k ?l ?m ?n ?o ?p ?q ?r ?s ?t ?u
-       ?v ?w ?x ?y ?z ?A ?B ?C ?D ?E ?F ?G ?H ?I ?J ?K ?L ?M ?N ?O ?P
-       ?Q ?R ?S ?T ?U ?V ?W ?X ?Y ?Z
-       ;; Digits
-       ?0 ?1 ?2 ?3 ?4 ?5 ?6 ?7 ?8 ?9
-       ;; Greek (and Coptic) characters:
-       ?α ?β ?γ ?δ ?ε ?ζ ?η ?θ ?ι ?κ ;; ?λ
-       ?μ ?ν ?ξ ?ο ?π ?ρ ?ς ?σ ?τ ?υ ?φ ?χ ?ψ ?ω ?ϊ ?ϋ ?ό ?ύ ?ώ ?Ϗ ?ϐ
-       ?ϑ ?ϒ ?ϓ ?ϔ ?ϕ ?ϖ ?ϗ ?Ϙ ?ϙ ?Ϛ ?ϛ ?Ϝ ?ϝ ?Ϟ ?ϟ ?Ϡ ?ϡ ?Ϣ ?ϣ ?Ϥ ?ϥ
-       ?Ϧ ?ϧ ?Ϩ ?ϩ ?Ϫ ?ϫ ?Ϭ ?ϭ ?Ϯ ?ϯ ?ϰ ?ϱ ?ϲ ?ϳ ?ϴ ?ϵ ?϶ ?Ϸ ?ϸ ?Ϲ ?Ϻ
-       ?ϻ ?ἀ ?ἁ ?ἂ ?ἃ ?ἄ ?ἅ ?ἆ ?ἇ ?Ἀ ?Ἁ ?Ἂ ?Ἃ ?Ἄ ?Ἅ ?Ἆ ?Ἇ ?ἐ ?ἑ ?ἒ ?ἓ
-       ?ἔ ?ἕ ?἖ ?἗ ?Ἐ ?Ἑ ?Ἒ ?Ἓ ?Ἔ ?Ἕ ?἞ ?἟ ?ἠ ?ἡ ?ἢ ?ἣ ?ἤ ?ἥ ?ἦ ?ἧ ?Ἠ
-       ?Ἡ ?Ἢ ?Ἣ ?Ἤ ?Ἥ ?Ἦ ?Ἧ ?ἰ ?ἱ ?ἲ ?ἳ ?ἴ ?ἵ ?ἶ ?ἷ ?Ἰ ?Ἱ ?Ἲ ?Ἳ ?Ἴ ?Ἵ
-       ?Ἶ ?Ἷ ?ὀ ?ὁ ?ὂ ?ὃ ?ὄ ?ὅ ?὆ ?὇ ?Ὀ ?Ὁ ?Ὂ ?Ὃ ?Ὄ ?Ὅ ?὎ ?὏ ?ὐ ?ὑ ?ὒ
-       ?ὓ ?ὔ ?ὕ ?ὖ ?ὗ ?὘ ?Ὑ ?὚ ?Ὓ ?὜ ?Ὕ ?὞ ?Ὗ ?ὠ ?ὡ ?ὢ ?ὣ ?ὤ ?ὥ ?ὦ ?ὧ
-       ?Ὠ ?Ὡ ?Ὢ ?Ὣ ?Ὤ ?Ὥ ?Ὦ ?Ὧ ?ὰ ?ά ?ὲ ?έ ?ὴ ?ή ?ὶ ?ί ?ὸ ?ό ?ὺ ?ύ ?ὼ
-       ?ώ ?὾ ?὿ ?ᾀ ?ᾁ ?ᾂ ?ᾃ ?ᾄ ?ᾅ ?ᾆ ?ᾇ ?ᾈ ?ᾉ ?ᾊ ?ᾋ ?ᾌ ?ᾍ ?ᾎ ?ᾏ ?ᾐ ?ᾑ
-       ?ᾒ ?ᾓ ?ᾔ ?ᾕ ?ᾖ ?ᾗ ?ᾘ ?ᾙ ?ᾚ ?ᾛ ?ᾜ ?ᾝ ?ᾞ ?ᾟ ?ᾠ ?ᾡ ?ᾢ ?ᾣ ?ᾤ ?ᾥ ?ᾦ
-       ?ᾧ ?ᾨ ?ᾩ ?ᾪ ?ᾫ ?ᾬ ?ᾭ ?ᾮ ?ᾯ ?ᾰ ?ᾱ ?ᾲ ?ᾳ ?ᾴ ?᾵ ?ᾶ ?ᾷ ?Ᾰ ?Ᾱ ?Ὰ ?Ά
-       ?ᾼ ?᾽ ?ι ?᾿ ?῀ ?῁ ?ῂ ?ῃ ?ῄ ?῅ ?ῆ ?ῇ ?Ὲ ?Έ ?Ὴ ?Ή ?ῌ ?῍ ?῎ ?῏ ?ῐ
-       ?ῑ ?ῒ ?ΐ ?῔ ?῕ ?ῖ ?ῗ ?Ῐ ?Ῑ ?Ὶ ?Ί ?῜ ?῝ ?῞ ?῟ ?ῠ ?ῡ ?ῢ ?ΰ ?ῤ ?ῥ
-       ?ῦ ?ῧ ?Ῠ ?Ῡ ?Ὺ ?Ύ ?Ῥ ?῭ ?΅ ?` ?῰ ?῱ ?ῲ ?ῳ ?ῴ ?῵ ?ῶ ?ῷ ?Ὸ ?Ό ?Ὼ
-       ?Ώ ?ῼ ?´ ?῾
-       ;; Mathematical characters:
-       ?℀ ?℁ ?ℂ ?℃ ?℄ ?℅ ?℆ ?ℇ ?℈ ?℉ ?ℊ ?ℋ ?ℌ ?ℍ ?ℎ ?ℏ ?ℐ ?ℑ ?ℒ ?ℓ ?℔
-       ?ℕ ?№ ?℗ ?℘ ?ℙ ?ℚ ?ℛ ?ℜ ?ℝ ?℞ ?℟ ?℠ ?℡ ?™ ?℣ ?ℤ ?℥ ?Ω ?℧ ?ℨ ?℩
-       ?K ?Å ?ℬ ?ℭ ?℮ ?ℯ ?ℰ ?ℱ ?Ⅎ ?ℳ ?ℴ ?ℵ ?ℶ ?ℷ ?ℸ ?ℹ ?℺ ?℻ ?ℼ ?ℽ ?ℾ
-       ?ℿ ?⅀ ?⅁ ?⅂ ?⅃ ?⅄ ?ⅅ ?ⅆ ?ⅇ ?ⅈ ?ⅉ ?⅊ ?⅋ ?⅌ ?⅍ ?ⅎ ?⅏
-       ;; Subscripts:
-       ?₁ ?₂ ?₃ ?₄ ?₅ ?₆ ?₇ ?₈ ?₉ ?₀ ?ₐ ?ₑ ?ₒ ?ₓ ?ₔ ?ₕ ?ₖ ?ₗ ?ₘ ?ₙ ?ₚ
-       ?ₛ ?ₜ ?' ?_ ?! ??))
+    ;; Identifier characters.  Letters, digits, and most of Unicode are
+    ;; already word constituents in the standard table.  The rest
+    ;; mirrors `Lean.isLetterLike' and `Lean.isSubScriptAlnum'.
+    (dolist (range '((?α . ?ω) (?Α . ?Ω) (?ϊ . ?ϻ) (?ἀ . ?῾)
+                     (?℀ . ?⅏) (#x1D49C . #x1D59F)
+                     (?₀ . ?₉) (?ₐ . ?ₜ) (?ᵢ . ?ᵪ) (?ⱼ . ?ⱼ)))
+      (modify-syntax-entry range "w" table))
+    ;; Binder symbols are not part of identifiers.
+    (dolist (c '(?λ ?Π ?Σ))
+      (modify-syntax-entry c "." table))
+    ;; Symbol constituents: may occur inside or at the end of names,
+    ;; as in `h'', `get!', `get?', and `Nat.succ'.
+    (dolist (c '(?_ ?' ?! ?? ?.))
+      (modify-syntax-entry c "_" table))
 
     ;; Operators:
-    (mapc
-     (lambda (character) (modify-syntax-entry character "." table))
-     '(?# ?$ ?% ?& ?* ?+ ?< ?= ?> ?@ ?^ ?| ?~ ?:))
+    (dolist (c '(?# ?$ ?% ?& ?* ?+ ?< ?= ?> ?@ ?^ ?| ?~ ?: ?, ?\;
+                 ?← ?→ ?↔ ?↦ ?∀ ?∃ ?¬ ?∧ ?∨ ?≠ ?≤ ?≥ ?× ?∘ ?· ?⊢ ?▸))
+      (modify-syntax-entry c "." table))
 
     ;; Whitespace:
-    (modify-syntax-entry ?\  " " table)
+    (modify-syntax-entry ?\s " " table)
     (modify-syntax-entry ?\t " " table)
 
     ;; Strings:
     (modify-syntax-entry ?\" "\"" table)
-    (modify-syntax-entry ?\\ "/"  table)
+    (modify-syntax-entry ?\\ "\\" table)
 
     table)
   "Syntax table used in `nael-mode'.")
 
-(defconst nael-syntax-definition-pre
-  (rx (zero-or-more (or "noncomputable" "partial" "unsafe"
-                        "private" "protected" "public" space))))
+(defconst nael--syntax-propertize-function
+  (syntax-propertize-rules
+   ;; Character literals such as 'a', '\n', '\'' and '\x41'.  A prime
+   ;; that follows an identifier character is part of the name instead,
+   ;; as in x' or h''.
+   ((rx (or line-start (not (any word "_" "'" "." "»" ")" "]" "}" "⟩")))
+        (group "'")
+        (or (seq "\\" (or (any "\\\"'nrt0")
+                          (seq "x" (= 2 xdigit))
+                          (seq "u" (= 4 xdigit))))
+            (not (any "\\" "'" "\n")))
+        (group "'"))
+    (1 "\"") (2 "\"")))
+  "Function for `syntax-propertize-function' in `nael-mode'.")
 
-(defconst nael-syntax-definition
-  (rx
-   ;; Use `line-start' rather than `word-start' for speed.
-   (zero-or-more line-start (regexp nael-syntax-definition-pre))
-   line-start
-   (group
-    (regexp nael-syntax-definition-pre)
-    (or "axiom" "class" "constant" "def" "definition" "inductive"
-        "instance" "lemma" "opaque" "structure" "theorem"
-        (group "class" (zero-or-more space) "inductive")))
-   word-end
-   (zero-or-more space)
-   (group (zero-or-more
-           "{" (zero-or-more (not (any "}"))) "}"
-           (zero-or-more space)))
-   (zero-or-more space)
-   (group-n 99 (zero-or-more (not (any " \t\n\r{([:")))))
-  "Regular expression matching definitions.")
+;;;; Keywords:
 
-(defvar nael-font-lock-defaults
-  (list
-   (list
-    (list (rx word-start "attribute" word-end
-              (zero-or-more space)
-              (group
-               (one-or-more "[" (zero-or-more (not (any "]"))) "]"
-                            (zero-or-more space))))
-          '(1 'font-lock-preprocessor-face))
-    (list (rx (group "@[" (zero-or-more (not (any "]"))) "]"))
-          '(1 'font-lock-preprocessor-face))
-    (list (rx (group "#"
-                     (or "eval" "print" "reduce" "help" "check" "lang"
-                         "check_failure" "synth")))
-          '(1 'font-lock-keyword-face))
+(defconst nael-declaration-keywords
+  '("abbrev" "axiom" "class" "coinductive" "def" "example" "inductive"
+    "instance" "lemma" "opaque" "structure" "theorem"
+    ;; Metaprogramming:
+    "declare_syntax_cat" "elab" "elab_rules" "infix" "infixl" "infixr"
+    "macro" "macro_rules" "notation" "postfix" "prefix" "syntax"
+    "simproc" "dsimproc" "initialize" "builtin_initialize"
+    ;; Mathlib:
+    "alias" "irreducible_def")
+  "Keywords that start a declaration.")
 
-    ;; Mutual definitions:
-    (list (rx word-start "mutual" word-end
-              (zero-or-more space)
-              word-start (or "inductive" "definition" "def") word-end
-              (group (zero-or-more (not (any " \t\n\r{([,")))
-                     (zero-or-more (zero-or-more space) ","
-                                   (zero-or-more space)
-                                   (not (any " \t\n\r{([,")))))
-          '(1 'font-lock-function-name-face))
+(defconst nael-named-declaration-keywords
+  '("abbrev" "axiom" "class" "coinductive" "def" "inductive" "instance"
+    "lemma" "opaque" "structure" "theorem" "simproc" "dsimproc"
+    "alias" "irreducible_def")
+  "Declaration keywords that are directly followed by the declared name.")
 
-    ;; Definitions:
-    (list nael-syntax-definition
-          '(1 'font-lock-keyword-face)
-          '(99 'font-lock-function-name-face))
+(defconst nael-type-declaration-keywords
+  '("class" "coinductive" "inductive" "structure")
+  "Declaration keywords that declare a type.")
 
-    ;; Constants which have a keyword as subterm:
-    (cons "∘if"
-          'font-lock-constant-face)
+(defconst nael-modifier-keywords
+  '("local" "meta" "noncomputable" "nonrec" "partial" "private"
+    "protected" "public" "scoped" "unsafe")
+  "Keywords that modify a declaration.")
+
+(defconst nael-command-keywords
+  '("attribute" "deriving" "end" "export" "import" "include" "module"
+    "mutual" "namespace" "omit" "open" "prelude" "section" "set_option"
+    "universe" "variable" "run_cmd" "run_elab" "run_meta")
+  "Keywords that start a command other than a declaration.")
+
+(defconst nael-term-keywords
+  '("at" "by" "calc" "decreasing_by" "do" "else" "extends" "for" "from"
+    "fun" "have" "hiding" "if" "in" "let" "match" "mut" "nofun" "nomatch"
+    "renaming" "return" "show" "suffices" "termination_by" "then" "this"
+    "try" "catch" "finally" "unless" "using" "where" "with" "break"
+    "continue" "generalizing")
+  "Keywords that occur inside terms, tactic blocks and `do' blocks.")
+
+(defconst nael-warning-keywords
+  '("sorry" "admit" "stop" "panic!" "unreachable!" "assert!" "dbg_trace"
+    "dbgTraceIfShared")
+  "Keywords that indicate unfinished or debugging code.")
+
+;;;; Font-Lock:
+
+(defgroup nael-faces nil
+  "Faces used by `nael-mode'."
+  :group 'nael
+  :group 'faces
+  :prefix "nael-")
+
+(defface nael-command-face
+  '((t :inherit font-lock-preprocessor-face :weight bold))
+  "Face for hash commands such as #check, #eval and #print."
+  :group 'nael-faces)
+
+(defface nael-attribute-face
+  '((t :inherit font-lock-preprocessor-face))
+  "Face for attributes such as @[simp]."
+  :group 'nael-faces)
+
+(defface nael-hole-face
+  '((t :inherit font-lock-builtin-face))
+  "Face for holes and synthetic holes such as _ and ?_."
+  :group 'nael-faces)
+
+(defun nael--symbols-rx (words)
+  "Return a regexp matching any of WORDS as a whole symbol."
+  (rx-to-string `(seq symbol-start (or ,@words) symbol-end) t))
+
+(defconst nael--name-rx
+  "\\(?:\\sw\\|\\s_\\|«[^»\n]*»\\)+"
+  "Regexp matching a (possibly dotted or «quoted») Lean name.")
+
+(defconst nael--modifiers-rx
+  (rx-to-string
+   `(zero-or-more
+     (or (seq "@[" (zero-or-more (not (any "]"))) "]")
+         (seq symbol-start (or ,@nael-modifier-keywords) symbol-end))
+     (one-or-more (any " \t")))
+   t)
+  "Regexp matching attributes and modifiers in front of a declaration.")
+
+(defconst nael--declaration-start-rx
+  (concat "^" nael--modifiers-rx
+          (nael--symbols-rx nael-declaration-keywords))
+  "Regexp matching the start of a top-level declaration.")
+
+(defconst nael--declaration-name-rx
+  (concat "\\_<\\(?:class[ \t]+inductive\\|"
+          (regexp-opt nael-named-declaration-keywords)
+          "\\)\\_>[ \t]+\\(" nael--name-rx "\\)")
+  "Regexp matching a declaration keyword and, in group 1, the name.")
+
+(defun nael--match-declaration-name (limit)
+  "Font-lock matcher for declared names up to LIMIT.
+Match data group 1 is the declared name."
+  (let (found)
+    (while (and (not found)
+                (re-search-forward nael--declaration-name-rx limit t))
+      (let ((name (match-string 1))
+            (data (match-data)))
+        (unless (or (save-match-data
+                      (nth 8 (save-excursion
+                               (syntax-ppss (match-beginning 0)))))
+                    (member name nael-declaration-keywords)
+                    (member name nael-modifier-keywords))
+          (set-match-data data)
+          (setq found t))))
+    found))
+
+(defvar nael-font-lock-keywords
+  `(;; Hash commands: #check, #eval, #print axioms, #guard_msgs, …
+    (,(rx (or line-start (not (any word "_" "#")))
+          (group "#" (any "a-z") (zero-or-more (any "a-z_")) (opt "!")))
+     1 'nael-command-face)
+    (,(rx "#print" (one-or-more space) (group "axioms") symbol-end)
+     1 'nael-command-face)
+
+    ;; Attributes:
+    (,(rx (group "@[" (zero-or-more (not (any "]"))) "]"))
+     1 'nael-attribute-face)
+    (,(rx symbol-start "attribute" symbol-end (zero-or-more space)
+          (group "[" (zero-or-more (not (any "]"))) "]"))
+     1 'nael-attribute-face)
+
+    ;; Declared names:
+    (nael--match-declaration-name
+     (1 (if (string-match-p
+             (rx bos (or "class" "coinductive" "inductive" "structure"))
+             (match-string 0))
+            'font-lock-type-face
+          'font-lock-function-name-face)
+        nil t))
+    (,(concat (nael--symbols-rx '("namespace" "section" "end"))
+              "[ \t]+\\(" nael--name-rx "\\)")
+     1 'font-lock-type-face)
+    (,(concat (nael--symbols-rx '("universe")) "\\(\\(?:[ \t]+"
+              nael--name-rx "\\)+\\)")
+     1 'font-lock-variable-name-face)
 
     ;; Keywords:
-    (list "\\(set_option\\)[ \t]*\\([^ \t\n]*\\)"
-          '(2 'font-lock-constant-face))
-    (cons (rx word-start
-              (or
-               "abbrev" "at" "attribute" "attributes" "axiom" "begin"
-               "break" "builtin_initialize" "by" "cases" "catch"
-               "class" "constant" "continue" "declare_syntax_cat"
-               "def" "deriving" "do" "elab" "else" "end" "example"
-               "exists" "export" "extends" "finally" "for" "forall"
-               "from" "fun" "generalizing" "have" "hide" "hiding"
-               "if" "import" "in" "include" "induction" "inductive"
-               "infix" "infixl" "infixr" "init_quot" "initialize"
-               "instance" "lemma" "let" "local" "macro" "macro_rules"
-               "match" "match_syntax" "module" "mut" "mutual"
-               "namespace" "nomatch" "noncomputable" "notation"
-               "open" "opaque" "partial" "postfix" "precedence"
-               "prefix" "prelude" "private" "protected" "public" "raw"
-               "rec" "register_builtin_option" "renaming" "return"
-               "run_cmd" "scoped" "section" "set_option" "show"
-               "structure" "suffices" "syntax" "then" "theorem" "this"
-               "try" "unif_hint" "universe" "universes" "unless"
-               "unsafe" "using" "using_well_founded" "variable"
-               "variables" "where" "with")
-              word-end)
-          'font-lock-keyword-face)
-    (list (rx word-start (group "example") ".")
-          '(1 'font-lock-keyword-face))
-    (cons (rx (or "∎"))
-          'font-lock-keyword-face)
-
-    ;; Types:
-    (cons (rx word-start
-              (or "Prop" "Type" "Type*" "Sort" "Sort*")
-              symbol-end)
-          'font-lock-type-face)
-    (list (rx word-start (group (or "Prop" "Type" "Sort")) ".")
-          '(1 'font-lock-type-face))
-
-    ;; Strings:
-    (cons "\"[^\"]*\"" 'font-lock-string-face)
-
-    ;; Constants:
-    (cons (regexp-opt
-           '("!" "#" "$" "&&" "*" "+" "+c" "+f" "+n" "-" "->" "/" "/"
-             "/\\" ":=" "<" "<->" "<=" "=" "==" ">" ">=" "@" "\\/"
-             "^c" "||" "~" "¬" "×" "×c" "×f" "×n" "Π" "Σ" "λ" "⁻¹" "ℂ"
-             "ℕ" "ℕ₋₂" "ℚ" "ℝ" "ℤ" "→" "↔" "∀" "∃" "∘" "∘1nf" "∘f"
-             "∘f1n" "∘fi" "∘fn" "∘fn1" "∘n" "∘n1f" "∘nf" "∧" "∨" "∼"
-             "≃" "≃c" "≅" "≅c" "≠" "≡" "≤" "≥" "▸" "◾" "◾o" "⬝" "⬝e"
-             "⬝h" "⬝hp" "⬝i" "⬝o" "⬝op" "⬝ph" "⬝po" "⬝pv" "⬝r" "⬝v"
-             "⬝vp" "𝔸"))
-          'font-lock-constant-face)
-    (cons (rx word-start
-              (one-or-more digit)
-              (optional (and "." (zero-or-more digit)))
-              word-end)
-          'font-lock-constant-face)
-
-    ;; Place holder:
-    (cons (rx symbol-start "_" symbol-end)
-          'font-lock-preprocessor-face)
+    (,(nael--symbols-rx nael-declaration-keywords) . 'font-lock-keyword-face)
+    (,(nael--symbols-rx nael-modifier-keywords) . 'font-lock-keyword-face)
+    (,(nael--symbols-rx nael-command-keywords) . 'font-lock-keyword-face)
+    (,(nael--symbols-rx nael-term-keywords) . 'font-lock-keyword-face)
+    (,(rx (or "λ" "∀" "∃" "Π" "Σ" "∃!")) . 'font-lock-keyword-face)
+    (,(rx symbol-start "set_option" symbol-end (one-or-more space)
+          (group (one-or-more (or (syntax word) (syntax symbol)))))
+     1 'font-lock-constant-face)
 
     ;; Warnings:
-    (cons (rx word-start "sorry" word-end)
-          'font-lock-warning-face)
-    (cons (rx word-start
-              (or "assert" "dbgTrace" "panic" "unreachable"))
-          'font-lock-warning-face)
+    (,(nael--symbols-rx nael-warning-keywords) . 'font-lock-warning-face)
 
-    ;; Escaped identifiers:
-    (list (rx (group "«")
-              (group (one-or-more (not (any "»"))))
-              (group "»"))
-          '(1 font-lock-comment-face t)
-          '(2 nil t)
-          '(3 font-lock-comment-face t))))
-  "Defaults for `font-lock-mode' used by `nael-mode'.")
+    ;; Types and constants:
+    (,(nael--symbols-rx '("Prop" "Type" "Sort")) . 'font-lock-type-face)
+    (,(nael--symbols-rx '("true" "false" "True" "False"))
+     . 'font-lock-constant-face)
+    (,(rx symbol-start
+          (or (seq "0x" (one-or-more xdigit))
+              (seq "0b" (one-or-more (any "01")))
+              (seq "0o" (one-or-more (any "0-7")))
+              (seq (one-or-more digit)
+                   (opt "." (one-or-more digit))
+                   (opt (any "eE") (opt (any "+-")) (one-or-more digit))))
+          symbol-end)
+     . 'font-lock-number-face)
 
-;;;; Auxiliary Functions and Commands:
+    ;; Holes:
+    (,(rx symbol-start (or "_" (seq "?" (one-or-more (or (syntax word) "_"))))
+          symbol-end)
+     . 'nael-hole-face)
 
-(defun nael-comment-insert ()
-  "`comment-insert-comment-function' for `nael-mode'."
-  (interactive)
-  (if (save-excursion (beginning-of-line)
-                      (looking-at-p "[[:blank:]]*$"))
-      (progn
-        ;; Respect users who set `comment-start' to "--".
-        (insert comment-start " ")
-        ;; Respect users who set `comment-end' to "".
-        (unless (length= comment-end 0)
-          (save-excursion
-            (insert " " comment-end))))
-    (end-of-line)
-    (unless (looking-back "[[:blank:]]" (1- (point)))
-      (insert " "))
-    (insert "-- ")))
+    ;; Operators:
+    (,(rx (or ":=" "=>" "←" "→" "↔" "↦" "<|" "|>" "<;>" "·" "⊢" "▸"))
+     . 'font-lock-operator-face))
+  "Font-lock keywords for `nael-mode'.")
 
-(defun nael-fill-paragraph (&optional justify)
-  "Fill comment paragraph at point.  Maybe JUSTIFY."
-  (interactive)
-  (when (save-excursion (nth 4 (syntax-ppss (point))))
-    (let* ((com-beg (save-excursion
-                      (re-search-backward "[/-]-" nil t)
-                      (match-beginning 0)))
-           (multi (eq (char-after com-beg) ?/)))
-      (if multi
-          (let* ((par-beg (save-excursion
-                            (re-search-backward paragraph-start nil t)
-                            (match-beginning 0)))
-                 (beg (max com-beg par-beg))
-                 (com-end (if multi "-/" "$"))
-                 (com-end (save-excursion
-                            ;; If cursor is at -|/, then move to |-/,
-                            ;; so that `re-search-forward' can locate
-                            ;; comment ending.
-                            (and (eq (char-before) ?-)
-                                 (eq (char-after) ?/)
-                                 (backward-char))
-                            (re-search-forward com-end nil t)
-                            (match-end 0)))
-                 (par-end (save-excursion
-                            (search-forward paragraph-separate nil t)
-                            (match-end 0)))
-                 (end (min com-end par-end)))
-            (fill-region beg end justify))
-        ;; `fill-comment-paragraph' fills prefixed comments well, when
-        ;; configured correctly.
-        (let ((comment-start "--") (comment-end ""))
-          ;; For some reason, "" is used as fill-prefix by
-          ;; `fill-comment-paragraph' when point is at --|.  Avoid
-          ;; this misbehavior by moving point forward one char.
-          (and (not (eolp))
-               (looking-back "--" (max (- (point) 2) (point-min)))
-               (forward-char))
-          (fill-comment-paragraph justify))))))
+(defun nael-font-lock-syntactic-face (state)
+  "Return the face for the string or comment described by STATE.
+Doc comments (/-- … -/) and module docs (/-! … -/) get
+`font-lock-doc-face'."
+  (cond ((nth 3 state) 'font-lock-string-face)
+        ((save-excursion
+           (goto-char (nth 8 state))
+           (looking-at-p "/-[-!]"))
+         'font-lock-doc-face)
+        (t 'font-lock-comment-face)))
 
-;; TODO: Both `nael-navigation-defun-beginning' and
-;; `nael-navigation-defun-name' currently lack support for `mutual'
-;; blocks, i.e. mutually recursive definitions.
+(defvar nael-font-lock-defaults
+  '(nael-font-lock-keywords
+    nil nil nil nil
+    (font-lock-syntactic-face-function . nael-font-lock-syntactic-face))
+  "Value of `font-lock-defaults' in `nael-mode'.")
 
-(defun nael-navigation-defun-end ()
-  "`end-of-defun-function' for `nael-mode'."
-  (interactive)
-  (when (re-search-forward nael-syntax-definition nil t)
-    (goto-char (match-beginning 0))))
+;;;;; Fontifying goals and other server output:
 
-(defun nael-navigation-defun-beginning ()
-  "`beginning-of-defun-function' for `nael-mode'."
-  (interactive)
-  (re-search-backward nael-syntax-definition nil t))
+(defconst nael-goal-font-lock-keywords
+  `((,(rx line-start (group "case") (one-or-more space)
+          (group (one-or-more (not (any "\n")))))
+     (1 'font-lock-keyword-face) (2 'font-lock-constant-face))
+    (,(rx line-start
+          (group (not (any "⊢ \t\n")) (zero-or-more (not (any ":\n"))))
+          (one-or-more space) ":" (any " \n"))
+     1 'font-lock-variable-name-face)
+    (,(rx (one-or-more (or (syntax word) (syntax symbol))) "✝"
+          (zero-or-more (any "¹²³⁴⁵⁶⁷⁸⁹⁰")))
+     0 'shadow t))
+  "Additional font-lock keywords for goals, as printed by Lean.
+Hypotheses are highlighted, and inaccessible names (marked by ✝) are
+shadowed.")
 
-(defun nael-navigation-defun-name ()
-  "`add-log-current-defun-function' for `nael-mode'."
+(defun nael-fontify-string (string &optional goal)
+  "Return STRING fontified as Lean code.
+If GOAL is non-nil, also apply `nael-goal-font-lock-keywords'."
+  (with-current-buffer
+      (get-buffer-create (if goal " *nael-fontify-goal*" " *nael-fontify*"))
+    (unless (eq (syntax-table) nael-mode-syntax-table)
+      (set-syntax-table nael-mode-syntax-table)
+      (setq-local syntax-propertize-function nael--syntax-propertize-function)
+      (setq-local font-lock-defaults
+                  (if goal
+                      `(,(append nael-goal-font-lock-keywords
+                                 nael-font-lock-keywords)
+                        ,@(cdr nael-font-lock-defaults))
+                    nael-font-lock-defaults)))
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      (insert string)
+      (font-lock-ensure)
+      ;; Font-lock uses `face'; copy it to `font-lock-face' so that the
+      ;; result survives insertion into buffers with `font-lock-mode'.
+      (let ((pos (point-min)))
+        (while (< pos (point-max))
+          (let ((next (next-single-property-change pos 'face nil (point-max)))
+                (face (get-text-property pos 'face)))
+            (when face
+              (put-text-property pos next 'font-lock-face face))
+            (setq pos next))))
+      (buffer-string))))
+
+;;;; Indentation:
+
+(defcustom nael-indent-offset 2
+  "Number of columns for each indentation step."
+  :type 'natnum
+  :safe #'natnump
+  :group 'nael)
+
+(defcustom nael-signature-indent-offset 4
+  "Indentation of continuation lines of a declaration's signature.
+Mathlib's style guide asks for 4 columns, so that the signature is
+visually distinct from the proof, which is indented by
+`nael-indent-offset'."
+  :type 'natnum
+  :safe #'natnump
+  :group 'nael)
+
+(defconst nael--opener-rx
+  (rx (or (seq symbol-start
+               (or "by" "do" "then" "else" "where" "with" "calc" "from"
+                   "fun" "try" "catch" "finally")
+               symbol-end)
+          ":=" "=>" "←" "<|" "↦")
+      eos)
+  "Regexp matching code at the end of a line that opens a block.")
+
+(defconst nael--toplevel-rx
+  (concat "\\(?:" nael--modifiers-rx
+          (nael--symbols-rx (append nael-declaration-keywords
+                                    (remove "deriving" nael-command-keywords)))
+          "\\|#[a-z]\\|@\\[\\|/-[-!]\\)")
+  "Regexp matching code that starts a top-level command.")
+
+(defun nael--ppss (pos)
+  "Return `syntax-ppss' at POS without moving point."
+  (save-excursion (syntax-ppss pos)))
+
+(defun nael--line-code ()
+  "Return the code on the current line, without comments and indentation."
   (save-excursion
-    (when (nael-navigation-defun-beginning)
-      (forward-symbol 1)
-      (forward-whitespace 1)
-      (symbol-at-point))))
+    (let* ((bol (progn (back-to-indentation) (point)))
+           (eol (line-end-position))
+           (ppss (syntax-ppss eol))
+           (end (if (nth 4 ppss) (nth 8 ppss) eol)))
+      (if (< end bol)
+          ""
+        (string-trim-right (buffer-substring-no-properties bol end))))))
 
-(defvar nael-imenu-generic-expression
-  (list (list nil nael-syntax-definition 99))
-  "`imenu-generic-expression' for `nael-mode'.")
+(defun nael--code-line-p ()
+  "Return non-nil if the current line contains code."
+  (and (not (nth 8 (nael--ppss (line-beginning-position))))
+       (not (string-empty-p (nael--line-code)))))
 
-;;;; Preparation:
+(defun nael--previous-code-line ()
+  "Move to the previous line containing code.
+Return non-nil on success.  Point is left at its indentation."
+  (let (found)
+    (while (and (not found) (zerop (forward-line -1)))
+      (when (nael--code-line-p)
+        (setq found t)))
+    (when found (back-to-indentation))
+    found))
 
-;; Our goal is to avoid loading `nael-abbrev' / `abbrev', `nael-eglot'
-;; / `eglot' and `nael-lsp' / `lsp', until the user calls one of their
-;; autoloaded commands.  We are lucky that `post-self-insert-hook' is
-;; strictly loaded and that `eglot-server-initialized-hook',
-;; `eglot-managed-mode-hook' as well as `lsp-managed-mode-hook' are
-;; all initialized to nil, in usual Emacs manner.  Thus, it's fine to
-;; call `add-hook' on them, even if they have not been defined as
-;; variables yet.
+(defun nael--opener-line-p ()
+  "Return non-nil if the current line ends with a block opener."
+  (string-match-p nael--opener-rx (nael--line-code)))
 
-;; We could introduce a hook, with all of
-;; `nael-prepare-{abbrev,eglot,lsp}' being default members of it,
-;; which we could run in the beginning of the definition-body of
-;; `nael-mode'.  As mentioned, though, it's uncommon in Emacs to have
-;; hooks initialized with non-nil values and some common functions
-;; like `add-hook' rely on this practice.  Thus, we use boolean flags
-;; instead.
+(defun nael--bullet-line-p ()
+  "Return non-nil if the current line starts with a focusing dot."
+  (string-match-p (rx bos (or "·" ". ")) (nael--line-code)))
 
-(defcustom nael-prepare-abbrev t
-  "Whether `abbrev-mode' should be prepared for `nael-mode'."
+(defun nael--alternative-line-p ()
+  "Return non-nil if the current line starts with a `|' alternative."
+  (string-match-p (rx bos "|" (not (any "|>"))) (concat (nael--line-code) " ")))
+
+(defun nael--statement-start ()
+  "Move to the first line of the statement containing the current line.
+A statement continues onto the next line, when that next line is more
+indented and the current line does not end with a block opener.  Lines
+inside brackets belong to the line of the opening bracket."
+  (back-to-indentation)
+  (let ((continue t))
+    (while continue
+      (setq continue nil)
+      (let ((depth (nth 0 (nael--ppss (line-beginning-position))))
+            (open (nth 1 (nael--ppss (line-beginning-position)))))
+        (if (and (> depth 0) open)
+            (progn (goto-char open) (back-to-indentation) (setq continue t))
+          (let ((indent (current-indentation)))
+            (unless (or (nael--bullet-line-p) (nael--alternative-line-p))
+              (save-excursion
+                (when (and (nael--previous-code-line)
+                           (< (current-indentation) indent)
+                           (not (nael--opener-line-p))
+                           (not (nael--bullet-line-p)))
+                  (setq continue (point))))
+              (when continue (goto-char continue))))))))
+  (point))
+
+(defun nael--declaration-signature-p (start end)
+  "Return non-nil if START begins a declaration whose signature reaches END.
+That is, START is at a declaration keyword, and there is no top-level
+:=, `where' or `|' between START and END."
+  (save-excursion
+    (goto-char start)
+    (and (looking-at-p (concat nael--modifiers-rx
+                               (nael--symbols-rx nael-declaration-keywords)))
+         (let ((depth (nth 0 (nael--ppss start)))
+               (found nil))
+           (while (and (not found)
+                       (re-search-forward
+                        (rx (or ":=" (seq symbol-start "where" symbol-end)
+                                (seq bol (zero-or-more space) "|")))
+                        end t))
+             (let ((ppss (nael--ppss (match-beginning 0))))
+               (unless (or (nth 8 ppss) (> (nth 0 ppss) depth))
+                 (setq found t))))
+           (not found)))))
+
+(defun nael--alternative-indentation (pattern)
+  "Return the column for a line starting with PATTERN, `|' or `·'.
+Align with the previous sibling, or indent below the opening line."
+  (save-excursion
+    (let ((min-indent most-positive-fixnum)
+          result)
+      (while (and (not result) (nael--previous-code-line))
+        (let ((indent (current-indentation))
+              (code (nael--line-code)))
+          (cond
+           ((and (string-prefix-p pattern code) (<= indent min-indent))
+            (setq result indent))
+           ((> indent min-indent))
+           ;; The first step of a `calc' block may be on the calc line.
+           ((and (equal pattern "_ ")
+                 (string-match-p (rx symbol-start "calc" symbol-end) code))
+            (setq result (+ indent nael-indent-offset)))
+           ((nael--opener-line-p)
+            (setq result
+                  (if (and (equal pattern "|")
+                           (string-match-p (rx symbol-start "with" eos) code))
+                      (save-excursion (nael--statement-start)
+                                      (current-indentation))
+                    (+ (save-excursion (nael--statement-start)
+                                       (current-indentation))
+                       nael-indent-offset))))
+           ((zerop indent)
+            (setq result nael-indent-offset))
+           (t (setq min-indent indent)))))
+      (or result 0))))
+
+(defun nael--keyword-indentation (regexp)
+  "Return the indentation of the closest enclosing line matching REGEXP.
+Only lines that are not more indented than the lines in between are
+considered.  Return nil if there is none."
+  (save-excursion
+    (let ((min-indent most-positive-fixnum) result)
+      (while (and (not result) (nael--previous-code-line))
+        (let ((indent (current-indentation)))
+          (when (<= indent min-indent)
+            (if (string-match-p regexp (nael--line-code))
+                (setq result indent)
+              (setq min-indent indent)
+              (when (zerop indent)
+                (setq result 'none))))))
+      (and (numberp result) result))))
+
+(defun nael--end-indentation ()
+  "Return the column of the `namespace' or `section' that `end' closes."
+  (save-excursion
+    (let ((depth 1) result)
+      (while (and (not result)
+                  (re-search-backward
+                   (rx line-start (zero-or-more space)
+                       (or (seq (opt "noncomputable" (one-or-more space))
+                                (group-n 1 (or "namespace" "section" "mutual")))
+                           (group-n 2 "end"))
+                       symbol-end)
+                   nil t))
+        (unless (nth 8 (syntax-ppss))
+          (if (match-beginning 2)
+              (setq depth (1+ depth))
+            (setq depth (1- depth))
+            (when (zerop depth)
+              (setq result (current-indentation))))))
+      (or result 0))))
+
+(defun nael-calculate-indentation ()
+  "Return the column to which the current line should be indented.
+Return nil if the line should be left alone, e.g. inside a comment."
+  (save-excursion
+    (back-to-indentation)
+    (let* ((ppss (nael--ppss (line-beginning-position)))
+           (code (buffer-substring-no-properties (point)
+                                                 (line-end-position))))
+      (cond
+       ;; Inside a block comment or a string: leave as is.
+       ((nth 8 ppss) nil)
+       ;; Inside brackets: align with the first element, or indent one
+       ;; step relative to the line of the opening bracket.
+       ((and (> (nth 0 ppss) 0) (nth 1 ppss))
+        (let ((open (nth 1 ppss)))
+          (save-excursion
+            (goto-char open)
+            (cond
+             ((string-match-p (rx bos (syntax close-parenthesis)) code)
+              (save-excursion (nael--statement-start) (current-indentation)))
+             ((progn (forward-char 1)
+                     (skip-chars-forward " \t")
+                     (not (or (eolp) (looking-at-p "--"))))
+              (current-column))
+             (t (+ (save-excursion (nael--statement-start)
+                                   (current-indentation))
+                   nael-indent-offset))))))
+       ((string-match-p (rx bos "end" symbol-end) code)
+        (nael--end-indentation))
+       ((string-match-p (concat "\\`" nael--toplevel-rx) code)
+        (if (save-excursion
+              (and (nael--previous-code-line)
+                   (nael--opener-line-p)))
+            ;; E.g. `open Foo in' or `have' inside a proof.
+            (save-excursion (nael--previous-code-line)
+                            (+ (save-excursion (nael--statement-start)
+                                               (current-indentation))
+                               nael-indent-offset))
+          0))
+       ((and (string-match-p (rx bos "else" symbol-end) code)
+             (nael--keyword-indentation (rx symbol-start "if" symbol-end))))
+       ((and (string-match-p (rx bos (or "catch" "finally") symbol-end) code)
+             (nael--keyword-indentation (rx symbol-start "try" symbol-end))))
+       ((string-match-p (rx bos "|" (not (any "|>"))) (concat code " "))
+        (max (nael--alternative-indentation "|") nael-indent-offset))
+       ((string-match-p (rx bos "·") code)
+        (nael--alternative-indentation "·"))
+       ;; Steps of a `calc' block.
+       ((string-match-p (rx bos "_" (any " \t")) code)
+        (nael--alternative-indentation "_ "))
+       ((not (save-excursion (nael--previous-code-line)))
+        0)
+       (t
+        (save-excursion
+          (nael--previous-code-line)
+          (let* ((prev (point))
+                 (prev-indent (current-indentation))
+                 (prev-code (nael--line-code))
+                 (start (save-excursion (nael--statement-start)))
+                 (start-indent (save-excursion (goto-char start)
+                                               (current-indentation))))
+            (cond
+             ((nael--opener-line-p)
+              (cond
+               ((nael--bullet-line-p)
+                (+ prev-indent 2 nael-indent-offset))
+               (t (+ start-indent nael-indent-offset))))
+             ((nael--declaration-signature-p start (line-end-position))
+              (if (string-match-p (rx ":" eos) prev-code)
+                  (+ start-indent nael-signature-indent-offset)
+                (if (= prev start)
+                    (+ start-indent nael-signature-indent-offset)
+                  prev-indent)))
+             ((nael--bullet-line-p)
+              (+ prev-indent 2))
+             ;; The previous line continues a bracketed expression.
+             ((> (nth 0 (nael--ppss (line-beginning-position))) 0)
+              start-indent)
+             (t prev-indent)))))))))
+
+(defvar-local nael--indent-cycle nil
+  "Candidate columns of the current run of indentation commands.")
+
+(defun nael--indentation-candidates (computed)
+  "Return candidate columns for the current line, starting with COMPUTED.
+The other candidates are the indentation levels of the enclosing lines,
+up to the closest top-level line."
+  (let ((levels (list 0)))
+    (save-excursion
+      (let ((continue t))
+        (while (and continue (nael--previous-code-line))
+          (let ((indent (current-indentation)))
+            (push indent levels)
+            (push (+ indent nael-indent-offset) levels)
+            (when (nael--bullet-line-p)
+              (push (+ indent 2) levels))
+            (when (zerop indent) (setq continue nil))))))
+    (let* ((sorted (sort (delete-dups (cons computed levels)) #'>))
+           (tail (member computed sorted)))
+      (append tail (seq-take sorted (- (length sorted) (length tail)))))))
+
+(defun nael-indent-line ()
+  "Indent the current line as Lean code.
+Repeated invocations cycle through plausible indentation columns."
+  (interactive)
+  (let ((computed (nael-calculate-indentation))
+        (offset (- (current-column) (current-indentation))))
+    (when computed
+      (let ((column
+             (if (and (memq last-command '(indent-for-tab-command
+                                           nael-indent-line))
+                      (eq this-command last-command)
+                      nael--indent-cycle)
+                 (let ((rest (cdr (member (current-indentation)
+                                          nael--indent-cycle))))
+                   (or (car rest) (car nael--indent-cycle)))
+               (setq nael--indent-cycle
+                     (nael--indentation-candidates computed))
+               computed)))
+        (indent-line-to column)
+        (when (> offset 0)
+          (forward-char offset))))))
+
+(defun nael-indent-region (start end)
+  "Indent the lines between START and END.
+Unlike repeated `nael-indent-line', lines whose indentation is already
+plausible are left alone, because the layout of Lean code cannot always
+be inferred, e.g. where a tactic block ends."
+  (save-excursion
+    (goto-char start)
+    (beginning-of-line)
+    (let ((end (copy-marker end)))
+      (while (< (point) end)
+        (unless (and (bolp) (eolp))
+          (let ((computed (nael-calculate-indentation)))
+            (when (and computed
+                       (not (member (current-indentation)
+                                    (nael--indentation-candidates computed))))
+              (indent-line-to computed))))
+        (forward-line 1))
+      (set-marker end nil))))
+
+(defun nael-electric-indent (char)
+  "Reindent after CHAR only if it starts the line.
+For `electric-indent-functions'."
+  (when (and (memq char '(?| ?·))
+             (not (save-excursion
+                    (backward-char 1)
+                    (skip-chars-backward " \t")
+                    (bolp))))
+    'no-indent))
+
+;;;; Comments and filling:
+
+(defcustom nael-comment-use-block nil
+  "Whether `comment-region' and friends use block comments /- … -/.
+If nil, line comments -- are used."
   :type 'boolean
   :group 'nael)
 
-(defun nael-prepare-abbrev ()
-  "Prepare `abbrev-mode' for `nael-mode'.
-
-Expand symbol-including abbreviations when adequate character inserted."
+(defun nael-fill-paragraph (&optional justify)
+  "Fill the comment or doc-string paragraph at point.  Maybe JUSTIFY.
+Return nil outside of comments, so that `fill-paragraph' handles it."
   (interactive)
-  (when nael-prepare-abbrev
-    (add-hook 'abbrev-mode-hook
-              #'nael-abbrev-configure nil 'local)))
+  (let ((ppss (syntax-ppss)))
+    (when (nth 4 ppss)
+      (let ((com-beg (nth 8 ppss)))
+        (if (eq (char-after com-beg) ?/)
+            ;; Block comment: fill the paragraph within the comment.
+            (let* ((com-end (save-excursion
+                              (goto-char com-beg)
+                              (forward-comment 1)
+                              (point)))
+                   (par-beg (save-excursion
+                              (if (re-search-backward "^[[:blank:]]*$" com-beg t)
+                                  (line-beginning-position 2)
+                                com-beg)))
+                   (par-end (save-excursion
+                              (if (re-search-forward "^[[:blank:]]*$" com-end t)
+                                  (line-beginning-position)
+                                com-end)))
+                   (fill-prefix nil))
+              (save-restriction
+                (narrow-to-region par-beg par-end)
+                (fill-region (point-min) (point-max) justify))
+              t)
+          (let ((comment-start "-- ") (comment-end ""))
+            (fill-comment-paragraph justify)))))))
+
+;;;; Navigation:
+
+(defun nael--skip-doc-comment-backward ()
+  "Move back over attribute lines and a doc comment preceding point."
+  (beginning-of-line)
+  (while (save-excursion
+           (and (zerop (forward-line -1))
+                (looking-at-p "@\\[")))
+    (forward-line -1))
+  (let ((pos (point)))
+    (forward-comment -1)
+    (if (looking-at-p "/--")
+        (beginning-of-line)
+      (goto-char pos))))
+
+(defun nael-beginning-of-defun (&optional arg)
+  "Move backward to the beginning of a declaration.
+With ARG, do it that many times; negative ARG means move forward.
+For `beginning-of-defun-function'."
+  (let ((arg (or arg 1))
+        (found t))
+    (while (and found (> arg 0))
+      (setq found nil)
+      ;; When at the start of a doc comment, skip it.
+      (when (looking-at-p "/--") (forward-char -1))
+      (while (and (not found)
+                  (re-search-backward nael--declaration-start-rx nil t))
+        (unless (nth 8 (syntax-ppss))
+          (setq found t)))
+      (when found (nael--skip-doc-comment-backward))
+      (setq arg (1- arg)))
+    (when (< arg 0)
+      (while (and found (< arg 0))
+        (setq found nil)
+        (end-of-line)
+        (while (and (not found)
+                    (re-search-forward nael--declaration-start-rx nil t))
+          (unless (nth 8 (syntax-ppss))
+            (setq found t)))
+        (setq arg (1+ arg)))
+      (when found (nael--skip-doc-comment-backward)))
+    found))
+
+(defconst nael--command-start-rx
+  (concat "^\\(?:" nael--toplevel-rx "\\)")
+  "Regexp matching the start of any top-level command.")
+
+(defun nael-end-of-defun ()
+  "Move to the end of the declaration at point.
+For `end-of-defun-function'."
+  ;; Skip the declaration's own doc comment and attributes.
+  (when (looking-at-p "[[:space:]]*\\(?:/--\\|@\\[\\)")
+    (re-search-forward nael--declaration-start-rx nil t))
+  (end-of-line)
+  (let (found)
+    (while (and (not found)
+                (re-search-forward nael--command-start-rx nil t))
+      (unless (nth 8 (save-excursion (syntax-ppss (match-beginning 0))))
+        (setq found t)))
+    (if (not found)
+        (goto-char (point-max))
+      (beginning-of-line)
+      (nael--skip-doc-comment-backward))
+    (skip-chars-backward " \t\n")))
+
+(defun nael-current-defun-name ()
+  "Return the name of the declaration at point.
+For `add-log-current-defun-function'."
+  (save-excursion
+    (end-of-line)
+    (when (nael-beginning-of-defun)
+      (when (re-search-forward nael--declaration-start-rx nil t)
+        (skip-chars-forward " \t")
+        (when (looking-at nael--name-rx)
+          (match-string-no-properties 0))))))
+
+(defun nael--imenu-rx (keywords)
+  "Return an Imenu regexp for declarations introduced by KEYWORDS."
+  (concat "^" nael--modifiers-rx (nael--symbols-rx keywords)
+          "[ \t]+\\(" nael--name-rx "\\)"))
+
+(defvar nael-imenu-generic-expression
+  `(("Namespaces" ,(concat "^" (nael--symbols-rx '("namespace"))
+                           "[ \t]+\\(" nael--name-rx "\\)")
+     1)
+    ("Types" ,(nael--imenu-rx nael-type-declaration-keywords) 1)
+    ("Instances" ,(nael--imenu-rx '("instance")) 1)
+    ("Theorems" ,(nael--imenu-rx '("theorem" "lemma")) 1)
+    (nil ,(nael--imenu-rx '("def" "abbrev" "opaque" "axiom" "irreducible_def"))
+         1))
+  "Value of `imenu-generic-expression' in `nael-mode'.
+When Eglot manages the buffer, it replaces this by the server's
+document symbols.")
+
+(defun nael-outline-level ()
+  "Return the outline level of the heading at point."
+  (if (looking-at-p (rx (zero-or-more space) (or "namespace" "section" "/-!")))
+      1
+    2))
+
+;;;; Projects and Lake:
+
+(defcustom nael-lake-program "lake"
+  "Name or path of the Lake executable."
+  :type 'string
+  :group 'nael)
+
+(defcustom nael-lean-program "lean"
+  "Name or path of the Lean executable."
+  :type 'string
+  :group 'nael)
+
+(defun nael-project-root (&optional dir)
+  "Return the root directory of the Lean project containing DIR.
+That is the outermost directory that contains a `lean-toolchain' file.
+Being outermost matters for dependencies in `.lake/packages', which are
+built by, and must be served from, the enclosing project.  Return nil
+if there is no such directory.  DIR defaults to `default-directory'."
+  (let ((dir (expand-file-name (or dir default-directory)))
+        root)
+    (while-let ((found (locate-dominating-file dir "lean-toolchain")))
+      (setq root found
+            dir (file-name-directory (directory-file-name found))))
+    root))
+
+(defun nael-project-find (dir)
+  "Find the Lean project containing DIR, for `project-find-functions'.
+Return a VC project rooted at the Lean project root when possible, so
+that `project-find-file' and friends stay fast, or a transient project."
+  (when-let* ((root (nael-project-root dir)))
+    (let ((vc (project-try-vc root)))
+      (cond ((null vc) (cons 'transient root))
+            ((file-equal-p (project-root vc) root) vc)
+            ;; The Lean project lives in a subdirectory of a VC
+            ;; repository: keep the VC backend but use the Lean root.
+            ((and (eq (car-safe vc) 'vc) (symbolp (nth 1 vc)))
+             (list 'vc (nth 1 vc) root))
+            (t (cons 'transient root))))))
+
+(defun nael--project-root-or-error ()
+  "Return the current Lean project root or signal an error."
+  (or (nael-project-root)
+      (user-error "Not inside a Lean project (no lean-toolchain found)")))
+
+(defun nael-lake-build (&optional edit)
+  "Build the current Lean project with `lake build'.
+With prefix argument EDIT, edit the command before running it."
+  (interactive "P")
+  (let* ((default-directory (nael--project-root-or-error))
+         (command (concat nael-lake-program " build")))
+    (compile (if edit (compilation-read-command command) command))))
+
+(defun nael-compile-file (&optional edit)
+  "Elaborate the current file with Lean, in the project's environment.
+The output includes the results of #eval, #check and other commands.
+With prefix argument EDIT, edit the command before running it."
+  (interactive "P")
+  (unless buffer-file-name
+    (user-error "Buffer is not visiting a file"))
+  (when (buffer-modified-p) (save-buffer))
+  (let* ((root (nael-project-root))
+         (default-directory (or root default-directory))
+         (file (shell-quote-argument
+                (if root
+                    (file-relative-name buffer-file-name root)
+                  buffer-file-name)))
+         (command (if (and root (or (file-exists-p "lakefile.lean")
+                                    (file-exists-p "lakefile.toml")))
+                      (format "%s env %s %s" nael-lake-program
+                              nael-lean-program file)
+                    (format "%s %s" nael-lean-program file))))
+    (compile (if edit (compilation-read-command command) command))))
+
+;;;; Eglot preparation:
+
+;; Avoid loading `eglot' until the user starts it.  When it is loaded,
+;; `nael-eglot' registers the server program.
 
 (defcustom nael-prepare-eglot t
   "Whether `eglot' should be prepared for `nael-mode'."
@@ -405,164 +954,154 @@ Expand symbol-including abbreviations when adequate character inserted."
 
 (defun nael-prepare-eglot ()
   "Prepare `eglot' for `nael-mode'."
-  (interactive)
   (when nael-prepare-eglot
-    ;; We want to add an entry to `eglot-server-programs' but we want
-    ;; to avoid stricly loading `eglot' here.  Unfortunately, Eglot
-    ;; doesn't offer any hook that'd be run before it accesses
-    ;; `eglot-server-programs'.  We have no choice but
-    ;; `with-eval-after-load'.
-    (with-eval-after-load 'eglot
-      (require 'nael-eglot))
-    (add-hook 'eglot-server-initialized-hook
-              #'nael-eglot-configure-when-initialized nil 'local)
     (add-hook 'eglot-managed-mode-hook
               #'nael-eglot-configure-when-managed nil 'local)))
-
-(defcustom nael-prepare-lsp t
-  "Whether `lsp-mode' should be prepared for `nael-mode'."
-  :type 'boolean
-  :group 'nael)
-
-(defun nael-prepare-lsp ()
-  "Prepare `lsp-mode' for `nael-mode'.
-
-Note that if you call `lsp-mode' inside a buffer majored by `nael-mode',
-it is unguardedly assumed that you have `nael-lsp' package installed and
-that either you have `nael-lsp' loaded, or `nael-lsp-autoloads', or at
-least evaluated an autoload statement for
-`nael-lsp-configure-when-managed'."
-  (interactive)
-  (when nael-prepare-lsp
-    ;; The `lsp-language-id-configuration' variable needs to be
-    ;; modified so early, that hooks don't work.  We have no choice
-    ;; but `with-eval-after-load'.
-    (with-eval-after-load 'lsp-mode
-      (require 'nael-lsp))
-    (add-hook 'lsp-managed-mode-hook
-              #'nael-lsp-configure-when-managed nil 'local)))
-
-;; Let's use the same interface (a configure-function, a
-;; prepare-option and -function) for Flymake too because we don't load
-;; or invoke it in `nael-mode' itself.
-
-(defun nael-flymake-configure ()
-  "Use Flymake to jump to errors."
-  (interactive)
-  (setq-local next-error-function
-              #'flymake-goto-next-error))
-
-(defcustom nael-prepare-flymake t
-  "Whether `flymake-mode' should be prepared for `nael-mode'."
-  :type 'boolean
-  :group 'nael)
-
-(defun nael-prepare-flymake ()
-  "Prepare `flymake-mode' for `nael-mode'."
-  (interactive)
-  (when nael-prepare-flymake
-    (add-hook 'flymake-mode-hook
-              #'nael-flymake-configure nil 'local)))
 
 ;;;; Mode:
 
 (defcustom nael-mode-hook nil
   "Hook run when entering `nael-mode'."
-  :options '(abbrev-mode eglot-ensure imenu-add-menubar-index lsp)
+  :options '(eglot-ensure imenu-add-menubar-index outline-minor-mode)
   :type 'hook
   :group 'nael)
 
+(defcustom nael-input-method t
+  "Whether to activate the Lean input method in `nael-mode' buffers.
+The input method converts \\-prefixed abbreviations such as \\a or
+\\forall into Unicode characters as you type."
+  :type 'boolean
+  :group 'nael)
+
+(defun nael-restart-file ()
+  "Restart the Lean server's worker for the current file.
+This rebuilds and reloads the file's imports.  Requires Eglot."
+  (interactive)
+  (require 'nael-eglot)
+  (nael-eglot-restart-file))
+
+(defun nael-describe-input-at-point ()
+  "Show how to type the character at point with the Lean input method."
+  (interactive)
+  (require 'nael-input)
+  (call-interactively #'nael-input-describe-at-point))
+
 (defvar-keymap nael-mode-map
+  :doc "Keymap for `nael-mode'."
   "<remap> <display-local-help>" #'eldoc-doc-buffer
-  "C-c C-a" #'abbrev-mode
+  "C-c C-a" (if (fboundp 'refactor) #'refactor 'eglot-code-actions)
+  "C-c C-b" #'nael-lake-build
   "C-c C-c" #'project-compile
+  "C-c C-d" #'nael-restart-file
   "C-c C-e" #'eglot
-  "C-c C-k" #'nael-abbrev-help)
+  "C-c C-k" #'nael-describe-input-at-point
+  "C-c C-r" (if (fboundp 'refactor-rename) #'refactor-rename 'eglot-rename)
+  "C-c C-x" #'nael-compile-file)
+
+(easy-menu-define nael-mode-menu nael-mode-map
+  "Menu for `nael-mode'."
+  '("Lean"
+    ["Start language server" eglot]
+    ["Restart file (reload imports)" nael-restart-file]
+    ["Code actions" (call-interactively (keymap-lookup nael-mode-map "C-c C-a"))]
+    ["Rename symbol" (call-interactively (keymap-lookup nael-mode-map "C-c C-r"))]
+    "---"
+    ["Elaborate file with Lean" nael-compile-file]
+    ["Build project (lake build)" nael-lake-build]
+    "---"
+    ["Show goals and docs" eldoc-doc-buffer]
+    ["Describe input of char at point" nael-describe-input-at-point]
+    ["Toggle input method" toggle-input-method]
+    "---"
+    ["Customize Nael" (customize-group 'nael)]))
 
 ;;;###autoload
-(define-derived-mode nael-mode prog-mode "Nael"
-  "Major mode for Lean.
+(define-derived-mode nael-mode prog-mode "Lean"
+  "Major mode for Lean 4.
 
 \\{nael-mode-map}"
-  ;; Preparations:
-  (nael-prepare-abbrev)
-  (nael-prepare-eglot)
-  (nael-prepare-lsp)
-  ;; Navigation:
-  (setq-local add-log-current-defun-function
-              #'nael-navigation-defun-name)
-  (setq-local beginning-of-defun-function
-              #'nael-navigation-defun-beginning)
-  (setq-local end-of-defun-function
-              #'nael-navigation-defun-end)
-  ;; Paragraphs and filling:
-  (setq-local paragraph-start
-              "[[:blank:]]*$")
-  (setq-local paragraph-separate
-              "[[:blank:]]*$")
-  (setq-local fill-paragraph-function
-              #'nael-fill-paragraph)
-  ;; Comments:
-  (setq-local comment-end
-              "-/")
-  (setq-local comment-end-skip
-              "[[:space:]]*-/")
-  (setq-local comment-insert-comment-function
-              #'nael-comment-insert)
-  (setq-local comment-padding
-              1)
-  (setq-local comment-quote-nested ;; Comments may be nested.
-              nil)
-  (setq-local comment-start
-              "/-")
-  (setq-local comment-start-skip
-              "/-[[:space:]]*")
-  (setq-local comment-style
-              'multi-line)
-  (setq-local comment-use-syntax
-              t)
-  (setq-local parse-sexp-ignore-comments
-              t)
+  :group 'nael
+  ;; Syntax:
+  (setq-local syntax-propertize-function nael--syntax-propertize-function)
   ;; Font-lock:
-  (setq-local font-lock-defaults
-              nael-font-lock-defaults)
-  ;; Compile:
-  (setq-local compilation-mode-font-lock-keywords
-              nil)
-  (setq-local compile-command
-              "lake build ")
-  ;; Imenu:
-  (setq-local imenu-generic-expression
-              nael-imenu-generic-expression)
-  ;; Flymake:
-  (nael-flymake-configure))
+  (setq-local font-lock-defaults nael-font-lock-defaults)
+  ;; Comments:
+  (setq-local comment-start (if nael-comment-use-block "/- " "-- "))
+  (setq-local comment-end (if nael-comment-use-block " -/" ""))
+  (setq-local comment-start-skip "\\(?:--\\|/-[-!]?\\)[[:space:]]*")
+  (setq-local comment-end-skip "[[:space:]]*\\(?:-/\\|\\s>\\)")
+  (setq-local comment-padding 1)
+  (setq-local comment-use-syntax t)
+  (setq-local comment-quote-nested nil)
+  (setq-local comment-style (if nael-comment-use-block 'multi-line 'indent))
+  (setq-local parse-sexp-ignore-comments t)
+  ;; Paragraphs and filling:
+  (setq-local paragraph-start "[[:blank:]]*$")
+  (setq-local paragraph-separate "[[:blank:]]*$")
+  (setq-local fill-paragraph-function #'nael-fill-paragraph)
+  ;; Indentation:
+  (setq-local indent-tabs-mode nil)
+  (setq-local indent-line-function #'nael-indent-line)
+  (setq-local indent-region-function #'nael-indent-region)
+  (setq-local electric-indent-inhibit t)
+  (setq-local electric-indent-chars
+              (append '(?| ?·) electric-indent-chars))
+  (add-hook 'electric-indent-functions #'nael-electric-indent nil t)
+  ;; Navigation:
+  (setq-local beginning-of-defun-function #'nael-beginning-of-defun)
+  (setq-local end-of-defun-function #'nael-end-of-defun)
+  (setq-local add-log-current-defun-function #'nael-current-defun-name)
+  (setq-local imenu-generic-expression nael-imenu-generic-expression)
+  (setq-local outline-regexp
+              (concat "\\(?:" nael--modifiers-rx
+                      (nael--symbols-rx (append '("namespace" "section")
+                                                nael-declaration-keywords))
+                      "\\|/-!\\)"))
+  (setq-local outline-level #'nael-outline-level)
+  ;; Projects and compilation:
+  (add-hook 'project-find-functions #'nael-project-find nil t)
+  (setq-local compile-command (concat nael-lake-program " build"))
+  ;; Errors:
+  (setq-local next-error-function #'flymake-goto-next-error)
+  ;; Unicode input:
+  (require 'nael-input)
+  (when nael-input-method
+    (activate-input-method nael-input-method-name))
+  (add-hook 'completion-at-point-functions #'nael-input-capf 90 t)
+  ;; Language server:
+  (nael-prepare-eglot))
 
 ;; Lean language specification requires UTF-8 encoding.
+;;;###autoload
 (modify-coding-system-alist 'file "\\.lean\\'" 'utf-8)
 
 ;;;; Association:
 
 ;;;###autoload
-(add-to-list 'auto-mode-alist
-             (cons "\\.lean\\'" 'nael-mode))
+(add-to-list 'auto-mode-alist (cons "\\.lean\\'" 'nael-mode))
 
-(add-to-list 'project-vc-extra-root-markers
-             "lakefile.lean")
+;;;###autoload
+(with-eval-after-load 'project
+  (add-to-list 'project-vc-extra-root-markers "lakefile.lean")
+  (add-to-list 'project-vc-extra-root-markers "lakefile.toml"))
 
-(add-to-list 'project-vc-extra-root-markers
-             "lakefile.toml")
-
+;;;###autoload
 (with-eval-after-load 'org-src
-  (add-to-list 'org-src-lang-modes
-               (cons "lean" 'nael)))
+  (add-to-list 'org-src-lang-modes (cons "lean" 'nael))
+  (add-to-list 'org-src-lang-modes (cons "lean4" 'nael)))
 
-;; If the code that requires `markdown-mode' grows, we will extract it
-;; into a new package that depends on it.  But a single expression is
-;; not worth a package.
+;;;###autoload
 (with-eval-after-load 'markdown-mode
-  (add-to-list 'markdown-code-lang-modes
-               (cons "lean" 'nael-mode)))
+  (add-to-list 'markdown-code-lang-modes (cons "lean" 'nael-mode))
+  (add-to-list 'markdown-code-lang-modes (cons "lean4" 'nael-mode)))
 
 (provide 'nael)
+
+;; Only after `provide', because these files require `nael'.
+(with-eval-after-load 'eglot
+  (require 'nael-eglot))
+
+(with-eval-after-load 'tempel
+  (require 'nael-tempel))
 
 ;;; nael.el ends here

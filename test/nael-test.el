@@ -1,0 +1,393 @@
+;;; nael-test.el --- Tests for Nael  -*- lexical-binding: t; -*-
+
+;; SPDX-License-Identifier: GPL-3.0-only
+
+;;; Commentary:
+
+;; Hermetic tests: they start no language server and need no Lean
+;; toolchain.  Load this file with the `nael' directory in `load-path'
+;; and run `ert'.
+
+;;; Code:
+
+(require 'ert)
+(require 'nael)
+(require 'nael-input)
+
+(defmacro nael-test-with-buffer (text &rest body)
+  "Evaluate BODY in a `nael-mode' buffer containing TEXT.
+Point is at the beginning, or where TEXT contains the first `¦', which
+is removed."
+  (declare (indent 1) (debug t))
+  `(with-temp-buffer
+     (let ((nael-mode-hook nil)
+           (nael-input-method nil))
+       (insert ,text)
+       (goto-char (point-min))
+       (when (search-forward "¦" nil t)
+         (delete-char -1))
+       (let ((pos (point)))
+         (nael-mode)
+         (font-lock-ensure)
+         (goto-char pos)
+         ,@body))))
+
+(defun nael-test--face-at (string &optional nth)
+  "Return the face at the start of the NTH occurrence of STRING."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((case-fold-search nil))
+      (search-forward string nil nil (or nth 1)))
+    (get-text-property (match-beginning 0) 'face)))
+
+;;;; Syntax:
+
+(ert-deftest nael-test-syntax-comments ()
+  (nael-test-with-buffer "def a := 1 -- comment\n/- block /- nested -/ still -/\ndef b := 2"
+    (goto-char (point-min))
+    (search-forward "comment")
+    (should (nth 4 (syntax-ppss)))
+    (search-forward "still")
+    (should (nth 4 (syntax-ppss)))
+    (search-forward "def b")
+    (should-not (nth 4 (syntax-ppss)))))
+
+(ert-deftest nael-test-syntax-quoted-identifier-is-not-comment ()
+  (nael-test-with-buffer "def «my name» := 1\ndef c := 2"
+    (search-forward "my")
+    (should-not (nth 4 (syntax-ppss)))
+    (search-forward "def c")
+    (should-not (nth 8 (syntax-ppss)))))
+
+(ert-deftest nael-test-syntax-char-literal ()
+  (nael-test-with-buffer "def c := 'a'\ndef q := '\\''\ndef h' := h''"
+    (search-forward "'a")
+    (should (nth 3 (syntax-ppss)))
+    (search-forward "q := '")
+    (should (nth 3 (syntax-ppss)))
+    (search-forward "def h'")
+    (should-not (nth 3 (syntax-ppss)))
+    (end-of-line)
+    (should-not (nth 3 (syntax-ppss)))))
+
+(ert-deftest nael-test-syntax-identifiers ()
+  (nael-test-with-buffer "#check Nat.succ_le_of_lt'"
+    (search-forward "succ")
+    (should (equal (thing-at-point 'symbol) "Nat.succ_le_of_lt'"))))
+
+;;;; Font-lock:
+
+(ert-deftest nael-test-font-lock-declarations ()
+  (nael-test-with-buffer "theorem foo_bar : True := trivial
+structure Point where
+class inductive Bar
+private noncomputable def baz := 1
+instance : Inhabited Point := ⟨⟩"
+    (should (eq (nael-test--face-at "theorem") 'font-lock-keyword-face))
+    (should (eq (nael-test--face-at "foo_bar") 'font-lock-function-name-face))
+    (should (eq (nael-test--face-at "Point") 'font-lock-type-face))
+    (should (eq (nael-test--face-at "Bar") 'font-lock-type-face))
+    (should (eq (nael-test--face-at "baz") 'font-lock-function-name-face))
+    (should (eq (nael-test--face-at "private") 'font-lock-keyword-face))))
+
+(ert-deftest nael-test-font-lock-commands-and-warnings ()
+  (nael-test-with-buffer "#check Nat\n#eval 1 + 1\n#print axioms foo\nexample : 1 = 1 := sorry\n@[simp] theorem t : Type := Nat"
+    (should (eq (nael-test--face-at "#check") 'nael-command-face))
+    (should (eq (nael-test--face-at "#eval") 'nael-command-face))
+    (should (eq (nael-test--face-at "axioms") 'nael-command-face))
+    (should (eq (nael-test--face-at "sorry") 'font-lock-warning-face))
+    (should (eq (nael-test--face-at "@[simp]") 'nael-attribute-face))
+    (should (eq (nael-test--face-at "Type") 'font-lock-type-face))))
+
+(ert-deftest nael-test-font-lock-doc-comments ()
+  (nael-test-with-buffer "/-- A doc. -/\ndef a := 1\n/-! Module doc -/\n/- plain -/"
+    (should (eq (nael-test--face-at "A doc") 'font-lock-doc-face))
+    (should (eq (nael-test--face-at "Module doc") 'font-lock-doc-face))
+    (should (eq (nael-test--face-at "plain") 'font-lock-comment-face))))
+
+(ert-deftest nael-test-font-lock-not-in-comment ()
+  (nael-test-with-buffer "-- def notaname := 1"
+    (should (eq (nael-test--face-at "notaname") 'font-lock-comment-face))))
+
+(ert-deftest nael-test-fontify-goal ()
+  (let ((s (nael-fontify-string "case succ\nn ih : Nat\nx✝ : Nat\n⊢ n + 1 = n" t)))
+    (should (eq (get-text-property (string-search "succ" s) 'face s)
+                'font-lock-constant-face))
+    (should (eq (get-text-property (string-search "n ih" s) 'face s)
+                'font-lock-variable-name-face))
+    (should (memq 'shadow (ensure-list
+                           (get-text-property (string-search "x✝" s) 'face s))))
+    (should-not (eq (get-text-property (string-search "⊢" s) 'face s)
+                    'font-lock-variable-name-face))))
+
+;;;; Indentation:
+
+(defun nael-test--check-indentation (text)
+  "Check that each line of TEXT gets its indentation computed.
+Lines ending in \"-- ?\" are ambiguous and skipped."
+  (nael-test-with-buffer text
+    (goto-char (point-min))
+    (let (failures)
+      (while (not (eobp))
+        (unless (or (looking-at-p "[[:blank:]]*$")
+                    (looking-at-p ".*-- \\?$"))
+          (let ((expected (current-indentation))
+                (computed (nael-calculate-indentation)))
+            (unless (or (null computed) (= expected computed))
+              (push (list (line-number-at-pos)
+                          (buffer-substring-no-properties
+                           (line-beginning-position) (line-end-position))
+                          :expected expected :computed computed)
+                    failures))))
+        (forward-line 1))
+      (should (equal (nreverse failures) nil)))))
+
+(ert-deftest nael-test-indent-tactic-proofs ()
+  (nael-test--check-indentation "theorem foo (a b : Nat) (h : a = b) :
+    b = a := by
+  have h' : b = a := by
+    rw [h]
+  exact h' -- ?
+
+theorem bar : True := by
+  constructor
+  · simp
+    simp
+  · trivial
+
+example (n : Nat) : n + 0 = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp
+"))
+
+(ert-deftest nael-test-indent-declarations ()
+  (nael-test--check-indentation "namespace Foo
+
+structure Point where
+  x : Nat
+  y : Nat
+deriving Repr -- ?
+
+inductive Tree where
+  | leaf
+  | node (l r : Tree)
+
+def size : Tree → Nat
+  | .leaf => 1
+  | .node l r => size l + size r
+
+/-- A doc comment. -/
+def double (n : Nat) : Nat :=
+  2 * n
+
+instance : Inhabited Point where
+  default := ⟨0, 0⟩
+
+end Foo
+"))
+
+(ert-deftest nael-test-indent-brackets ()
+  (nael-test--check-indentation "example : True := by
+  simp only [foo,
+             bar]
+  exact (f
+    x) -- ?
+def l := [
+  1,
+  2
+]
+"))
+
+(ert-deftest nael-test-indent-do-and-match ()
+  (nael-test--check-indentation "def main : IO Unit := do
+  let x := 1
+  if x = 1 then
+    IO.println \"one\"
+  else
+    IO.println \"other\"
+
+def f (n : Nat) : Nat :=
+  match n with
+  | 0 => 1
+  | _ => 2
+"))
+
+(ert-deftest nael-test-indent-cycling ()
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n¦exact this"
+    (let ((this-command 'indent-for-tab-command)
+          (last-command nil))
+      (nael-indent-line)
+      (should (= (current-indentation) 4))
+      (setq last-command 'indent-for-tab-command)
+      (nael-indent-line)
+      (should (= (current-indentation) 2)))))
+
+(ert-deftest nael-test-indent-region-keeps-plausible ()
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n  exact this\n"
+    (let ((before (buffer-string)))
+      (indent-region (point-min) (point-max))
+      (should (equal (buffer-string) before)))))
+
+(ert-deftest nael-test-indent-calc-and-else ()
+  (nael-test--check-indentation "theorem t (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by
+  calc a = b := by rw [h₁]
+    _ = c := by rw [h₂]
+
+def g (x : Nat) : Nat := Id.run do
+  if x > 0 then
+    return 1
+  else
+    return 2
+"))
+
+;;;; Navigation:
+
+(ert-deftest nael-test-navigation ()
+  (nael-test-with-buffer "def a := 1
+
+/-- Doc of b. -/
+@[simp]
+theorem b : True := by
+  ¦trivial
+
+def c := 3"
+    (should (equal (nael-current-defun-name) "b"))
+    (beginning-of-defun)
+    (should (looking-at-p "/-- Doc of b"))
+    (end-of-defun)
+    (should (looking-at-p "\ndef c\\|def c"))
+    (goto-char (point-min))
+    (end-of-defun)
+    (should (< (point) (save-excursion (search-forward "/--"))))))
+
+(ert-deftest nael-test-imenu ()
+  (nael-test-with-buffer "namespace X\ntheorem t : True := trivial\nstructure S where\ndef d := 1\n"
+    (let ((index (imenu--generic-function nael-imenu-generic-expression)))
+      (should (assoc "t" (cdr (assoc "Theorems" index))))
+      (should (assoc "S" (cdr (assoc "Types" index))))
+      (should (assoc "X" (cdr (assoc "Namespaces" index))))
+      (should (assoc "d" index)))))
+
+;;;; Input method:
+
+(ert-deftest nael-test-input-method-translates ()
+  (with-temp-buffer
+    (activate-input-method nael-input-method-name)
+    (should (equal current-input-method "Lean"))
+    (let* ((map (quail-lookup-key "\\alpha"))
+           (trans (car map)))
+      (should (equal (cond ((characterp trans) (string trans))
+                           ((vectorp trans) (aref trans 0))
+                           ((consp trans) (aref (cdr trans) 0)))
+                     "α")))))
+
+(ert-deftest nael-test-input-cursor-placement ()
+  (with-temp-buffer
+    (insert (nael-input--translation "⟨$CURSOR⟩"))
+    (nael-input--post-self-insert)
+    (should (equal (buffer-string) "⟨⟩"))
+    (should (= (point) 2)))
+  (with-temp-buffer
+    (insert (nael-input--translation "⌊$CURSOR⌋₊"))
+    (nael-input--post-self-insert)
+    (should (equal (buffer-string) "⌊⌋₊"))
+    (should (= (point) 2))))
+
+(ert-deftest nael-test-input-describe ()
+  (should (member "a" (nael-input--abbreviations-for "α")))
+  (should (member "<>" (nael-input--abbreviations-for "⟨")))
+  (should (equal (car (nael-input--abbreviations-for "→")) "r")))
+
+(ert-deftest nael-test-input-capf ()
+  (nael-test-with-buffer "example := \\alph¦"
+    (let* ((res (nael-input-capf))
+           (table (nth 2 res)))
+      (should res)
+      (should (member "\\alpha" (all-completions "\\alph" table)))
+      ;; Simulate the completion UI inserting the candidate.
+      (delete-region (nth 0 res) (nth 1 res))
+      (insert "\\alpha")
+      (funcall (plist-get (nthcdr 3 res) :exit-function) "\\alpha" 'finished)
+      (should (equal (buffer-substring (line-beginning-position) (point))
+                     "example := α")))))
+
+(ert-deftest nael-test-input-method-in-mode ()
+  (with-temp-buffer
+    (let ((nael-mode-hook nil)
+          (nael-input-method t))
+      (nael-mode)
+      (should (equal current-input-method nael-input-method-name))
+      (should (memq #'nael-input--post-self-insert post-self-insert-hook)))))
+
+;;;; Projects:
+
+(ert-deftest nael-test-project-root-outermost ()
+  (let* ((root (file-name-as-directory (make-temp-file "nael-test" t)))
+         (dep (expand-file-name ".lake/packages/dep/" root)))
+    (unwind-protect
+        (progn
+          (make-directory dep t)
+          (dolist (dir (list root dep))
+            (write-region "leanprover/lean4:v4.0.0\n" nil
+                          (expand-file-name "lean-toolchain" dir)))
+          (write-region "" nil (expand-file-name "lakefile.toml" root))
+          (should (file-equal-p (nael-project-root dep) root))
+          (should (file-equal-p (project-root (nael-project-find dep)) root)))
+      (delete-directory root t))))
+
+(ert-deftest nael-test-project-none ()
+  (let ((dir (make-temp-file "nael-test" t)))
+    (unwind-protect
+        (should-not (nael-project-root dir))
+      (delete-directory dir t))))
+
+;;;; Eglot and Tempel (only if installed):
+
+(ert-deftest nael-test-eglot-contact ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let ((dir (make-temp-file "nael-test" t)))
+    (unwind-protect
+        (let ((default-directory (file-name-as-directory dir)))
+          (should (equal (cdr (nael-eglot-contact)) '("lean" "--server")))
+          (write-region "" nil (expand-file-name "lakefile.lean" dir))
+          (should (equal (car (nael-eglot-contact)) 'nael-eglot-server))
+          (should (equal (cdr (nael-eglot-contact)) '("lake" "serve"))))
+      (delete-directory dir t)))
+  (should (eq (cdr (assoc '(nael-mode :language-id "lean4")
+                          eglot-server-programs))
+              #'nael-eglot-contact)))
+
+(ert-deftest nael-test-eglot-format-goals ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (pcase-let ((`(,doc . ,echo)
+               (nael-eglot-format-goals
+                ["h : a = b\n⊢ b = a" "case two\n⊢ True"])))
+    (should (string-match-p "2 goals" doc))
+    (should (string-match-p "case two" doc))
+    (should (string-match-p "\\`⊢ b = a" echo))
+    (should (string-match-p "+1 more" echo)))
+  (should (string-match-p "No goals" (car (nael-eglot-format-goals [])))))
+
+(ert-deftest nael-test-tempel-templates ()
+  (skip-unless (require 'tempel nil t))
+  (require 'nael-tempel)
+  (should (memq #'nael-tempel-templates tempel-template-sources))
+  (nael-test-with-buffer ""
+    (should (assq 'thm (nael-tempel-templates))))
+  (with-temp-buffer
+    (should-not (nael-tempel-templates)))
+  (nael-test-with-buffer "theorem t (n : Nat) : n = n := by\n  ¦"
+    (let ((tempel-template-sources '(nael-tempel-templates)))
+      (tempel-insert 'induct)
+      (tempel-done)
+      (should (string-suffix-p
+               "by\n  induction  with\n  | zero => \n  | succ n ih => "
+               (buffer-substring-no-properties (point-min) (point-max)))))))
+
+(provide 'nael-test)
+
+;;; nael-test.el ends here

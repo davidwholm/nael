@@ -10,20 +10,30 @@
 
 ;;; Commentary:
 
-;; This file configures `eglot' and `eldoc' for `nael-mode'.  Not only
-;; but in particular, it defines the function
-;; `nael-eglot-configure-when-managed' which is meant to be locally
-;; hooked onto `eglot-managed-mode-hook' in Nael buffers.  When
-;; called, it teaches Eglot about some LSP requests information (such
-;; as information about the proof goals at point) that are special to
-;; the Lean LSP server; and it teaches ElDoc how to display this
-;; information.
+;; This file teaches Eglot about the Lean language server:
+;;
+;; - It registers the server program: `lake serve' inside a Lake
+;;   project, `lean --server' otherwise.
+;; - It shows the server's file progress in the fringe and mode line
+;;   (`$/lean/fileProgress').
+;; - It tells you when imports are out of date (`$/lean/staleDependency'),
+;;   and `nael-eglot-restart-file' rebuilds and reloads them.
+;; - It shows the goals and the expected type at point through ElDoc
+;;   (`$/lean/plainGoal' and `$/lean/plainTermGoal').
+;; - It enables Lean's semantic tokens, including `leanSorryLike'.
+;;
+;; `nael-mode' loads this file as soon as Eglot is loaded.
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'eglot)
-
+(require 'jsonrpc)
 (require 'nael)
+
+(declare-function eglot--TextDocumentPositionParams "eglot" ())
+(declare-function eglot--signal-textDocument/didOpen "eglot" ())
+(declare-function eglot--signal-textDocument/didClose "eglot" ())
 
 (defgroup nael-eglot nil
   "`eglot' and `eldoc' configured for `nael-mode'."
@@ -32,139 +42,307 @@
   :link '(emacs-library-link :tag "Source Lisp File" "nael-eglot.el")
   :prefix "nael-eglot-")
 
-(defface nael-eglot-eldoc-header
-  '((t (:inherit font-lock-function-name-face :weight bold)))
-  "Face for section-headers of Nael-specific ElDoc documentations."
+;;;; Server:
+
+(defclass nael-eglot-server (eglot-lsp-server) ()
+  :documentation "The Lean language server.")
+
+(defcustom nael-eglot-server-command nil
+  "Command that starts the Lean language server.
+If nil, use \"lake serve\" when the project has a Lake file and
+\"lean --server\" otherwise.  Otherwise, a list of the program and its
+arguments."
+  :type '(choice (const :tag "Automatic" nil)
+                 (repeat :tag "Program and arguments" string))
   :group 'nael-eglot)
 
-(defvar nael-eglot-eldoc-fontify-buffer "*Nael Eglot ElDoc Fontify*"
-  "Name of buffer that is reused in order to fontify Nael code.")
+(defcustom nael-eglot-edit-delay 200
+  "Milliseconds the server waits after an edit before elaborating."
+  :type 'natnum
+  :group 'nael-eglot)
 
-(defun nael-eglot-eldoc-fontify (string)
-  "Apply Nael font-lock rules to STRING."
-  (with-current-buffer
-      (get-buffer-create nael-eglot-eldoc-fontify-buffer)
-    (erase-buffer)
-    (insert string)
-    (setq-local font-lock-defaults nael-font-lock-defaults)
-    (font-lock-ensure)
-    (buffer-string)))
+(defun nael-eglot--lake-project-p (dir)
+  "Return non-nil if DIR contains a Lake file."
+  (or (file-exists-p (expand-file-name "lakefile.lean" dir))
+      (file-exists-p (expand-file-name "lakefile.toml" dir))))
 
-(defun nael-eglot-eldoc-goal-fn (cb get)
-  "Construct ElDoc CB handler function for Lean LSP goal response with GET."
-  (lambda (response)
-    (apply
-     cb
-     (if-let*
-         ((goals (funcall get response :goals))
-          ((not (seq-empty-p goals)))
-          (first-goal (seq-first goals))
-          (first-goal (nael-eglot-eldoc-fontify first-goal)))
-         (list (concat
-                ;; Propertize `\n' so that `:extend' works.
-                (propertize "Tactic state:\n"
-                            'face 'nael-eglot-eldoc-header)
-                "\n"
-                ;; Avoid rendering `first-goal' twice.
-                (replace-regexp-in-string "^" "  " first-goal)
-                (seq-mapcat
-                 (lambda (goal)
-                   (concat "\n\n" (replace-regexp-in-string
-                                   "^" "  "
-                                   (nael-eglot-eldoc-fontify goal))))
-                 (seq-drop goals 1) 'string))
-               :echo first-goal)
-       (list nil)))))
+(defun nael-eglot-contact (&optional _interactive project)
+  "Return the Eglot contact for the Lean server of PROJECT."
+  (let ((root (if project (project-root project) default-directory)))
+    (cons 'nael-eglot-server
+          (or nael-eglot-server-command
+              (if (nael-eglot--lake-project-p root)
+                  (list nael-lake-program "serve")
+                (list nael-lean-program "--server"))))))
 
-(defun nael-eglot-eldoc-goal (cb &rest _)
-  "ElDoc documentation function for plain goal.
+(cl-defmethod eglot-initialization-options ((_server nael-eglot-server))
+  "Return the initialization options for the Lean server."
+  (list :editDelay nael-eglot-edit-delay
+        :hasWidgets :json-false))
 
-Callback CB is provided to any member of
-`eldoc-documentation-functions'.
+(setq eglot-server-programs
+      (cons (cons '(nael-mode :language-id "lean4") #'nael-eglot-contact)
+            (seq-remove (lambda (entry)
+                          (let ((modes (car entry)))
+                            (or (eq modes 'nael-mode)
+                                (and (consp modes)
+                                     (or (eq (car modes) 'nael-mode)
+                                         (memq 'nael-mode modes))))))
+                        eglot-server-programs)))
 
-The request target path is `$/lean/plainGoal' as documented here:
-https://leanprover-community.github.io/mathlib4_docs/Lean/Data/Lsp/\
-Extra.html#Lean.Lsp.PlainGoal"
-  (jsonrpc-async-request
-   (eglot--current-server-or-lose)
+;;;; File progress:
+
+(defcustom nael-eglot-show-progress t
+  "Whether to show the server's processing progress in the fringe."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defcustom nael-eglot-progress-delay 0.2
+  "Seconds to wait before redrawing progress after a notification.
+Notifications arrive in bursts; redrawing is coalesced."
+  :type 'number
+  :group 'nael-eglot)
+
+(defface nael-eglot-progress
+  '((((class color) (background light)) :background "orange")
+    (((class color) (background dark)) :background "navajo white")
+    (t :inverse-video t))
+  "Face of the fringe next to lines that are still being processed."
+  :group 'nael-eglot)
+
+(defface nael-eglot-progress-fatal
+  '((((class color)) :background "red")
+    (t :inverse-video t))
+  "Face of the fringe next to lines where processing stopped with an error."
+  :group 'nael-eglot)
+
+(when (fboundp 'define-fringe-bitmap)
+  (define-fringe-bitmap 'nael-eglot-progress-bitmap (vector) 16 8))
+
+(defvar-local nael-eglot--progress nil
+  "List of processing regions, as sent by the server.")
+
+(defvar-local nael-eglot--progress-timer nil
+  "Timer that redraws the progress overlays.")
+
+(defvar-local nael-eglot--progress-overlays nil
+  "Overlays showing the processing progress.")
+
+(defvar-local nael-eglot--progress-percent nil
+  "Percentage of the buffer processed, or nil when done.")
+
+(defun nael-eglot--progress-redisplay (buffer)
+  "Redraw progress overlays in BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq nael-eglot--progress-timer nil)
+      (mapc #'delete-overlay nael-eglot--progress-overlays)
+      (setq nael-eglot--progress-overlays nil
+            nael-eglot--progress-percent nil)
+      (when (eglot-managed-p)
+        (save-restriction
+          (widen)
+          (let ((first nil))
+            (seq-doseq (item nael-eglot--progress)
+              (pcase-let* ((`(,beg . ,end)
+                            (eglot-range-region (plist-get item :range)))
+                           (fatal (eql (plist-get item :kind) 2)))
+                (setq first (if first (min first beg) beg))
+                (when nael-eglot-show-progress
+                  (let ((ov (make-overlay beg (max end (1+ beg)) nil t nil)))
+                    (overlay-put ov 'nael-eglot-progress t)
+                    (overlay-put ov 'line-prefix
+                                 (propertize
+                                  " " 'display
+                                  `(left-fringe nael-eglot-progress-bitmap
+                                                ,(if fatal
+                                                     'nael-eglot-progress-fatal
+                                                   'nael-eglot-progress))))
+                    (overlay-put ov 'help-echo
+                                 (if fatal
+                                     "Lean: processing stopped"
+                                   "Lean: processing…"))
+                    (push ov nael-eglot--progress-overlays)))))
+            (when first
+              (setq nael-eglot--progress-percent
+                    (floor (* 100 (- first (point-min)))
+                           (max 1 (- (point-max) (point-min)))))))))
+      (force-mode-line-update))))
+
+(cl-defmethod eglot-handle-notification
+  ((_server nael-eglot-server) (_method (eql $/lean/fileProgress))
+   &key textDocument processing &allow-other-keys)
+  "Handle `$/lean/fileProgress' with TEXTDOCUMENT and PROCESSING."
+  (when-let* ((uri (plist-get textDocument :uri))
+              (buffer (find-buffer-visiting (eglot-uri-to-path uri))))
+    (with-current-buffer buffer
+      (setq nael-eglot--progress processing)
+      (unless (timerp nael-eglot--progress-timer)
+        (setq nael-eglot--progress-timer
+              (run-at-time nael-eglot-progress-delay nil
+                           #'nael-eglot--progress-redisplay buffer))))))
+
+(defun nael-eglot-mode-line ()
+  "Return the mode line indicator of the Lean server's progress."
+  (when nael-eglot--progress-percent
+    (propertize (format " ⧗%d%%" nael-eglot--progress-percent)
+                'face 'mode-line-emphasis
+                'help-echo "Lean is processing this file")))
+
+;;;; Stale dependencies and restarting:
+
+(defcustom nael-eglot-restart-on-stale-dependency nil
+  "Whether to restart the file automatically when its imports change.
+If nil, just display a message.  Restarting may take long, because
+it rebuilds the changed imports."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defun nael-eglot-restart-file ()
+  "Restart the Lean server's worker for the current file.
+The server rebuilds out-of-date imports and processes the file anew.
+Use this after changing a file that the current file imports."
+  (interactive)
+  (unless (eglot-managed-p)
+    (user-error "Eglot does not manage this buffer; start it with M-x eglot"))
+  (eglot--signal-textDocument/didClose)
+  (eglot--signal-textDocument/didOpen)
+  (setq nael-eglot--progress nil)
+  (nael-eglot--progress-redisplay (current-buffer))
+  (message "Restarting Lean for %s…" (buffer-name)))
+
+(cl-defmethod eglot-handle-notification
+  ((server nael-eglot-server) (_method (eql $/lean/staleDependency))
+   &key staleDependency &allow-other-keys)
+  "Handle `$/lean/staleDependency' for STALEDEPENDENCY from SERVER."
+  (let ((buffer (window-buffer (selected-window)))
+        (name (if (stringp staleDependency)
+                  (file-name-nondirectory (eglot-uri-to-path staleDependency))
+                "an import")))
+    (if (and nael-eglot-restart-on-stale-dependency
+             (with-current-buffer buffer
+               (and (eglot-managed-p) (eq (eglot-current-server) server))))
+        (with-current-buffer buffer (nael-eglot-restart-file))
+      (message "%s changed; restart the file with %s to reload it"
+               name
+               (substitute-command-keys
+                "\\<nael-mode-map>\\[nael-restart-file]")))))
+
+;;;; ElDoc:
+
+(defface nael-eglot-eldoc-header
+  '((t (:inherit font-lock-function-name-face :weight bold)))
+  "Face for section headers in Nael's ElDoc documentation."
+  :group 'nael-eglot)
+
+(defun nael-eglot--request (method callback)
+  "Send METHOD at point to the server, call CALLBACK with the result."
+  (when-let* ((server (eglot-current-server)))
+    (jsonrpc-async-request
+     server method (eglot--TextDocumentPositionParams)
+     :success-fn callback
+     :error-fn #'ignore
+     :timeout-fn #'ignore)))
+
+(defun nael-eglot--indent (string)
+  "Indent all lines of STRING by two columns."
+  (replace-regexp-in-string "^" "  " string))
+
+(defun nael-eglot--goal-target (goal)
+  "Return the target line(s) of GOAL, i.e. everything after ⊢."
+  (if (string-match "^⊢ \\(\\(?:.\\|\n\\)*\\)" goal)
+      (concat "⊢ " (match-string 1 goal))
+    goal))
+
+(defun nael-eglot-format-goals (goals)
+  "Return a cons (DOC . ECHO) for the sequence of GOALS."
+  (let ((n (length goals)))
+    (if (zerop n)
+        (cons (propertize "No goals" 'face 'nael-eglot-eldoc-header)
+              (propertize "No goals" 'face 'success))
+      (let ((fontified (seq-map (lambda (g) (nael-fontify-string g t)) goals)))
+        (cons (concat
+               (propertize (if (= n 1) "1 goal\n" (format "%d goals\n" n))
+                           'face 'nael-eglot-eldoc-header)
+               (mapconcat (lambda (g) (concat "\n" (nael-eglot--indent g)))
+                          fontified "\n"))
+              (let ((target (car (split-string
+                                  (nael-eglot--goal-target (seq-first fontified))
+                                  "\n"))))
+                (if (= n 1)
+                    target
+                  (concat target
+                          (propertize (format "  (+%d more)" (1- n))
+                                      'face 'shadow)))))))))
+
+(defun nael-eglot-eldoc-goal (callback &rest _)
+  "ElDoc function showing the tactic goals at point.
+CALLBACK is the ElDoc callback.  Uses `$/lean/plainGoal'."
+  (nael-eglot--request
    :$/lean/plainGoal
-   (eglot--TextDocumentPositionParams)
-   :success-fn (nael-eglot-eldoc-goal-fn cb #'plist-get))
+   (lambda (response)
+     (if-let* ((goals (plist-get response :goals)))
+         (pcase-let ((`(,doc . ,echo) (nael-eglot-format-goals goals)))
+           (funcall callback doc :echo echo))
+       (funcall callback nil))))
   t)
 
-(defun nael-eglot-eldoc-term-goal-fn (cb get format)
-  "Construct ElDoc CB handler function for Lean LSP term-goal response.
-
-Use callback CB, GET to access a slot of the response, and FORMAT as
-function to format / render a string, possibly with markup."
-  (lambda (response)
-    (apply
-     cb
-     (if-let*
-         ((goal (funcall get response :goal))
-          ((not (string= "" goal)))
-          (doc (funcall format goal)))
-         (list (concat
-                ;; Propertize `\n' so that `:extend' works.
-                (propertize "Expected type:\n"
-                            'face 'nael-eglot-eldoc-header)
-                "\n" (replace-regexp-in-string "^" "  " doc))
-               ;; Don't echo any docstring at all.
-               :echo 'skip)
-       (list nil)))))
-
-(defun nael-eglot-eldoc-term-goal (cb &rest _)
-  "ElDoc documentation function for plain goal.
-
-Callback CB is provided to any member of
-`eldoc-documentation-functions'.
-
-The request target path is `$/lean/plainTermGoal' as documented here:
-https://leanprover-community.github.io/mathlib4_docs/Lean/Data/Lsp/\
-Extra.html#Lean.Lsp.PlainTermGoal"
-  (jsonrpc-async-request
-   (eglot--current-server-or-lose)
+(defun nael-eglot-eldoc-term-goal (callback &rest _)
+  "ElDoc function showing the expected type at point.
+CALLBACK is the ElDoc callback.  Uses `$/lean/plainTermGoal'."
+  (nael-eglot--request
    :$/lean/plainTermGoal
-   (eglot--TextDocumentPositionParams)
-   :success-fn (nael-eglot-eldoc-term-goal-fn
-                cb #'plist-get #'eglot--format-markup))
+   (lambda (response)
+     (if-let* ((goal (plist-get response :goal))
+               ((not (string-empty-p goal))))
+         (funcall callback
+                  (concat (propertize "Expected type\n"
+                                      'face 'nael-eglot-eldoc-header)
+                          "\n"
+                          (nael-eglot--indent (nael-fontify-string goal t)))
+                  :echo 'skip)
+       (funcall callback nil))))
   t)
+
+;;;; Semantic tokens:
+
+(defcustom nael-eglot-semantic-tokens t
+  "Whether to fontify with the Lean server's semantic tokens."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defface eglot-semantic-leanSorryLike
+  '((t :inherit font-lock-warning-face))
+  "Face for Lean's `leanSorryLike' semantic tokens, e.g. `sorry'."
+  :group 'nael-eglot)
+
+(with-eval-after-load 'eglot
+  (when (boundp 'eglot-semantic-token-types)
+    (add-to-list 'eglot-semantic-token-types "leanSorryLike" t)))
+
+;;;; Configuration:
 
 ;;;###autoload
 (defun nael-eglot-configure-when-managed ()
-  "Buffer-locally set up ElDoc and Eglot for Nael.
-
-Use ElDoc documentation strategy `compose' and add ElDoc documentation
-functions for goal and term goal."
-  (interactive)
-  (setq-local eldoc-documentation-strategy
-              #'eldoc-documentation-compose)
-  (add-hook 'eldoc-documentation-functions
-            #'nael-eglot-eldoc-goal -90 'local)
-  (add-hook 'eldoc-documentation-functions
-            #'nael-eglot-eldoc-term-goal -80 'local))
-
-;;;###autoload
-(defun nael-eglot-configure-when-initialized (_)
-  "Buffer-locally correct Eglot's expectations on Lean LSP server.
-
-Since `lake serve' does not output anything, instruct Eglot to not wait
-for any output."
-  (setq-local eglot-sync-connect
-              nil))
-
-(defcustom nael-eglot-contact (list "lake" "serve")
-  "Contact for Eglot server program for `nael-mode'.
-
-See `eglot-server-programs' for requirements of CONTACT."
-  :type '(choice (repeat :tag "(PROGRAM [ARGS...])" string)
-                 (sexp :tag "Other"))
-  :group 'nael-eglot)
-
-(add-to-list 'eglot-server-programs
-             (cons 'nael-mode
-                   (lambda (&optional _interactive _project)
-                     nael-eglot-contact)))
+  "Buffer-locally set up ElDoc and Eglot for the Lean server.
+For `eglot-managed-mode-hook'."
+  (cond
+   ((eglot-managed-p)
+    (setq-local eldoc-documentation-strategy #'eldoc-documentation-compose)
+    (add-hook 'eldoc-documentation-functions
+              #'nael-eglot-eldoc-goal -90 t)
+    (add-hook 'eldoc-documentation-functions
+              #'nael-eglot-eldoc-term-goal -80 t)
+    (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
+    (when (and (not nael-eglot-semantic-tokens)
+               (bound-and-true-p eglot-semantic-tokens-mode))
+      (eglot-semantic-tokens-mode -1)))
+   (t
+    (remove-hook 'eldoc-documentation-functions #'nael-eglot-eldoc-goal t)
+    (remove-hook 'eldoc-documentation-functions #'nael-eglot-eldoc-term-goal t)
+    (setq nael-eglot--progress nil)
+    (nael-eglot--progress-redisplay (current-buffer))
+    (kill-local-variable 'mode-line-process))))
 
 (provide 'nael-eglot)
 

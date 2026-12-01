@@ -7,69 +7,109 @@
 #+export_file_name: nael.texi
 #+options: toc:nil
 
-Nael is a set of packages that extend [[https://www.gnu.org/software/emacs/][GNU Emacs]] for the [[https://lean-lang.org][Lean]] language.  It is a radically refactored fork of [[https://github.com/leanprover-community/lean4-mode][Lean4-Mode]] with focus on simplicity, modularity and integration into Emacs' core.
+Nael is a major mode for the [[https://lean-lang.org][Lean 4]] language in [[https://www.gnu.org/software/emacs/][GNU Emacs]].  It is a radically refactored fork of [[https://github.com/leanprover-community/lean4-mode][Lean4-Mode]] with focus on simplicity and integration into Emacs' core: it builds on [[https://www.gnu.org/software/emacs/manual/html_node/eglot/][Eglot]], [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Programming-Language-Doc.html][ElDoc]], Flymake, Project and [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Input-Methods.html][Quail]] and works well with Corfu and [[https://github.com/minad/tempel][Tempel]].
 
-The ~nael~ package defines the major mode.  It also introduces simple and two-sided abbreviations per [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Abbrevs.html][Abbrev]] and [[https://www.gnu.org/software/emacs/manual/html_node/autotype/][Skeleton]] respectively.  It teaches Emacs' built-in [[https://microsoft.github.io/language-server-protocol/ Language Server Protocol][LSP]] client [[https://www.gnu.org/software/emacs/manual/html_node/eglot/][Eglot]] about [[https://github.com/leanprover/lean4/blob/master/src/Lean/Data/Lsp/Extra.lean][Lean-specific LSP-extensions]] and tells [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Programming-Language-Doc.html][ElDoc]] to display that information, similar to the “[[https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview][info view]]” in [[https://marketplace.visualstudio.com/items?itemName=leanprover.lean4][vscode-lean]] that many are familiar with.  Similarly, the separate package ~nael-lsp~ may be installed when [[https://github.com/emacs-lsp/lsp-mode][lsp-mode]] is preferred as LSP client.
+Features:
+
+- Syntax highlighting for Lean 4, including doc comments, attributes, hash commands like =#check= and =#eval=, and the language server's semantic tokens.
+- Indentation that knows tactic blocks, focusing dots, =match= and =induction= alternatives, =calc= steps, =where= clauses and Mathlib's signature style.  Pressing =TAB= repeatedly cycles through other plausible columns.
+- The =\=-prefixed Unicode input method of the official VS Code extension, e.g. =\a= → α, =\forall= → ∀ and =\<>= → ⟨⟩ with point in between.
+- Goals and expected types at point in ElDoc, akin to the “[[https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview][info view]]” of VS Code.  Results of =#eval=, =#check= and friends show up as Flymake notes.
+- File processing progress in the fringe and mode line.
+- Detection of the project root, also for files of dependencies in =.lake/packages=.
+- Tempel templates for declarations, tactics and commands.
 
 * Get Started
 
-To install Nael the easy way, first set up [[https://melpa.org/#/getting-started][Melpa]] as package-archive, then type =M-x package-install RET nael RET=.  For more detailed instructions, consult the /Installation/ chapter below.
+Install Lean 4 per [[https://lean-lang.org/install/manual/][its manual]].  Then install Nael (see the /Installation/ chapter below) and add this to your Emacs initialization file:
+
+#+begin_src emacs-lisp
+(add-hook 'nael-mode-hook #'eglot-ensure)
+#+end_src
+
+Visit a =.lean= file.  Eglot starts =lake serve= in the Lake project, or =lean --server= otherwise.  Move point into a proof to see the goals in the echo area, and type =C-h .= for the full goal display.
 
 * Usage
 
-Language Server Protocol (LSP):
+Language server (via Eglot):
 
 - =C-c C-e= (~eglot~) starts Eglot, the LSP client.
-- =C-h .= (~eldoc-doc-buffer~) displays the ElDoc documentation buffer showing tactic state and expected goal at point.
-- =C-c C-l= (~lsp~) starts lsp-mode, an alternative LSP client.  The key is only bound if ~nael-lsp~ is (auto)loaded.
+- =C-h .= (~eldoc-doc-buffer~) displays the goals, the expected type, the hover documentation and the diagnostics at point.
+- =C-c C-d= (~nael-restart-file~) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
+- =C-c C-a= (~refactor~ or ~eglot-code-actions~) offers code actions, e.g. the suggestions of =exact?= and =apply?=, or updating a =#guard_msgs= expectation.
+- =C-c C-r= (~refactor-rename~ or ~eglot-rename~) renames the symbol at point.
+- =M-.= and =M-?= find definitions and references, as usual with Eglot.
+- =C-x `= (~next-error~) jumps to the next error.
 
-Abbreviations:
+Hash commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output appears as a Flymake note on the command, shown in the echo area when point is on it and in =C-h .=.
 
-- =C-c C-a= (~abbrev-mode~) enables abbreviations.
-- =C-c C-k= (~nael-abbrev-help~) echoes abbreviations that expand to the character at point, or, if active, to the selected region.
-- =C-x '= (~expand-abbrev~) expands the abbreviation before point without any inserting any character.  (Usually, you'd insert a space or newline to expand.)
+Unicode input (via Quail):
+
+- Type =\= followed by an abbreviation, e.g. =\a= for α, =\to= for →, =\N= for ℕ or =\<>= for ⟨⟩.  The input method is active by default; =C-\= (~toggle-input-method~) toggles it.
+- =C-c C-k= (~nael-describe-input-at-point~) tells how to type the character at point.
+- =M-x nael-input-insert= searches all symbols with completion.
+- When the input method is off, ~nael-input-capf~ completes =\=-abbreviations at point, e.g. with Corfu.
+
+Templates (via Tempel): With Tempel installed, =M-x tempel-insert= or =tempel-complete= offers templates like =thm=, =def=, =str=, =ind=, =inst=, =match=, =induct=, =cases=, =calc=, =have=, =constr=, =ns=, =check=, =eval= and =axioms=.  See ~nael-tempel-templates~ for the full list.
 
 Build:
 
-- =C-c C-c= (~project-compile~) prompts for a command to build the current project.  It will suggest =lake build= because Nael configures the ~compile-command~ variable.
+- =C-c C-x= (~nael-compile-file~) elaborates the current file with =lake env lean=, which also prints the output of =#eval= and friends.
+- =C-c C-b= (~nael-lake-build~) runs =lake build= in the project root.
+- =C-c C-c= (~project-compile~) prompts for a build command, defaulting to =lake build=.
 
-Navigation:
+Navigation and editing:
 
-- =M-a= (~forward-sentence~) go to beginning of current sentence/block, or to previous one.
-- =M-e= (~backward-sentence~) go to end of current sentence/block, or to next one.
-- =M-g i= (~imenu~) jumps to an interactively chosen definition in current buffer.
-
-Comments:
-
-- =M-;= (~comment-dwim~) toggles the active region as comment or, if no region is active, creates a comment at end of line.
-- =M-q= (~prog-fill-reindent-defun~) fills the string- or comment-paragraph at point, or reindents the point-surrounding code.
+- =TAB= indents.  Repeat it to cycle through other plausible columns.
+- =C-M-a= / =C-M-e= move to the beginning or end of a declaration, including its doc comment and attributes.
+- =M-g i= (~imenu~) jumps to a declaration.
+- =M-;= (~comment-dwim~) comments with =--=; see ~nael-comment-use-block~.
+- =M-q= fills the comment or doc comment at point.
+- ~outline-minor-mode~ folds namespaces, sections and declarations.
 
 * Configuration
 
-To view the complete list of Nael's user option variables from within Emacs, customize the group ~nael~ (and its child-groups) with =M-x customize-group RET nael RET=.  This chapter highlights and elaborates on some of them.
+To view all user options, type =M-x customize-group RET nael RET=.  Notable ones:
 
-As an exception, Emacs customization groups cannot include keymaps.  You can bind custom keys in ~nael-mode-map~ like this:
+- ~nael-input-method~: whether to activate the Lean input method.
+- ~nael-input-user-abbreviations~: additional abbreviations.
+- ~nael-indent-offset~ and ~nael-signature-indent-offset~: indentation widths (2 and 4, per the Mathlib style guide).
+- ~nael-eglot-server-command~: the server command, if the automatic choice does not suit you.
+- ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
+- ~nael-eglot-restart-on-stale-dependency~: restart automatically when imports change.
+
+Bind custom keys in ~nael-mode-map~:
 
 #+begin_src emacs-lisp
 (keymap-set nael-mode-map "C-c ." #'highlight-symbol-at-point)
 #+end_src
 
-To automatically enable features (e.g. abbreviations, Eglot or lsp-mode) when Nael is started, customize ~nael-mode-hook~ as follows:
+A typical setup with Corfu and Tempel:
 
 #+begin_src emacs-lisp
-(add-hook 'nael-mode-hook #'abbrev-mode)
-(add-hook 'nael-mode-hook #'eglot-ensure)
+(use-package nael
+  :load-path "~/path/to/nael/nael"
+  :hook ((nael-mode . eglot-ensure)
+         (nael-mode . outline-minor-mode)))
 #+end_src
-
-Nael's Abbrev tables use the =:regexp= property which is [[https://github.com/minad/cape/discussions/158#discussioncomment-14687758][incompatible]] with [[https://github.com/company-mode/company-mode][Company]]'s ~company-abbrev~ and [[https://github.com/minad/cape][Cape]]'s ~cape-abbrev~.  Instead, Nael supports completion-at-point natively via ~nael-abbrev-capf~.  This CAPF is buffer-locally added to ~completion-at-point-functions~ whenever Abbrev mode is enabled inside Nael.  To ditch this feature, set the ~nael-abbrev-capf~ variable to =nil=.
 
 * Installation
 
-Nael's LSP-based features (via Eglot or lsp-mode), require Lean version 4 to be [[https://lean-lang.org/install/manual/][installed]].
+** Installation of this Fork
+
+Point ~load-path~ at the =nael= directory of the fork.  It must come before any Melpa installation of Nael, so remove that one or make sure the fork's directory is first:
+
+#+begin_src emacs-lisp
+(use-package nael
+  :load-path "~/Documents/personal/lean-modes/nael-fork/nael"
+  :hook (nael-mode . eglot-ensure))
+#+end_src
+
+Nael's language server features require Lean version 4 to be [[https://lean-lang.org/install/manual/][installed]].
 
 ** Installation from Melpa
 
-~nael~ and ~nael-lsp~ packages are available on [[https://melpa.org/#/nael][Melpa]] (and [[https://stable.melpa.org/#/nael][Melpa-Stable]]).  To install, first add the package-archive by adding this code to your Emacs initialization file and evaluating it interactively.
+The upstream ~nael~ package is available on [[https://melpa.org/#/nael][Melpa]] (and [[https://stable.melpa.org/#/nael][Melpa-Stable]]); this fork is not.  To install, first add the package-archive by adding this code to your Emacs initialization file and evaluating it interactively.
 
 #+begin_src emacs-lisp
 (require 'package)
@@ -81,8 +121,6 @@ Then type =M-x package-refresh-contents RET=.  Finally, choose one of the follow
 
 ** Installation from Sources
 
-When installing ~nael-lsp~ from sources, lsp-mode might not be pulled in and installed as dependency automatically, i.e. you might need to install it manually beforehand.
-
 *** Manual Installation
 
 First clone the Git repository, then, in your Emacs initialization file, add Nael to ~load-path~ and load it.  For lazy loading the autoloads-file needs to be build beforehand.
@@ -91,16 +129,13 @@ First clone the Git repository, then, in your Emacs initialization file, add Nae
 ;; git clone https://codeberg.org/mekeor/nael.git ~/path/to/nael
 
 (add-to-list 'load-path "~/path/to/nael/nael")
-;; (add-to-list 'load-path "~/path/to/nael/nael-lsp")
 
 ;; Option 1, eager loading:
 (require 'nael)
-;; (require 'nael-lsp)
 
 ;; Option 2, lazy loading:
 ;; cd ~/path/to/nael && ./build.el autoloads
 ;; (require 'nael-autoloads)
-;; (require 'nael-lsp-autoloads)
 
 ;; Optionally, make readme available as info manual:
 (require 'info)
@@ -123,21 +158,15 @@ In your Emacs session, select packages per ~package-vc-selected-packages~ variab
         '((nael
            :doc "nael/README.org"
            :lisp-dir "nael"
-           :url "https://codeberg.org/mekeor/nael.git")
-       ;; (nael-lsp
-       ;;  :lisp-dir "nael-lsp"
-       ;;  :url "https://codeberg.org/mekeor/nael.git")
-          ))
+           :url "https://codeberg.org/mekeor/nael.git")))
 
 (package-initialize)
 
 ;; Option 1, lazy loading:
 (require 'nael-autoloads)
-;; (require 'nael-lsp-autoloads)
 
 ;; Option 2, eager loading:
 ;; (require 'nael)
-;; (require 'nael-lsp)
 #+end_src
 
 **** Installation via ~use-package~ =:vc=
@@ -149,14 +178,22 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
   :vc ( :doc "nael/README.org"
         :lisp-dir "nael"
         :url "https://codeberg.org/mekeor/nael.git"))
-
-;; (use-package nael-lsp
-;;   :after nael
-;;   :vc ( :lisp-dir "nael-lsp"
-;;         :url "https://codeberg.org/mekeor/nael.git"))
 #+end_src
 
 * Changelog
+
+** Version 0.9.0 (unreleased fork)
+
+- Replace the Abbrev- and Skeleton-based abbreviations by the Quail input method ~Lean~ (=nael-input.el=).  Point is placed inside delimiter pairs such as ⟨⟩.  New commands ~nael-describe-input-at-point~ and ~nael-input-insert~ and the CAPF ~nael-input-capf~.
+- Add indentation (~nael-indent-line~), which cycles through plausible columns when repeated, and ~nael-indent-region~, which keeps plausible indentation.
+- Rewrite font-lock rules: doc comments, all hash commands, attributes, Lean 3 leftovers removed, numbers, holes.  Quoted identifiers «…» are no longer treated as comments; character literals are strings.
+- Eglot: use a dedicated server class with initialization options; =lake serve= only inside Lake projects; show file progress in the fringe and mode line; handle stale dependencies; new command ~nael-restart-file~; ElDoc shows all goals with a compact echo; semantic tokens including =leanSorryLike=.
+- Determine the project root as the outermost directory with a =lean-toolchain= file.
+- Add Tempel templates (=nael-tempel.el=).
+- Add commands ~nael-compile-file~ and ~nael-lake-build~.
+- Navigation by declaration includes doc comments and attributes; Imenu groups declarations; Outline support.
+- Remove the ~nael-lsp~ package and the ~nael-abbrev~ and ~nael-skeleton~ libraries.
+- Add an ERT test suite.
 
 ** Version 0.8.2 from 2026-02-22
 
