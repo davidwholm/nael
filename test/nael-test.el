@@ -485,6 +485,107 @@ def c := 3"
                             "#eval y" (list (list :severity 1 :message "Unknown")))))
   (should (string-match-p "no output" (nael--format-output "#check z" nil))))
 
+;;;; Interactive goals:
+
+(defconst nael-test--code
+  '(:tag [(:info (:p "1") :subexprPos "/")
+          (:append [(:tag [(:diffStatus "wasChanged" :info (:p "2") :subexprPos "/0")
+                           (:append [(:text "2 * ")
+                                     (:tag [(:info (:p "3") :subexprPos "/0/1")
+                                            (:text "a")])])])
+                    (:text " = ")
+                    (:tag [(:info (:p "4") :subexprPos "/1") (:text "b")])])])
+  "Tagged text for `2 * a = b', as sent by the Lean server.")
+
+(ert-deftest nael-test-rpc-render-code ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-rpc)
+  (let ((s (nael-rpc-render-code nael-test--code)))
+    (should (equal (substring-no-properties s) "2 * a = b"))
+    ;; Innermost sub-term first, then its ancestors.
+    (should (equal (mapcar (lambda (i) (plist-get (plist-get i :info) :p))
+                           (nael-rpc-subexprs-at 4 s))
+                   '("3" "2" "1")))
+    (should (equal (mapcar (lambda (i) (plist-get (plist-get i :info) :p))
+                           (nael-rpc-subexprs-at 5 s))
+                   '("1")))
+    (should (eq (get-text-property 0 'nael-diff s) 'nael-rpc-diff-inserted))
+    (should-not (get-text-property 6 'nael-diff s))
+    (should (equal (sort (mapcar (lambda (r) (plist-get r :p))
+                                 (nael-rpc-collect-refs nael-test--code))
+                         #'string<)
+                   '("1" "2" "3" "4")))
+    (with-temp-buffer
+      (insert s)
+      (let ((subexprs (nael-rpc-subexprs-at 5)))
+        (should (equal (nael-rpc-subexpr-bounds (car subexprs) 5) '(5 . 6)))
+        (should (equal (nael-rpc-subexpr-bounds (nth 1 subexprs) 5) '(1 . 6)))
+        (should (equal (nael-rpc-subexpr-bounds (nth 2 subexprs) 5) '(1 . 10)))))))
+
+(ert-deftest nael-test-infoview-interactive ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n"
+    (setq nael-eglot-diagnostics nil)
+    (let ((src (current-buffer))
+          (goals (vector (list :userName "succ"
+                               :goalPrefix "⊢ "
+                               :hyps (vector (list :names ["a" "b"]
+                                                   :type '(:text "Nat"))
+                                             (list :names ["h"]
+                                                   :type '(:text "a = b")
+                                                   :isInserted t))
+                               :type nael-test--code))))
+      (nael-infoview--render src 25 goals nil)
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-match-p
+                 "Goal  case succ\n    a b : Nat\n    h : a = b\n    ⊢ 2 \\* a = b"
+                 (buffer-string)))
+        (let ((diffs (mapcar (lambda (o)
+                               (cons (buffer-substring-no-properties
+                                      (overlay-start o) (overlay-end o))
+                                     (overlay-get o 'face)))
+                             (seq-filter (lambda (o) (overlay-get o 'nael-diff))
+                                         (overlays-in (point-min) (point-max))))))
+          (should (member '("h" . nael-rpc-diff-inserted) diffs))
+          (should (member '("2 * a" . nael-rpc-diff-inserted) diffs)))
+        ;; Selecting sub-terms.
+        (goto-char (point-min))
+        (search-forward "⊢ 2 * a")
+        (backward-char)
+        (nael-infoview--highlight-subexpr)
+        (should (equal (buffer-substring-no-properties
+                        (overlay-start nael-infoview--subexpr-overlay)
+                        (overlay-end nael-infoview--subexpr-overlay))
+                       "a"))
+        (nael-infoview-select-parent)
+        (nael-infoview--highlight-subexpr)
+        (should (equal (buffer-substring-no-properties
+                        (overlay-start nael-infoview--subexpr-overlay)
+                        (overlay-end nael-infoview--subexpr-overlay))
+                       "2 * a"))
+        (nael-infoview-select-parent 5)
+        (should (equal (plist-get (plist-get (nael-infoview--subexpr) :info) :p)
+                       "1"))
+        (nael-infoview-select-child 2)
+        (should (equal (plist-get (plist-get (nael-infoview--subexpr) :info) :p)
+                       "3"))))))
+
+(ert-deftest nael-test-infoview-popup-string ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (let ((popup (list :exprExplicit '(:append [(:text "@HAdd.hAdd Nat a b")])
+                     :type '(:text "Nat")
+                     :doc "Addition.")))
+    (should (equal (substring-no-properties
+                    (nael-infoview--popup-string popup "a + b"))
+                   "a + b : Nat\nexplicit: @HAdd.hAdd Nat a b\n\nAddition."))
+    (should (equal (substring-no-properties
+                    (nael-infoview--popup-string (list :exprExplicit '(:text "a")
+                                                       :type '(:text "Nat"))
+                                                 "a"))
+                   "a : Nat"))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

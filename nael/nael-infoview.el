@@ -21,6 +21,13 @@
 ;; infoview, TAB folds sections, RET visits a message, `p' pins the
 ;; view to the current position, and `g' refreshes.
 ;;
+;; Goals are interactive, like in VS Code (see `nael-infoview-interactive'):
+;; with point on a sub-term of a goal, ElDoc shows its type and
+;; documentation; `u' and `d' select the enclosing or enclosed term, `.'
+;; or M-. visits its definition, `t' the definition of its type, and `w'
+;; copies it.  The parts of the goals that the tactic at point changes
+;; are highlighted (see `nael-infoview-goal-diffs').
+;;
 ;; The infoview needs Eglot to manage the Lean buffer.
 
 ;;; Code:
@@ -29,6 +36,7 @@
 (require 'outline)
 (require 'nael)
 (require 'nael-eglot)
+(require 'nael-rpc)
 
 (defgroup nael-infoview nil
   "Window showing goals and messages at point."
@@ -49,6 +57,25 @@
   :type 'sexp
   :group 'nael-infoview)
 
+(defcustom nael-infoview-interactive t
+  "Whether the infoview shows interactive goals.
+Interactive goals come from Lean's RPC protocol, like in VS Code: you
+can ask for the type and documentation of each sub-term, visit its
+definition, and see what the tactic at point changed.  If nil, or if
+the server does not respond, show the plain goals instead."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-goal-diffs t
+  "Whether the infoview highlights what the tactic at point changes.
+With point after a tactic, the parts of the goals that it inserted or
+changed are highlighted by `nael-rpc-diff-inserted'.  With point at the
+start of a tactic, the parts that it will change or remove are
+highlighted by `nael-rpc-diff-removed'.  Needs
+`nael-infoview-interactive'."
+  :type 'boolean
+  :group 'nael-infoview)
+
 (defcustom nael-infoview-show-all-messages t
   "Whether the infoview lists all messages of the file."
   :type 'boolean
@@ -62,6 +89,11 @@
 (defface nael-infoview-goal-heading
   '((t :inherit font-lock-constant-face :weight bold))
   "Face for the heading of each goal in the infoview."
+  :group 'nael-infoview)
+
+(defface nael-infoview-subexpr
+  '((t :inherit highlight))
+  "Face for the sub-term at point in the infoview."
   :group 'nael-infoview)
 
 (defface nael-infoview-location
@@ -89,6 +121,18 @@
 (defvar nael-infoview--last-key nil
   "Buffer, position and buffer tick of the last refresh.")
 
+(defvar nael-infoview--refs nil
+  "Cons of the Lean buffer and the server references displayed.")
+
+(defvar-local nael-infoview--subexpr-overlay nil
+  "Overlay highlighting the sub-term at point.")
+
+(defvar-local nael-infoview--level 0
+  "How many levels the selected sub-term is above the innermost one.")
+
+(defvar-local nael-infoview--level-pos nil
+  "Position at which `nael-infoview--level' was set.")
+
 ;;;; Mode:
 
 (defvar-keymap nael-infoview-mode-map
@@ -99,7 +143,14 @@
   "n" #'outline-next-heading
   "TAB" #'outline-cycle
   "<backtab>" #'outline-cycle-buffer
-  "RET" #'nael-infoview-visit)
+  "RET" #'nael-infoview-visit
+  "u" #'nael-infoview-select-parent
+  "d" #'nael-infoview-select-child
+  "w" #'nael-infoview-copy-subexpr
+  "M-." #'nael-infoview-goto-definition
+  "." #'nael-infoview-goto-definition
+  "t" #'nael-infoview-goto-type-definition
+  "i" #'nael-infoview-toggle-interactive)
 
 (define-derived-mode nael-infoview-mode special-mode "Lean-Goals"
   "Major mode of the Lean infoview buffer.
@@ -111,7 +162,10 @@
   (setq-local truncate-lines nil)
   (setq-local word-wrap t)
   (setq-local buffer-undo-list t)
-  (outline-minor-mode 1))
+  (outline-minor-mode 1)
+  (add-hook 'eldoc-documentation-functions #'nael-infoview--eldoc nil t)
+  (add-hook 'post-command-hook #'nael-infoview--highlight-subexpr nil t)
+  (eldoc-mode 1))
 
 (defun nael-infoview--buffer ()
   "Return the infoview buffer, creating it if necessary."
@@ -164,11 +218,88 @@
           (when (< i n) (insert "\n"))))))
   (insert "\n"))
 
+(defun nael-infoview--hyp-string (hyp)
+  "Return the interactive hypothesis bundle HYP as a string."
+  (let* ((names (string-join (plist-get hyp :names) " "))
+         (type (nael-rpc-render-code (plist-get hyp :type)))
+         (val (plist-get hyp :val))
+         (string (concat names " : " type
+                         (if val
+                             (concat " := " (nael-rpc-render-code val))
+                           "")))
+         (face (cond ((eq (plist-get hyp :isInserted) t)
+                      'nael-rpc-diff-inserted)
+                     ((eq (plist-get hyp :isRemoved) t)
+                      'nael-rpc-diff-removed))))
+    (when face
+      (put-text-property 0 (length names) 'nael-diff face string))
+    string))
+
+(defun nael-infoview--goal-string (goal &optional prefix)
+  "Return the interactive GOAL as a string, without its case name.
+PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
+  (let ((lines (append (mapcar #'nael-infoview--hyp-string
+                               (plist-get goal :hyps))
+                       (list (concat (or prefix
+                                         (plist-get goal :goalPrefix)
+                                         "⊢ ")
+                                     (nael-rpc-render-code
+                                      (plist-get goal :type)))))))
+    (nael-fontify-string
+     ;; Indent continuation lines of long hypotheses and targets.
+     (mapconcat (lambda (line)
+                  (replace-regexp-in-string "\n" "\n  " line))
+                lines "\n")
+     t)))
+
+(defun nael-infoview--insert-interactive-goals (goals)
+  "Insert the section for the interactive GOALS."
+  (nael-infoview--heading "Tactic state"
+                          (and (not (seq-empty-p goals)) (length goals)))
+  (if (seq-empty-p goals)
+      (insert "  " (propertize "No goals" 'face 'success) "\n")
+    (let ((n (length goals)) (i 0))
+      (seq-doseq (goal goals)
+        (setq i (1+ i))
+        (let ((case-name (plist-get goal :userName))
+              (status (cond ((eq (plist-get goal :isInserted) t)
+                             (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                            ((eq (plist-get goal :isRemoved) t)
+                             (propertize "  solved here"
+                                         'face 'nael-rpc-diff-removed))
+                            (t ""))))
+          (insert "  "
+                  (propertize (concat (if (> n 1) (format "Goal %d/%d" i n) "Goal")
+                                      (if case-name (concat "  case " case-name) ""))
+                              'face 'nael-infoview-goal-heading)
+                  status
+                  "\n")
+          (nael-infoview--insert-indented (nael-infoview--goal-string goal) 4)
+          (when (< i n) (insert "\n"))))))
+  (insert "\n"))
+
 (defun nael-infoview--insert-term-goal (goal)
   "Insert the section for the expected type GOAL."
   (nael-infoview--heading "Expected type")
-  (nael-infoview--insert-indented (nael-fontify-string goal t))
+  (nael-infoview--insert-indented
+   (if (stringp goal)
+       (nael-fontify-string goal t)
+     (nael-infoview--goal-string goal "⊢ ")))
   (insert "\n"))
+
+(defun nael-infoview--apply-diffs ()
+  "Highlight the parts of the goals that have the `nael-diff' property."
+  (remove-overlays (point-min) (point-max) 'nael-diff t)
+  (when nael-infoview-goal-diffs
+    (let ((pos (point-min)))
+      (while (< pos (point-max))
+        (let ((next (next-single-property-change pos 'nael-diff nil (point-max)))
+              (face (get-text-property pos 'nael-diff)))
+          (when face
+            (let ((ov (make-overlay pos next)))
+              (overlay-put ov 'nael-diff t)
+              (overlay-put ov 'face face)))
+          (setq pos next))))))
 
 (defun nael-infoview--severity (diagnostic)
   "Return the name and face for the severity of DIAGNOSTIC."
@@ -217,7 +348,9 @@
 
 (defun nael-infoview--render (buffer pos goals term-goal)
   "Render the infoview for POS in BUFFER, with GOALS and TERM-GOAL.
-GOALS is nil outside tactic blocks.  TERM-GOAL is nil or a string."
+GOALS is nil outside tactic blocks, and otherwise a sequence of plain
+goals (strings) or interactive goals (plists).  TERM-GOAL is nil, a
+string or an interactive goal."
   (with-current-buffer (nael-infoview--buffer)
     (let* ((inhibit-read-only t)
            (folded (save-excursion
@@ -235,14 +368,19 @@ GOALS is nil outside tactic blocks.  TERM-GOAL is nil or a string."
            (line (with-current-buffer buffer
                    (save-restriction (widen) (line-number-at-pos pos)))))
       (erase-buffer)
+      (setq nael-infoview--level 0
+            nael-infoview--level-pos nil)
       (setq header-line-format
             (concat (if nael-infoview--pinned "📌 " "")
                     (propertize (buffer-name buffer) 'face 'bold)
                     (format ":%d" line)
                     (with-current-buffer buffer
                       (or (nael-eglot-mode-line) ""))))
-      (when goals (nael-infoview--insert-goals goals))
-      (when (and term-goal (not (string-empty-p term-goal)))
+      (when goals
+        (if (and (> (length goals) 0) (not (stringp (elt goals 0))))
+            (nael-infoview--insert-interactive-goals goals)
+          (nael-infoview--insert-goals goals)))
+      (when (and term-goal (not (equal term-goal "")))
         (nael-infoview--insert-term-goal term-goal))
       (when here
         (nael-infoview--heading "Messages here" (length here))
@@ -268,6 +406,7 @@ GOALS is nil outside tactic blocks.  TERM-GOAL is nil or a string."
                                                 (match-string 0))
                       folded)
           (outline-hide-subtree)))
+      (nael-infoview--apply-diffs)
       (goto-char (point-min)))))
 
 ;;;; Refreshing:
@@ -282,6 +421,46 @@ GOALS is nil outside tactic blocks.  TERM-GOAL is nil or a string."
     (copy-marker (point)))
    (t nil)))
 
+(defun nael-infoview--fetch-plain (buffer pos callback)
+  "Request the plain goals at POS in BUFFER.
+Call CALLBACK with the goals and the expected type."
+  (let ((pending 2) goals term-goal)
+    (cl-flet ((done ()
+                (when (zerop (cl-decf pending))
+                  (funcall callback goals term-goal))))
+      (unless (nael-eglot-request-at
+               buffer pos :$/lean/plainGoal
+               (lambda (r) (setq goals (plist-get r :goals)) (done)))
+        (done))
+      (unless (nael-eglot-request-at
+               buffer pos :$/lean/plainTermGoal
+               (lambda (r) (setq term-goal (plist-get r :goal)) (done)))
+        (done)))))
+
+(defun nael-infoview--fetch-interactive (buffer pos callback)
+  "Request the interactive goals at POS in BUFFER.
+Call CALLBACK with the goals and the expected type.  If the server does
+not respond to the remote procedure calls, fall back to the plain goals."
+  (let ((pending 2) failed goals term-goal)
+    (cl-flet ((done ()
+                (when (zerop (cl-decf pending))
+                  (if failed
+                      (nael-infoview--fetch-plain buffer pos callback)
+                    (funcall callback goals term-goal))))
+              (fail () (setq failed t)))
+      (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
+                     (lambda (r) (setq goals (plist-get r :goals)) (done))
+                     (lambda () (fail) (done)))
+      (nael-rpc-call buffer pos "Lean.Widget.getInteractiveTermGoal" nil
+                     (lambda (r) (setq term-goal r) (done))
+                     (lambda () (fail) (done))))))
+
+(defun nael-infoview--release-refs (&optional buffer refs)
+  "Release the displayed server references, and record REFS of BUFFER."
+  (when nael-infoview--refs
+    (nael-rpc-release (car nael-infoview--refs) (cdr nael-infoview--refs)))
+  (setq nael-infoview--refs (and refs (cons buffer refs))))
+
 (defun nael-infoview-refresh (&optional source)
   "Refresh the infoview for SOURCE, a marker; default to point."
   (interactive)
@@ -294,22 +473,21 @@ GOALS is nil outside tactic blocks.  TERM-GOAL is nil or a string."
       (let* ((generation (cl-incf nael-infoview--generation))
              (buffer (marker-buffer source))
              (pos (marker-position source))
-             (pending 2)
-             goals term-goal
-             (done (lambda ()
-                     (when (and (= generation nael-infoview--generation)
-                                (zerop (cl-decf pending))
-                                (buffer-live-p buffer))
-                       (nael-infoview--render buffer pos goals term-goal)))))
-        (unless (and (nael-eglot-request-at
-                      buffer pos :$/lean/plainGoal
-                      (lambda (r) (setq goals (plist-get r :goals))
-                        (funcall done)))
-                     (nael-eglot-request-at
-                      buffer pos :$/lean/plainTermGoal
-                      (lambda (r) (setq term-goal (plist-get r :goal))
-                        (funcall done))))
-          (nael-infoview--render buffer pos nil nil))))))
+             (interactive (and nael-infoview-interactive
+                               (with-current-buffer buffer
+                                 (nael-rpc--live-p)))))
+        (funcall (if interactive
+                     #'nael-infoview--fetch-interactive
+                   #'nael-infoview--fetch-plain)
+                 buffer pos
+                 (lambda (goals term-goal)
+                   (let ((refs (nael-rpc-collect-refs (list :g goals :t term-goal))))
+                     (if (and (= generation nael-infoview--generation)
+                              (buffer-live-p buffer))
+                         (progn
+                           (nael-infoview--release-refs buffer refs)
+                           (nael-infoview--render buffer pos goals term-goal))
+                       (nael-rpc-release buffer refs)))))))))
 
 (defun nael-infoview--schedule ()
   "Refresh the infoview soon, if it is visible and follows point."
@@ -402,6 +580,160 @@ edit elsewhere, and updates when the server's results change."
         (nael-infoview--visit-location location)
       (goto-char pos)
       (user-error "No message here"))))
+
+;;;; Sub-terms:
+
+(defun nael-infoview--subexpr ()
+  "Return the selected sub-term at point, a plist with an :info reference.
+That is the innermost sub-term at point, or one of its ancestors after
+`nael-infoview-select-parent'."
+  (let ((subexprs (nael-rpc-subexprs-at (point))))
+    (unless (eql nael-infoview--level-pos (point))
+      (setq nael-infoview--level 0
+            nael-infoview--level-pos (point)))
+    (when subexprs
+      (nth (min nael-infoview--level (1- (length subexprs))) subexprs))))
+
+(defun nael-infoview--highlight-subexpr ()
+  "Highlight the selected sub-term at point."
+  (let ((subexpr (nael-infoview--subexpr)))
+    (if (not subexpr)
+        (when nael-infoview--subexpr-overlay
+          (delete-overlay nael-infoview--subexpr-overlay))
+      (pcase-let ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr (point))))
+        (if nael-infoview--subexpr-overlay
+            (move-overlay nael-infoview--subexpr-overlay beg end)
+          (setq nael-infoview--subexpr-overlay (make-overlay beg end))
+          (overlay-put nael-infoview--subexpr-overlay 'priority 10)
+          (overlay-put nael-infoview--subexpr-overlay
+                       'face 'nael-infoview-subexpr))))))
+
+(defun nael-infoview--rpc-at-source (method params callback)
+  "Call the RPC METHOD with PARAMS for the displayed position.
+Call CALLBACK with the result, or with nil on failure."
+  (let ((source nael-infoview--source))
+    (unless (and (markerp source) (buffer-live-p (marker-buffer source)))
+      (user-error "The infoview shows no Lean buffer"))
+    (nael-rpc-call (marker-buffer source) (marker-position source)
+                   method params callback)))
+
+(defun nael-infoview--popup-string (popup &optional text)
+  "Return the string to display for the hover POPUP of a sub-term.
+TEXT is the sub-term as displayed in the goal."
+  (let* ((explicit (and (plist-get popup :exprExplicit)
+                        (substring-no-properties
+                         (nael-rpc-render-code (plist-get popup :exprExplicit)))))
+         (type (and (plist-get popup :type)
+                    (substring-no-properties
+                     (nael-rpc-render-code (plist-get popup :type)))))
+         (doc (plist-get popup :doc))
+         (term (or text explicit))
+         (lines (delq nil
+                      (list (and (or term type)
+                                 (concat (or term "") (if (and term type) " : " "")
+                                         (or type "")))
+                            (and explicit term
+                                 (not (equal explicit term))
+                                 (concat "explicit: " explicit))))))
+    (string-trim
+     (concat (if lines (nael-fontify-string (string-join lines "\n")) "")
+             (if (and doc (not (string-empty-p doc)))
+                 (concat "\n\n" (string-trim doc))
+               "")))))
+
+(defun nael-infoview--eldoc (callback &rest _)
+  "Show the type and documentation of the sub-term at point.
+For `eldoc-documentation-functions'.  Call CALLBACK with the result."
+  (when-let* ((subexpr (nael-infoview--subexpr))
+              (bounds (nael-rpc-subexpr-bounds subexpr (point)))
+              (text (replace-regexp-in-string
+                     "[ \t\n]+" " "
+                     (buffer-substring-no-properties (car bounds) (cdr bounds))))
+              (source nael-infoview--source)
+              ((markerp source))
+              (buffer (marker-buffer source))
+              ((buffer-live-p buffer)))
+    (nael-rpc-call
+     buffer (marker-position source)
+     "Lean.Widget.InteractiveDiagnostics.infoToInteractive"
+     (plist-get subexpr :info)
+     (lambda (popup)
+       (when popup
+         (let ((string (nael-infoview--popup-string popup text)))
+           (nael-rpc-release buffer (nael-rpc-collect-refs popup))
+           (unless (string-empty-p string)
+             (funcall callback string))))))
+    t))
+
+(defun nael-infoview-select-parent (&optional n)
+  "Select the sub-term N levels (default 1) above the one at point."
+  (interactive "p")
+  (let ((subexprs (nael-rpc-subexprs-at (point))))
+    (unless subexprs (user-error "No term at point"))
+    (nael-infoview--subexpr)
+    (setq nael-infoview--level
+          (max 0 (min (+ nael-infoview--level (or n 1))
+                      (1- (length subexprs)))))))
+
+(defun nael-infoview-select-child (&optional n)
+  "Select the sub-term N levels (default 1) below the selected one."
+  (interactive "p")
+  (nael-infoview-select-parent (- (or n 1))))
+
+(defun nael-infoview-copy-subexpr ()
+  "Copy the text of the selected sub-term at point to the kill ring."
+  (interactive)
+  (let ((subexpr (or (nael-infoview--subexpr) (user-error "No term at point"))))
+    (pcase-let ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr (point))))
+      (kill-new (buffer-substring-no-properties beg end))
+      (message "Copied %s" (current-kill 0)))))
+
+(defun nael-infoview--goto (kind)
+  "Visit the location of KIND of the selected sub-term at point.
+KIND is \"definition\" or \"type\"."
+  (let ((subexpr (or (nael-infoview--subexpr) (user-error "No term at point"))))
+    (nael-infoview--rpc-at-source
+     "Lean.Widget.getGoToLocation"
+     (list :kind kind :info (plist-get subexpr :info))
+     (lambda (locations)
+       (if (seq-empty-p locations)
+           (message "No %s found" kind)
+         (let* ((location (elt locations 0))
+                (file (eglot-uri-to-path (plist-get location :targetUri)))
+                (range (or (plist-get location :targetSelectionRange)
+                           (plist-get location :targetRange))))
+           (when (fboundp 'xref-push-marker-stack)
+             (xref-push-marker-stack
+              (with-current-buffer (marker-buffer nael-infoview--source)
+                (copy-marker nael-infoview--source))))
+           (pop-to-buffer (find-file-noselect file)
+                          '(display-buffer-reuse-window
+                            display-buffer-use-some-window))
+           (goto-char (car (eglot-range-region range)))))))))
+
+(defun nael-infoview-goto-definition ()
+  "Visit the definition of the selected sub-term at point."
+  (interactive)
+  (nael-infoview--goto "definition"))
+
+(defun nael-infoview-goto-type-definition ()
+  "Visit the definition of the type of the selected sub-term at point."
+  (interactive)
+  (nael-infoview--goto "type"))
+
+(defun nael-infoview-toggle-interactive ()
+  "Toggle between interactive and plain goals in the infoview."
+  (interactive)
+  (setq nael-infoview-interactive (not nael-infoview-interactive))
+  (message "Interactive goals %s" (if nael-infoview-interactive "on" "off"))
+  (setq nael-infoview--last-key nil)
+  (when (markerp nael-infoview--source)
+    (nael-infoview-refresh nael-infoview--source)))
+
+(with-eval-after-load 'eldoc
+  (eldoc-add-command 'nael-infoview-select-parent
+                     'nael-infoview-select-child
+                     'mouse-set-point))
 
 ;;;; Setup:
 

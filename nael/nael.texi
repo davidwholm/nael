@@ -35,7 +35,7 @@ Indentation that knows tactic blocks@comma{} focusing dots@comma{} @samp{match} 
 @item
 The @samp{\}-prefixed Unicode input method of the official VS Code extension@comma{} e.g. @samp{\a} → α@comma{} @samp{\forall} → ∀ and @samp{\<>} → ⟨⟩ with point in between.
 @item
-An infoview window@comma{} akin to the “@uref{https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview, info view}” of VS Code@comma{} that follows point and shows all goals@comma{} the expected type and the messages.  Goals are also shown through ElDoc.
+An infoview window@comma{} akin to the “@uref{https://github.com/leanprover/vscode-lean4/blob/master/vscode-lean4/manual/manual.md#infoview, info view}” of VS Code@comma{} that follows point and shows all goals@comma{} the expected type and the messages.  Goals are interactive@comma{} like in VS Code: you can ask for the type and documentation of any sub-term@comma{} visit its definition@comma{} and see what the tactic at point changed.  Goals are also shown through ElDoc.
 @item
 Results of @samp{#eval}@comma{} @samp{#check} and friends are displayed at the end of their line.  Commands such as @code{nael-eval} and @code{nael-print-axioms} run hash commands in the context of point without editing your file.
 @item
@@ -122,6 +122,10 @@ Infoview:
 @samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.
 @item
 In the infoview@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{p} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
+@item
+Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type@comma{} its explicit form and its documentation.  @samp{u} and @samp{d} select the enclosing or enclosed term@comma{} @samp{.} or @samp{M-.} visits its definition@comma{} @samp{t} visits the definition of its type@comma{} and @samp{w} copies it.  @samp{i} switches to plain goals and back.
+@item
+Goal diffs: with point after a tactic@comma{} the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic@comma{} the parts that it will change are highlighted in red.
 @end itemize
 
 Hash commands:
@@ -198,6 +202,8 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @code{nael-eglot-restart-on-stale-dependency}: restart automatically when imports change.
 @item
 @code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
+@item
+@code{nael-infoview-interactive}: whether goals are interactive (default @code{t})@comma{} and @code{nael-infoview-goal-diffs}: whether to highlight goal diffs (default @code{t}).  The faces @code{nael-rpc-diff-inserted} and @code{nael-rpc-diff-removed} style the diffs.
 @item
 @code{nael-inline-messages}@comma{} @code{nael-inline-severities} and @code{nael-inline-max-width}: inline display of messages.
 @end itemize
@@ -365,6 +371,8 @@ Remove the @code{nael-lsp} package and the @code{nael-abbrev} and @code{nael-ske
 Add an ERT test suite.
 @item
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
+@item
+Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Display the output of @samp{#eval}@comma{} @samp{#check} and other hash commands at the end of their line (@samp{nael-commands.el}).
 @item
