@@ -127,6 +127,11 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
   :type 'boolean
   :group 'nael-infoview)
 
+(defcustom nael-infoview-history-size 50
+  "Number of goal states that the infoview's history keeps."
+  :type 'natnum
+  :group 'nael-infoview)
+
 (defface nael-infoview-heading
   '((t :inherit (outline-1 bold) :extend t))
   "Face for section headings in the infoview."
@@ -184,6 +189,17 @@ A list (BUFFER TICK DIAGNOSTICS MESSAGES REFS): MESSAGES were fetched
 when BUFFER had the modification TICK and the plain DIAGNOSTICS, and
 hold the server references REFS.")
 
+(defvar nael-infoview--history nil
+  "Goal states shown in the infoview, newest first.
+Each is a plist with :text, the rendered goals, :source, :line, :count
+and :time.")
+
+(defvar nael-infoview--history-index nil
+  "Index in `nael-infoview--history' of the state shown, or nil if live.")
+
+(defvar nael-infoview--history-key nil
+  "Value of `nael-infoview--last-key' when browsing the history began.")
+
 (defvar nael-infoview--solved 0
   "Number of goals that the tactic line before point solved.")
 
@@ -221,6 +237,9 @@ hold the server references REFS.")
   "t" #'nael-infoview-goto-type-definition
   "i" #'nael-infoview-toggle-interactive
   "s" #'nael-infoview-loogle
+  "l" #'nael-infoview-history-back
+  "r" #'nael-infoview-history-forward
+  "h" #'nael-infoview-history-choose
   "f" 'nael-infoview-filter-map)
 
 (defvar-keymap nael-infoview-filter-map
@@ -714,14 +733,20 @@ with +."
          nael-eglot-diagnostics)))))
 
 (defun nael-infoview--render (buffer pos goals term-goal &optional messages all)
+  "Render the infoview for POS in BUFFER, unless it shows the history.
+See `nael-infoview--draw' for GOALS, TERM-GOAL, MESSAGES and ALL."
+  (setq nael-infoview--last-render
+        (list buffer pos goals term-goal messages all))
+  (unless nael-infoview--history-index
+    (nael-infoview--draw buffer pos goals term-goal messages all)))
+
+(defun nael-infoview--draw (buffer pos goals term-goal &optional messages all)
   "Render the infoview for POS in BUFFER, with GOALS and TERM-GOAL.
 GOALS is nil outside tactic blocks, and otherwise a sequence of plain
 goals (strings) or interactive goals (plists).  TERM-GOAL is nil, a
 string or an interactive goal.  MESSAGES is nil or a vector of the
 interactive messages at POS, which replace the plain ones, and ALL is
 nil or a vector of all interactive messages of BUFFER."
-  (setq nael-infoview--last-render
-        (list buffer pos goals term-goal messages all))
   (with-current-buffer (nael-infoview--buffer)
     (let* ((inhibit-read-only t)
            (folded (save-excursion
@@ -787,7 +812,143 @@ nil or a vector of all interactive messages of BUFFER."
                       folded)
           (outline-hide-subtree)))
       (nael-infoview--apply-diffs)
+      (when (or goals (and term-goal (not (equal term-goal ""))))
+        (nael-infoview--record-history buffer line (and goals (length goals))))
       (goto-char (point-min)))))
+
+;;;; History:
+
+(defconst nael-infoview--stale-properties
+  '(nael-subexprs keymap mouse-face help-echo nael-trace
+    nael-trace-expanded nael-trace-block nael-suggestion)
+  "Text properties that refer to the server or to live state.
+They are removed from the goal states kept in the history.")
+
+(defun nael-infoview--live-text ()
+  "Return the goals and messages at point rendered in the infoview.
+That is the text before \"All messages\", without live properties."
+  (let* ((end (save-excursion
+                (goto-char (point-min))
+                (if (re-search-forward "^All messages" nil t)
+                    (match-beginning 0)
+                  (point-max))))
+         (text (buffer-substring (point-min) end)))
+    (remove-list-of-text-properties 0 (length text)
+                                    nael-infoview--stale-properties text)
+    (string-trim-right text)))
+
+(defun nael-infoview--record-history (buffer line count)
+  "Record the goal state now rendered, for LINE of BUFFER with COUNT goals.
+COUNT is nil outside tactic proofs, where only the expected type shows."
+  (let ((text (nael-infoview--live-text)))
+    (unless (and nael-infoview--history
+                 (equal (substring-no-properties text)
+                        (substring-no-properties
+                         (plist-get (car nael-infoview--history) :text))))
+      (push (list :text text :source (buffer-name buffer) :line line
+                  :count count :time (current-time))
+            nael-infoview--history)
+      (when (> (length nael-infoview--history) nael-infoview-history-size)
+        (setcdr (nthcdr (1- nael-infoview-history-size) nael-infoview--history)
+                nil)))))
+
+(defun nael-infoview--history-label (state)
+  "Return a short description of the goal STATE."
+  (format "%s:%d  %s  %s"
+          (plist-get state :source) (plist-get state :line)
+          (pcase (plist-get state :count)
+            ('nil "expected type")
+            (0 "no goals")
+            (1 "1 goal")
+            (n (format "%d goals" n)))
+          (format-time-string "%H:%M:%S" (plist-get state :time))))
+
+(defun nael-infoview--show-history (index)
+  "Show the goal state at INDEX of the history."
+  (let ((state (or (nth index nael-infoview--history)
+                   (user-error "No such goal state"))))
+    (unless nael-infoview--history-index
+      (setq nael-infoview--history-key nael-infoview--last-key))
+    (setq nael-infoview--history-index index)
+    (with-current-buffer (nael-infoview--buffer)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (plist-get state :text) "\n")
+        (nael-infoview--apply-diffs)
+        (goto-char (point-min))
+        (setq header-line-format
+              (concat (propertize (format "History %d/%d: "
+                                          (- (length nael-infoview--history) index)
+                                          (length nael-infoview--history))
+                                  'face 'warning)
+                      (nael-infoview--history-label state)
+                      (propertize
+                       (substitute-command-keys
+                        "  \\<nael-infoview-mode-map>\\[nael-infoview-history-back] back, \\[nael-infoview-history-forward] forward, \\[nael-infoview-refresh] live")
+                       'face 'shadow)))))))
+
+(defun nael-infoview--leave-history ()
+  "Show the live goal state again."
+  (setq nael-infoview--history-index nil
+        nael-infoview--history-key nil)
+  (nael-infoview--rerender))
+
+(defun nael-infoview--maybe-leave-history ()
+  "Stop showing the history if the source position or text changed."
+  (when (and nael-infoview--history-index
+             (not (equal nael-infoview--last-key nael-infoview--history-key)))
+    (setq nael-infoview--history-index nil
+          nael-infoview--history-key nil)))
+
+(defun nael-infoview-history-back (&optional n)
+  "Show the goal state N (default 1) steps back in the history.
+The history keeps the goal states that the infoview showed.  Moving
+point or editing in the Lean buffer shows the live state again."
+  (interactive "p")
+  (let* ((live-recorded
+          (and (not nael-infoview--history-index)
+               nael-infoview--history
+               (with-current-buffer (nael-infoview--buffer)
+                 (equal (substring-no-properties (nael-infoview--live-text))
+                        (substring-no-properties
+                         (plist-get (car nael-infoview--history) :text))))))
+         (index (+ (or nael-infoview--history-index (if live-recorded 0 -1))
+                   (or n 1))))
+    (cond
+     ((< index 0) (nael-infoview--leave-history))
+     ((>= index (length nael-infoview--history))
+      (user-error "No older goal states"))
+     (t (nael-infoview--show-history index)))))
+
+(defun nael-infoview-history-forward (&optional n)
+  "Show the goal state N (default 1) steps forward in the history.
+Forward from the newest state is the live state."
+  (interactive "p")
+  (unless nael-infoview--history-index
+    (user-error "This is the live goal state"))
+  (let ((index (- nael-infoview--history-index (or n 1))))
+    (if (< index 0)
+        (nael-infoview--leave-history)
+      (nael-infoview--show-history index))))
+
+(defun nael-infoview-history-choose ()
+  "Choose a goal state of the history to show."
+  (interactive)
+  (unless nael-infoview--history
+    (user-error "No goal states yet"))
+  (let* ((table (cl-loop for state in nael-infoview--history
+                         for i from 0
+                         collect (cons (format "%2d  %s" (1+ i)
+                                               (nael-infoview--history-label state))
+                                       i)))
+         (choice (completing-read
+                  "Goal state: "
+                  (lambda (string pred action)
+                    (if (eq action 'metadata)
+                        '(metadata (display-sort-function . identity))
+                      (complete-with-action action table string pred)))
+                  nil t)))
+    (nael-infoview--show-history (cdr (assoc choice table)))))
 
 ;;;; Refreshing:
 
@@ -1004,8 +1165,11 @@ Call CALLBACK with the marked goals and the number of solved goals."
   (setq nael-infoview--refs (and refs (cons buffer refs))))
 
 (defun nael-infoview-refresh (&optional source)
-  "Refresh the infoview for SOURCE, a marker; default to point."
+  "Refresh the infoview for SOURCE, a marker; default to point.
+Interactively, also stop showing the history."
   (interactive)
+  (when (and (called-interactively-p 'any) nael-infoview--history-index)
+    (nael-infoview--leave-history))
   (let ((source (or source (nael-infoview--current-source))))
     (when (and (markerp source) (buffer-live-p (marker-buffer source)))
       (setq nael-infoview--source source
@@ -1030,6 +1194,7 @@ Call CALLBACK with the marked goals and the number of solved goals."
                      (if (and (= generation nael-infoview--generation)
                               (buffer-live-p buffer))
                          (progn
+                           (nael-infoview--maybe-leave-history)
                            (nael-infoview--release-refs buffer refs)
                            (clrhash nael-infoview--lazy-traces)
                            (nael-infoview--render buffer pos goals term-goal

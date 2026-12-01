@@ -177,6 +177,12 @@ Language server (via Eglot):
      close are marked “solved by this tactic”, and a goal it will split
      is marked “split into N goals”.  Nael compares the goals at both
      ends of the line, so a line with several tactics counts as one.
+   • Goal history: ‘l’ goes back through the goal states the infoview
+     showed, ‘r’ forward again, and ‘h’ picks one with completion,
+     labelled with its file, line, goal count and time.  A past state is
+     a snapshot of the text, so its terms are no longer interactive.
+     Moving in the source or typing ‘g’ returns to the live view;
+     refreshes at the same position, e.g.  new diagnostics, do not.
 
    Documentation:
 
@@ -412,6 +418,8 @@ Notable ones:
    • ‘nael-infoview-goal-markers’: whether to mark goals as new, solved
      or split by the tactic on the current line (default ‘t’).  This
      costs one more request per refresh.
+   • ‘nael-infoview-history-size’: how many goal states the infoview's
+     history keeps (default 50).
    • ‘nael-inline-messages’, ‘nael-inline-severities’ and
      ‘nael-inline-max-width’: inline display of messages.
 
@@ -624,6 +632,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add a goal history to the infoview: ‘l’ and ‘r’ go back and forward
+     through the goal states shown, ‘h’ chooses one.
    • Make the infoview's “All messages” interactive like the messages at
      point: terms show their types and traces are expandable trees.
      They are cached until the file or its diagnostics change.
@@ -770,23 +780,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration18668
-Node: Installation21681
-Node: Installation of this Fork21900
-Node: Installation from Melpa22493
-Node: Installation from Sources23573
-Node: Manual Installation23804
-Node: Installation via package-vc24615
-Ref: Installation via package-vc-selected-packages25288
-Ref: Installation via use-package vc26150
-Node: Changelog26796
-Node: Version 090 (unreleased fork)27307
-Node: Version 082 from 2026-02-2232993
-Node: Version 080 from 2026-12-1633391
-Node: Version 070 from 2025-12-1534036
-Node: Version 062 from 2025-11-3034635
-Node: Version 060 from 2025-11-3034988
-Node: License and Maintenance36086
+Node: Configuration19099
+Node: Installation22222
+Node: Installation of this Fork22441
+Node: Installation from Melpa23034
+Node: Installation from Sources24114
+Node: Manual Installation24345
+Node: Installation via package-vc25156
+Ref: Installation via package-vc-selected-packages25829
+Ref: Installation via use-package vc26691
+Node: Changelog27337
+Node: Version 090 (unreleased fork)27848
+Node: Version 082 from 2026-02-2233674
+Node: Version 080 from 2026-12-1634072
+Node: Version 070 from 2025-12-1534717
+Node: Version 062 from 2025-11-3035316
+Node: Version 060 from 2025-11-3035669
+Node: License and Maintenance36767
 
 End Tag Table
 

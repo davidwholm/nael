@@ -59,6 +59,7 @@ Infoview:
 - Messages are interactive too, both those at point and all messages of the file: their terms show their types like goals do, and traces (e.g. from ~set_option trace.Meta.synthInstance true in~) are trees you expand and collapse with =RET= or a click on =▶=.  Expanded traces stay expanded as the infoview refreshes.  All messages are fetched again only when the file or its diagnostics change.  In Flymake and inline messages, traces are summarized as “N trace messages”.
 - Goal diffs: with point after a tactic, the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic, the parts that it will change are highlighted in red.
 - Goal markers: with point after a tactic, goals it created are marked “new”, and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic, the goals it will close are marked “solved by this tactic”, and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line, so a line with several tactics counts as one.
+- Goal history: =l= goes back through the goal states the infoview showed, =r= forward again, and =h= picks one with completion, labelled with its file, line, goal count and time.  A past state is a snapshot of the text, so its terms are no longer interactive.  Moving in the source or typing =g= returns to the live view; refreshes at the same position, e.g. new diagnostics, do not.
 
 Documentation:
 
@@ -159,6 +160,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-infoview-interactive~: whether goals are interactive (default ~t~), and ~nael-infoview-goal-diffs~: whether to highlight goal diffs (default ~t~).  The faces ~nael-rpc-diff-inserted~ and ~nael-rpc-diff-removed~ style the diffs.
 - ~nael-hover-tooltips~: whether to show tooltips for the term under the mouse (default ~t~), and ~nael-hover-delay~: how long the mouse has to rest first (default 0.5 seconds).  =M-x nael-hover-mode= toggles them in one buffer.
 - ~nael-infoview-goal-markers~: whether to mark goals as new, solved or split by the tactic on the current line (default ~t~).  This costs one more request per refresh.
+- ~nael-infoview-history-size~: how many goal states the infoview's history keeps (default 50).
 - ~nael-inline-messages~, ~nael-inline-severities~ and ~nael-inline-max-width~: inline display of messages.
 
 Bind custom keys in ~nael-mode-map~:
@@ -279,6 +281,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add a goal history to the infoview: =l= and =r= go back and forward through the goal states shown, =h= chooses one.
 - Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 - Bind the call hierarchy to =C-c C-j= and label the unnamed uses that Lean reports with their source line.
 - Add ~nael-browse-docs~ (=C-c C-f=): the Mathlib documentation of the declaration at point, of an import, or of a declaration named and found with Loogle.
