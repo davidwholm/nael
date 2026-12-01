@@ -1,28 +1,20 @@
 EMACS ?= emacs
 
-# Optional packages (eglot is built in; tempel is only needed for its
-# tests) are picked up from the user's package directory if present.
-BATCH = $(EMACS) -Q --batch \
-	--eval '(progn (require (quote package)) (package-initialize))' \
-	-L nael -L test
-
-SRCS = nael/nael-input-data.el nael/nael.el nael/nael-input.el \
-       nael/nael-eglot.el nael/nael-tempel.el nael/nael-rpc.el \
-       nael/nael-infoview.el nael/nael-commands.el \
-       nael/nael-loogle.el nael/nael-lake.el \
-       nael/nael-hover.el nael/nael-step.el \
-       nael/nael-problems.el
+# Run `make check' from the repository root.  Optional packages, such
+# as Tempel for its tests, are taken from your package directory; set
+# NAEL_PACKAGE_DIR to another one, or to "none" to use no packages.
+# `make test SELECTOR=REGEXP' runs only the tests matching REGEXP.
+BATCH = $(EMACS) -Q --batch -l test/nael-batch.el
 
 .PHONY: check compile test clean
 
 check: compile test
 
 compile:
-	$(BATCH) --eval '(setq byte-compile-error-on-warn t)' \
-		-f batch-byte-compile $(SRCS)
+	$(BATCH) -f nael-batch-compile
 
 test:
-	$(BATCH) -l nael-test -f ert-run-tests-batch-and-exit
+	NAEL_TEST_SELECTOR='$(SELECTOR)' $(BATCH) -f nael-batch-test
 
 clean:
 	rm -f nael/*.elc test/*.elc

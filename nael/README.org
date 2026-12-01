@@ -278,6 +278,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add =make check=, which compiles all libraries without warnings and runs the tests in batch mode (=test/nael-batch.el=).
 - Add =o= in the infoview to open the online documentation of the selected sub-term.
 - Add a goal history to the infoview: =l= and =r= go back and forward through the goal states shown, =h= chooses one.
 - Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
@@ -331,6 +332,19 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - nael, nael-abbrev:
   - Rename nael-abbrev-table-only-singletons to nael-abbrev-singleton-table.
   - Rename nael-abbrev-table-only-skeletons to nael-abbrev-skeleton-table.
+
+* Development
+
+=make check= byte-compiles all libraries, treating warnings as errors, and runs the ERT test suite, both in a batch Emacs started with =-Q=.  The tests are hermetic: they start no Lean server and need no Lean toolchain.  Run them from the repository root:
+
+#+begin_src sh
+make check                        # compile and test
+make test                         # only the tests
+make test SELECTOR=infoview       # only the tests whose names match a regexp
+make check EMACS=/path/to/emacs   # with another Emacs
+#+end_src
+
+Optional packages come from your package directory (~package-user-dir~), e.g. Tempel for the template tests, which are skipped without it.  Set =NAEL_PACKAGE_DIR= to use another directory, or to =none= to use no packages.  Source files newer than their byte code are preferred, so stale =.elc= files do not hide changes; =make clean= removes them.
 
 * License and Maintenance
 
