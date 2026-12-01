@@ -1226,6 +1226,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (add-to-list 'project-vc-extra-root-markers "lakefile.lean")
   (add-to-list 'project-vc-extra-root-markers "lakefile.toml"))
 
+(defvar org-src-lang-modes)
+
 ;;;###autoload
 (with-eval-after-load 'org-src
   (add-to-list 'org-src-lang-modes (cons "lean" 'nael))

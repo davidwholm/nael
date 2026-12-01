@@ -35,23 +35,28 @@
   "Nael's libraries, in an order in which they can be compiled.")
 
 (setq load-prefer-newer t)
-(dolist (dir '("test" "nael"))
-  (add-to-list 'load-path (expand-file-name dir nael-batch-root)))
 
 (defun nael-batch--activate-packages ()
-  "Activate the installed packages, see the Commentary."
+  "Activate the installed packages, see the Commentary.
+An installed `nael' package is not activated, so that it does not
+shadow the libraries of this repository."
   (let ((dir (getenv "NAEL_PACKAGE_DIR")))
     (unless (equal dir "none")
       (require 'package)
       (when (and dir (not (string-empty-p dir)))
         (setq package-user-dir (expand-file-name dir)))
       (when (file-directory-p package-user-dir)
+        (setq package-load-list '((nael nil) all))
         (condition-case err
-            (package-activate-all)
+            (package-initialize)
           (error (message "Could not activate packages: %s"
                           (error-message-string err))))))))
 
 (nael-batch--activate-packages)
+
+;; After the packages, so that this repository comes first.
+(dolist (dir '("test" "nael"))
+  (add-to-list 'load-path (expand-file-name dir nael-batch-root)))
 
 (defun nael-batch-library-files ()
   "Return the files of Nael's libraries."

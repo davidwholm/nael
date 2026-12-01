@@ -37,6 +37,7 @@
 (require 'nael)
 
 (defvar url-http-end-of-headers)
+(defvar nael-infoview--source)
 
 (defgroup nael-loogle nil
   "Search Lean theorems with Loogle."
