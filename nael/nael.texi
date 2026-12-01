@@ -501,6 +501,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
+Add integration tests that run against a real Lean server (@samp{make integration}).
+@item
 Add @samp{make check}@comma{} which compiles all libraries without warnings and runs the tests in batch mode (@samp{test/nael-batch.el}).
 @item
 Add @samp{o} in the infoview to open the online documentation of the selected sub-term.
@@ -621,8 +623,11 @@ Rename nael-abbrev-table-only-skeletons to nael-abbrev-skeleton-table.
 make check                        # compile and test
 make test                         # only the tests
 make test SELECTOR=infoview       # only the tests whose names match a regexp
+make integration                  # the tests with a real Lean server
 make check EMACS=/path/to/emacs   # with another Emacs
 @end example
+
+@samp{make integration} runs the integration tests (@samp{test/nael-integration-test.el})@comma{} which start a real Lean server.  They create a small project in a temporary directory and check what depends on the server: diagnostics@comma{} inline output@comma{} goals@comma{} the goal count in the mode line@comma{} the interactive infoview@comma{} sub-term types@comma{} hover@comma{} hash commands and the documentation key.  They need @samp{lean} from elan in @samp{PATH} and use its toolchain@comma{} or the one @samp{NAEL_LEAN_TOOLCHAIN} names (e.g. @samp{leanprover/lean4:v4.36.0}); without Lean they are skipped.  @samp{SELECTOR} works for them too.
 
 Optional packages come from your package directory (@code{package-user-dir})@comma{} e.g. Tempel for the template tests@comma{} which are skipped without it.  Set @samp{NAEL_PACKAGE_DIR} to use another directory@comma{} or to @samp{none} to use no packages.  Source files newer than their byte code are preferred@comma{} so stale @samp{.elc} files do not hide changes; @samp{make clean} removes them.
 

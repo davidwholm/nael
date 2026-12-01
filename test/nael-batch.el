@@ -15,6 +15,9 @@
 ;; Set NAEL_PACKAGE_DIR to use another package directory than
 ;; `package-user-dir', or to "none" to use no packages at all.
 ;;
+;; `nael-batch-integration' runs the integration tests, which start a
+;; real Lean server; see `nael-integration-test'.
+;;
 ;; `nael-batch-test' runs the tests matching NAEL_TEST_SELECTOR (a
 ;; regexp, by default all of them) and exits with a non-zero status if
 ;; one fails.  `nael-batch-compile' byte-compiles all of Nael's
@@ -99,6 +102,18 @@ shadow the libraries of this repository."
   (unless (locate-library "tempel")
     (message "Tempel is not installed; its tests are skipped"))
   (ert-run-tests-batch-and-exit (nael-batch-selector)))
+
+(defun nael-batch-integration ()
+  "Run Nael's integration tests, which start a Lean server, and exit."
+  (nael-batch-load)
+  (require 'nael-integration-test)
+  (unless (executable-find "lean")
+    (message "Lean is not installed; the integration tests are skipped"))
+  (ert-run-tests-batch-and-exit
+   (let ((selector (getenv "NAEL_TEST_SELECTOR")))
+     (if (and selector (not (string-empty-p selector)))
+         selector
+       "^nael-integration-"))))
 
 (provide 'nael-batch)
 

@@ -282,6 +282,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add integration tests that run against a real Lean server (=make integration=).
 - Add =make check=, which compiles all libraries without warnings and runs the tests in batch mode (=test/nael-batch.el=).
 - Add =o= in the infoview to open the online documentation of the selected sub-term.
 - Add a goal history to the infoview: =l= and =r= go back and forward through the goal states shown, =h= chooses one.
@@ -345,8 +346,11 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 make check                        # compile and test
 make test                         # only the tests
 make test SELECTOR=infoview       # only the tests whose names match a regexp
+make integration                  # the tests with a real Lean server
 make check EMACS=/path/to/emacs   # with another Emacs
 #+end_src
+
+=make integration= runs the integration tests (=test/nael-integration-test.el=), which start a real Lean server.  They create a small project in a temporary directory and check what depends on the server: diagnostics, inline output, goals, the goal count in the mode line, the interactive infoview, sub-term types, hover, hash commands and the documentation key.  They need =lean= from elan in =PATH= and use its toolchain, or the one =NAEL_LEAN_TOOLCHAIN= names (e.g. =leanprover/lean4:v4.36.0=); without Lean they are skipped.  =SELECTOR= works for them too.
 
 Optional packages come from your package directory (~package-user-dir~), e.g. Tempel for the template tests, which are skipped without it.  Set =NAEL_PACKAGE_DIR= to use another directory, or to =none= to use no packages.  Source files newer than their byte code are preferred, so stale =.elc= files do not hide changes; =make clean= removes them.
 

@@ -638,6 +638,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add integration tests that run against a real Lean server (‘make
+     integration’).
    • Add ‘make check’, which compiles all libraries without warnings and
      runs the tests in batch mode (‘test/nael-batch.el’).
    • Add ‘o’ in the infoview to open the online documentation of the
@@ -785,7 +787,18 @@ toolchain.  Run them from the repository root:
      make check                        # compile and test
      make test                         # only the tests
      make test SELECTOR=infoview       # only the tests whose names match a regexp
+     make integration                  # the tests with a real Lean server
      make check EMACS=/path/to/emacs   # with another Emacs
+
+   ‘make integration’ runs the integration tests
+(‘test/nael-integration-test.el’), which start a real Lean server.  They
+create a small project in a temporary directory and check what depends
+on the server: diagnostics, inline output, goals, the goal count in the
+mode line, the interactive infoview, sub-term types, hover, hash
+commands and the documentation key.  They need ‘lean’ from elan in
+‘PATH’ and use its toolchain, or the one ‘NAEL_LEAN_TOOLCHAIN’ names
+(e.g.  ‘leanprover/lean4:v4.36.0’); without Lean they are skipped.
+‘SELECTOR’ works for them too.
 
    Optional packages come from your package directory
 (‘package-user-dir’), e.g.  Tempel for the template tests, which are
@@ -824,13 +837,13 @@ Ref: Installation via package-vc-selected-packages26178
 Ref: Installation via use-package vc27040
 Node: Changelog27686
 Node: Version 090 (unreleased fork)28185
-Node: Version 082 from 2026-02-2234251
-Node: Version 080 from 2026-12-1634649
-Node: Version 070 from 2025-12-1535294
-Node: Version 062 from 2025-11-3035893
-Node: Version 060 from 2025-11-3036246
-Node: Development37344
-Node: License and Maintenance38367
+Node: Version 082 from 2026-02-2234347
+Node: Version 080 from 2026-12-1634745
+Node: Version 070 from 2025-12-1535390
+Node: Version 062 from 2025-11-3035989
+Node: Version 060 from 2025-11-3036342
+Node: Development37440
+Node: License and Maintenance39131
 
 End Tag Table
 
