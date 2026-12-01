@@ -1044,6 +1044,10 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Apply a suggestion of the server, such as one of \"Try this\"." t)
 (autoload 'nael-apply-all-suggestions "nael-commands"
   "Apply every \"Try this\" suggestion in the buffer." t)
+(autoload 'nael-add-import "nael-commands"
+  "Import the module that declares the unknown identifier at point." t)
+(autoload 'nael-add-all-imports "nael-commands"
+  "Import the modules of all unambiguous unknown identifiers." t)
 (autoload 'nael-lake "nael-lake"
   "Menu of Lake commands for the current Lean project." t)
 (dolist (command '(nael-lake-build-target nael-lake-clean nael-lake-exe
@@ -1070,6 +1074,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-i" #'nael-infoview
   "C-c C-k" #'nael-describe-input-at-point
   "C-c C-l" #'nael-loogle
+  "C-c C-m" #'nael-add-import
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
   "C-c C-p" #'nael-print-axioms
@@ -1096,6 +1101,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Apply suggestion (Try this)" nael-apply-suggestion]
     ["Apply all suggestions in buffer" nael-apply-all-suggestions]
     ["Update all failing #guard_msgs" nael-update-all-guard-msgs]
+    ["Import module of unknown identifier" nael-add-import]
+    ["Import modules of all unknown identifiers" nael-add-all-imports]
     ["Search declarations (Loogle)" nael-loogle]
     ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]

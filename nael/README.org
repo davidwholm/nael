@@ -67,6 +67,13 @@ Suggestions (“Try this”):
 - In the infoview, =RET= or a click on =[apply]= applies that suggestion.
 - =M-x nael-apply-all-suggestions= applies every single-choice suggestion in the buffer at once, e.g. turning all =simp?= into =simp only [...]=, as one undoable change.
 
+Imports:
+
+- =C-c C-m= (~nael-add-import~) imports the module that declares the unknown identifier on the current line.  It uses Lean's own quick fixes: if exactly one of them is for a declaration of that name, it is applied right away; otherwise you choose, with exact matches first.  Lean also adjusts the identifier to open namespaces.  If Lean has no suggestion, Nael looks the name up in the server's index of the project and its dependencies, and then with Loogle.
+- =C-u C-c C-m= imports the module of a declaration you name, e.g. before you use it.
+- =M-x nael-add-all-imports= imports the modules of all unambiguous unknown identifiers in the buffer at once.
+- The server notices the changed imports and elaborates the file again.
+
 Tests with =#guard_msgs=:
 
 - When the output of a command no longer matches the doc comment of its =#guard_msgs=, the infoview shows the difference, with the expected lines (=-=) in red and the actual ones (=+=) in green.
@@ -243,6 +250,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add imports for unknown identifiers: =C-c C-m= (~nael-add-import~) picks the exact match among Lean's suggestions, or finds the module through the server's index or Loogle, and ~nael-add-all-imports~ imports all of them.
 - Add mouse hover tooltips (=nael-hover.el=): the server's hover information in Lean buffers, and the type and documentation of sub-terms in the infoview, which are highlighted.
 - Mark the goals that the tactic on the current line creates, solves or splits, and count the goals it solves.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.

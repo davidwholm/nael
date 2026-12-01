@@ -203,6 +203,22 @@ Language server (via Eglot):
      suggestion in the buffer at once, e.g.  turning all ‘simp?’ into
      ‘simp only [...]’, as one undoable change.
 
+   Imports:
+
+   • ‘C-c C-m’ (‘nael-add-import’) imports the module that declares the
+     unknown identifier on the current line.  It uses Lean's own quick
+     fixes: if exactly one of them is for a declaration of that name, it
+     is applied right away; otherwise you choose, with exact matches
+     first.  Lean also adjusts the identifier to open namespaces.  If
+     Lean has no suggestion, Nael looks the name up in the server's
+     index of the project and its dependencies, and then with Loogle.
+   • ‘C-u C-c C-m’ imports the module of a declaration you name, e.g.
+     before you use it.
+   • ‘M-x nael-add-all-imports’ imports the modules of all unambiguous
+     unknown identifiers in the buffer at once.
+   • The server notices the changed imports and elaborates the file
+     again.
+
    Tests with ‘#guard_msgs’:
 
    • When the output of a command no longer matches the doc comment of
@@ -538,6 +554,10 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add imports for unknown identifiers: ‘C-c C-m’ (‘nael-add-import’)
+     picks the exact match among Lean's suggestions, or finds the module
+     through the server's index or Loogle, and ‘nael-add-all-imports’
+     imports all of them.
    • Add mouse hover tooltips (‘nael-hover.el’): the server's hover
      information in Lean buffers, and the type and documentation of
      sub-terms in the infoview, which are highlighted.
@@ -661,23 +681,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration14367
-Node: Installation16851
-Node: Installation of this Fork17070
-Node: Installation from Melpa17663
-Node: Installation from Sources18743
-Node: Manual Installation18974
-Node: Installation via package-vc19785
-Ref: Installation via package-vc-selected-packages20458
-Ref: Installation via use-package vc21320
-Node: Changelog21966
-Node: Version 090 (unreleased fork)22477
-Node: Version 082 from 2026-02-2226661
-Node: Version 080 from 2026-12-1627059
-Node: Version 070 from 2025-12-1527704
-Node: Version 062 from 2025-11-3028303
-Node: Version 060 from 2025-11-3028656
-Node: License and Maintenance29754
+Node: Configuration15191
+Node: Installation17675
+Node: Installation of this Fork17894
+Node: Installation from Melpa18487
+Node: Installation from Sources19567
+Node: Manual Installation19798
+Node: Installation via package-vc20609
+Ref: Installation via package-vc-selected-packages21282
+Ref: Installation via use-package vc22144
+Node: Changelog22790
+Node: Version 090 (unreleased fork)23301
+Node: Version 082 from 2026-02-2227740
+Node: Version 080 from 2026-12-1628138
+Node: Version 070 from 2025-12-1528783
+Node: Version 062 from 2025-11-3029382
+Node: Version 060 from 2025-11-3029735
+Node: License and Maintenance30833
 
 End Tag Table
 

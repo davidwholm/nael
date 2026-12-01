@@ -162,6 +162,19 @@ In the infoview@comma{} @samp{RET} or a click on @samp{[apply]} applies that sug
 @samp{M-x nael-apply-all-suggestions} applies every single-choice suggestion in the buffer at once@comma{} e.g. turning all @samp{simp?} into @samp{simp only [...]}@comma{} as one undoable change.
 @end itemize
 
+Imports:
+
+@itemize
+@item
+@samp{C-c C-m} (@code{nael-add-import}) imports the module that declares the unknown identifier on the current line.  It uses Lean's own quick fixes: if exactly one of them is for a declaration of that name@comma{} it is applied right away; otherwise you choose@comma{} with exact matches first.  Lean also adjusts the identifier to open namespaces.  If Lean has no suggestion@comma{} Nael looks the name up in the server's index of the project and its dependencies@comma{} and then with Loogle.
+@item
+@samp{C-u C-c C-m} imports the module of a declaration you name@comma{} e.g. before you use it.
+@item
+@samp{M-x nael-add-all-imports} imports the modules of all unambiguous unknown identifiers in the buffer at once.
+@item
+The server notices the changed imports and elaborates the file again.
+@end itemize
+
 Tests with @samp{#guard_msgs}:
 
 @itemize
@@ -434,6 +447,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Add imports for unknown identifiers: @samp{C-c C-m} (@code{nael-add-import}) picks the exact match among Lean's suggestions@comma{} or finds the module through the server's index or Loogle@comma{} and @code{nael-add-all-imports} imports all of them.
 @item
 Add mouse hover tooltips (@samp{nael-hover.el}): the server's hover information in Lean buffers@comma{} and the type and documentation of sub-terms in the infoview@comma{} which are highlighted.
 @item

@@ -1086,6 +1086,55 @@ def c := 3"
       (nael-infoview--mouse-highlight 1)
       (should-not (overlay-buffer nael-infoview--mouse-overlay)))))
 
+;;;; Imports:
+
+(ert-deftest nael-test-imports ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  ;; Error messages.
+  (dolist (case '(("Unknown identifier `HashMap.insertMany`" . "HashMap.insertMany")
+                  ("unknown identifier 'foo'" . "foo")
+                  ("Unknown constant `Nat.foo`" . "Nat.foo")
+                  ("Hint: The identifier `HashMap` is unknown, and" . "HashMap")))
+    (should (string-match nael--unknown-identifier-rx (car case)))
+    (should (equal (match-string 1 (car case)) (cdr case))))
+  (should-not (string-match-p nael--unknown-identifier-rx "unknown universe level `u`"))
+  ;; Matching names.
+  (should (nael-name-matches-p "HashMap.insertMany" "Std.HashMap.insertMany"))
+  (should (nael-name-matches-p "Std.HashMap.ofList" "HashMap.ofList"))
+  (should-not (nael-name-matches-p "HashMap.insertMany" "DHashMap.insertMany"))
+  (should-not (nael-name-matches-p "ofList" "ofList_nil"))
+  (should (equal (nael--import-title-parts
+                  '(:title "Import HashMap.ofList from Std.Data.HashMap.Basic"))
+                 '("HashMap.ofList" . "Std.Data.HashMap.Basic")))
+  (should-not (nael--import-title-parts
+               '(:title "Import all unambiguous unknown identifiers")))
+  ;; Modules of files.
+  (cl-letf (((symbol-function 'nael-project-root) (lambda () "/p/proj/"))
+            ((symbol-function 'file-truename) #'identity))
+    (should (equal (nael-module-of-file "/p/proj/Proj/Foo/Bar.lean") "Proj.Foo.Bar"))
+    (should (equal (nael-module-of-file
+                    "/p/proj/.lake/packages/mathlib/Mathlib/Order/Basic.lean")
+                   "Mathlib.Order.Basic"))
+    (should (equal (nael-module-of-file
+                    "/h/.elan/toolchains/v4/src/lean/Std/Data/HashMap.lean")
+                   "Std.Data.HashMap"))
+    (should-not (nael-module-of-file "/elsewhere/Foo.lean")))
+  ;; Inserting imports.
+  (dolist (case
+           '(("/- Copyright. -/\nimport A\n\n/-! Doc. -/\ndef x := 1\n"
+              . "/- Copyright. -/\nimport A\nimport B\n\n/-! Doc. -/\ndef x := 1\n")
+             ("-- Comment\n\n/-! Doc. -/\ndef x := 1\n"
+              . "-- Comment\n\nimport B\n\n/-! Doc. -/\ndef x := 1\n")
+             ("def x := 1\n" . "import B\n\ndef x := 1\n")
+             ("module\n\npublic import A\n\ndef x := 1\n"
+              . "module\n\npublic import A\npublic import B\n\ndef x := 1\n")))
+    (nael-test-with-buffer (car case)
+      (should (nael-insert-import "B"))
+      (should (equal (buffer-string) (cdr case)))
+      (should-not (nael-insert-import "B"))
+      (should (member "B" (nael-imports))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

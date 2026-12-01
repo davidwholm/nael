@@ -32,6 +32,7 @@
 
 (declare-function eglot--signal-textDocument/didChange "eglot" ())
 (declare-function eglot--TextDocumentIdentifier "eglot" ())
+(declare-function nael-loogle--request-sync "nael-loogle" (query))
 (defvar eglot--docver)
 
 ;;;; Inline messages:
@@ -472,6 +473,245 @@ current output as correct."
      ((yes-or-no-p (format "Replace the expected output of %d #guard_msgs? "
                            (length edits)))
       (message "Updated %d #guard_msgs" (nael-apply-edits edits))))))
+
+;;;; Imports:
+
+(defconst nael--unknown-identifier-rx
+  (rx (or (seq (any "Uu") "nknown " (or "identifier" "constant") " ")
+          "The identifier ")
+      (any "`'‘") (group (+ (not (any "`'’\n")))) (any "`'’"))
+  "Regexp for an error about an unknown identifier, which is group 1.")
+
+(defconst nael--import-rx
+  (rx line-start
+      (group (* (or "public" "private" "meta") (+ (any " \t"))) "import")
+      (+ (any " \t")) (? "all" (+ (any " \t")))
+      (group (+ (not (any " \t\n")))))
+  "Regexp for an import command.  Group 1 is the keyword with modifiers,
+group 2 the module.")
+
+(defun nael-unknown-identifiers (&optional beg end)
+  "Return the unknown identifiers diagnosed between BEG and END.
+Each is a list (NAME BEG END), sorted by position.  BEG and END default
+to the whole buffer."
+  (let (result)
+    (dolist (d (flymake-diagnostics (or beg (point-min)) (or end (point-max))))
+      (let ((text (flymake-diagnostic-text d)))
+        (when (string-match nael--unknown-identifier-rx text)
+          (push (list (match-string 1 text)
+                      (flymake-diagnostic-beg d) (flymake-diagnostic-end d))
+                result))))
+    (sort result (lambda (a b) (< (nth 1 a) (nth 1 b))))))
+
+(defun nael--import-title-parts (action)
+  "Return (NAME . MODULE) of an \"Import NAME from MODULE\" ACTION, or nil."
+  (let ((title (plist-get action :title))
+        (case-fold-search nil))
+    (when (string-match "\\`Import \\([^ ]+\\) from \\([^ ]+\\)\\'" title)
+      (cons (match-string 1 title) (match-string 2 title)))))
+
+(defun nael-name-matches-p (name candidate)
+  "Return non-nil if CANDIDATE may be what the identifier NAME refers to.
+That is, if one of them equals the other or ends with it after a dot,
+as when namespaces are open."
+  (or (equal name candidate)
+      (string-suffix-p (concat "." candidate) name)
+      (string-suffix-p (concat "." name) candidate)))
+
+(defun nael--choose (prompt table)
+  "Choose with PROMPT among TABLE, an alist of (LABEL . VALUE), in order."
+  (cdr (assoc (completing-read
+               prompt
+               (lambda (string pred action)
+                 (if (eq action 'metadata)
+                     '(metadata (display-sort-function . identity))
+                   (complete-with-action action table string pred)))
+               nil t)
+              table)))
+
+(defun nael-module-of-file (file)
+  "Return the name of the Lean module in FILE, or nil.
+FILE is in the current project, in a Lake package or in Lean's sources."
+  (let ((file (file-truename file))
+        (root (nael-project-root))
+        (case-fold-search nil))
+    (when (string-suffix-p ".lean" file)
+      (when-let* ((relative
+                   (cond
+                    ((string-match "/\\.lake/packages/[^/]+/\\(.+\\)\\.lean\\'" file)
+                     (match-string 1 file))
+                    ((string-match "/src/lean/\\(.+\\)\\.lean\\'" file)
+                     (match-string 1 file))
+                    ((and root
+                          (string-prefix-p
+                           (file-name-as-directory (file-truename root)) file))
+                     (file-name-sans-extension
+                      (file-relative-name file (file-truename root)))))))
+        (string-replace "/" "." relative)))))
+
+(defun nael-imports ()
+  "Return the modules that the current buffer imports."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let ((case-fold-search nil) modules)
+        (while (re-search-forward nael--import-rx nil t)
+          (push (match-string-no-properties 2) modules))
+        (nreverse modules)))))
+
+(defun nael-insert-import (module)
+  "Insert an import of MODULE after the imports of the current buffer.
+Return non-nil if it was not imported yet."
+  (unless (member module (nael-imports))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char (point-min))
+        (let ((case-fold-search nil)
+              (keyword "import")
+              (after nil))
+          ;; The header: comments, `module', `prelude' and imports.
+          (while (progn
+                   (skip-chars-forward " \t\n")
+                   (cond
+                    ((looking-at-p "/-[-!]") nil)
+                    ((looking-at nael--import-rx)
+                     (setq keyword (match-string-no-properties 1))
+                     (forward-line 1)
+                     (setq after (point)))
+                    ((looking-at-p "\\(?:module\\|prelude\\)\\_>")
+                     (forward-line 1)
+                     (setq after (point)))
+                    ((looking-at-p "--\\|/-") (forward-comment 1)))))
+          (if after
+              (progn (goto-char after)
+                     (insert keyword " " module "\n"))
+            (beginning-of-line)
+            (insert keyword " " module "\n\n")))))
+    t))
+
+(defun nael--symbol-modules (name)
+  "Return the alist of (FULL-NAME . MODULE) of declarations matching NAME.
+Ask the server's index of declarations, see `nael-name-matches-p'."
+  (let ((symbols (jsonrpc-request (eglot-current-server) :workspace/symbol
+                                  (list :query name)))
+        result)
+    (seq-doseq (symbol symbols)
+      (let* ((full (plist-get symbol :name))
+             (uri (plist-get (plist-get symbol :location) :uri))
+             (module (and uri (nael-module-of-file (eglot-uri-to-path uri)))))
+        (when (and module (nael-name-matches-p name full)
+                   (not (string-prefix-p "Init." module))
+                   (not (equal module "Init")))
+          (cl-pushnew (cons full module) result :test #'equal))))
+    (nreverse result)))
+
+(defun nael--loogle-modules (name)
+  "Return the alist of (FULL-NAME . MODULE) for NAME found by Loogle."
+  (require 'nael-loogle)
+  (let ((last (car (last (split-string name "\\."))))
+        result)
+    (dolist (query (list name (format "%S" last)))
+      (unless result
+        (let ((response (nael-loogle--request-sync query)))
+          (seq-doseq (hit (plist-get response :hits))
+            (let ((full (plist-get hit :name)))
+              (when (nael-name-matches-p name full)
+                (cl-pushnew (cons full (plist-get hit :module)) result
+                            :test #'equal)))))))
+    (nreverse result)))
+
+(defun nael--import-for-name (name)
+  "Insert an import for the declaration NAME, found by the server or Loogle."
+  (let* ((local (nael--symbol-modules name))
+         (found (or local
+                    (progn (message "Asking Loogle for %s..." name)
+                           (nael--loogle-modules name))))
+         (choice (cond
+                  ((null found)
+                   (user-error "No declaration named %s found" name))
+                  ((null (cdr found)) (car found))
+                  (t (nael--choose
+                      (format "Import %s from: " name)
+                      (mapcar (lambda (c)
+                                (cons (format "%s  (%s)" (cdr c) (car c)) c))
+                              found))))))
+    (if (nael-insert-import (cdr choice))
+        (message "Imported %s for %s%s" (cdr choice) (car choice)
+                 (if local "" " (found by Loogle)"))
+      (message "%s is already imported; %s may need its namespace or `open'"
+               (cdr choice) (car choice)))))
+
+;;;###autoload
+(defun nael-add-import (&optional name)
+  "Import the module that declares the unknown identifier at point.
+Use the identifier that the server reports as unknown on the current
+line.  Apply Lean's own quick fix if exactly one of its suggestions
+matches the identifier; otherwise choose among them.  If Lean suggests
+nothing, look the identifier up in the server's index and then with
+Loogle.  With a prefix argument, read NAME, the declaration to import."
+  (interactive
+   (list (and current-prefix-arg
+              (read-string "Import declaration: " (thing-at-point 'symbol t)))))
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Adding imports needs Eglot; start it with M-x eglot"))
+  (if name
+      (nael--import-for-name name)
+    (let* ((unknown (nael-unknown-identifiers (line-beginning-position)
+                                              (line-end-position)))
+           (here (or (seq-find (lambda (u) (<= (nth 1 u) (point) (nth 2 u)))
+                               unknown)
+                     (car unknown))))
+      (if (not here)
+          (if-let* ((symbol (thing-at-point 'symbol t)))
+              (nael--import-for-name symbol)
+            (user-error "No unknown identifier here"))
+        (pcase-let* ((`(,ident ,beg ,end) here)
+                     (actions (seq-filter #'nael--import-title-parts
+                                          (nael--quickfixes beg end)))
+                     (exact (seq-filter
+                             (lambda (a)
+                               (nael-name-matches-p
+                                ident (car (nael--import-title-parts a))))
+                             actions)))
+          (cond
+           ((null actions) (nael--import-for-name ident))
+           (t
+            (let ((action
+                   (if (and exact (null (cdr exact)))
+                       (car exact)
+                     (nael--choose
+                      (format "Import for %s: " ident)
+                      (mapcar (lambda (a)
+                                (pcase-let ((`(,n . ,m) (nael--import-title-parts a)))
+                                  (cons (format "%s  (%s)" m n) a)))
+                              (append exact (seq-difference actions exact)))))))
+              (eglot-execute (eglot-current-server) action)
+              (message "%s" (plist-get action :title))))))))))
+
+;;;###autoload
+(defun nael-add-all-imports ()
+  "Import the modules of all unambiguous unknown identifiers in the buffer.
+This applies Lean's quick fix \"Import all unambiguous unknown
+identifiers\"."
+  (interactive)
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Adding imports needs Eglot; start it with M-x eglot"))
+  (let* ((unknown (or (nael-unknown-identifiers)
+                      (user-error "No unknown identifiers")))
+         (action (seq-some
+                  (lambda (u)
+                    (seq-find (lambda (a)
+                                (string-prefix-p "Import all "
+                                                 (plist-get a :title)))
+                              (nael--quickfixes (nth 1 u) (nth 2 u))))
+                  unknown)))
+    (unless action
+      (user-error "Lean has no imports for the %d unknown identifier(s)"
+                  (length unknown)))
+    (eglot-execute (eglot-current-server) action)
+    (message "Imported the modules of all unambiguous unknown identifiers")))
 
 (provide 'nael-commands)
 
