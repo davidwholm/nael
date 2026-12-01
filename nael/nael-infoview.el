@@ -96,6 +96,11 @@ highlighted by `nael-rpc-diff-removed'.  Needs
   "Face for the sub-term at point in the infoview."
   :group 'nael-infoview)
 
+(defface nael-infoview-trace-class
+  '((t :inherit font-lock-comment-face))
+  "Face for the class of a trace message, such as [Meta.synthInstance]."
+  :group 'nael-infoview)
+
 (defface nael-infoview-location
   '((t :inherit link))
   "Face for message locations in the infoview."
@@ -123,6 +128,15 @@ highlighted by `nael-rpc-diff-removed'.  Needs
 
 (defvar nael-infoview--refs nil
   "Cons of the Lean buffer and the server references displayed.")
+
+(defvar nael-infoview--last-render nil
+  "Arguments of the last call of `nael-infoview--render'.")
+
+(defvar nael-infoview--trace-states (make-hash-table :test #'equal)
+  "Whether traces are expanded, by message position and path in the trace.")
+
+(defvar nael-infoview--lazy-traces (make-hash-table :test #'equal)
+  "Children of lazily expanded traces that were fetched, or `pending'.")
 
 (defvar-local nael-infoview--subexpr-overlay nil
   "Overlay highlighting the sub-term at point.")
@@ -301,6 +315,167 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
               (overlay-put ov 'face face)))
           (setq pos next))))))
 
+(defun nael-infoview--diagnostic-key (diagnostic)
+  "Return a key that identifies DIAGNOSTIC across refreshes."
+  (let ((start (plist-get (or (plist-get diagnostic :fullRange)
+                              (plist-get diagnostic :range))
+                          :start)))
+    (list (plist-get start :line) (plist-get start :character)
+          (plist-get diagnostic :severity))))
+
+(defun nael-infoview--trace-expanded-p (key trace)
+  "Return non-nil if the TRACE identified by KEY is expanded."
+  (pcase (gethash key nael-infoview--trace-states 'default)
+    ('default (not (eq (plist-get trace :collapsed) t)))
+    (state state)))
+
+(defvar-keymap nael-infoview-trace-map
+  :doc "Keymap for the headers of trace messages."
+  "<mouse-1>" #'nael-infoview-toggle-trace
+  "RET" #'nael-infoview-toggle-trace)
+
+(defun nael-infoview--message-string (message key)
+  "Return the interactive MESSAGE as a string.
+KEY identifies the message; traces are identified by KEY and their
+path.  Sub-terms have the `nael-subexprs' property, see
+`nael-rpc-render-code'."
+  (cl-labels
+      ((join (pieces)
+         ;; Traces are blocks: each starts on a line of its own.
+         (let ((acc ""))
+           (dolist (piece pieces acc)
+             (when (and (get-text-property 0 'nael-trace-block piece)
+                        (not (string-empty-p acc))
+                        (not (string-suffix-p "\n" acc)))
+               (setq acc (concat acc "\n")))
+             (setq acc (concat acc piece)))))
+       (render (tt path counter depth)
+         (cond
+          ((plist-member tt :text) (copy-sequence (plist-get tt :text)))
+          ((plist-member tt :append)
+           (join (mapcar (lambda (x) (render x path counter depth))
+                         (plist-get tt :append))))
+          ((plist-member tt :tag)
+           (let* ((tag (plist-get tt :tag))
+                  (embed (aref tag 0)))
+             (cond
+              ((plist-member embed :expr)
+               (let ((code (nael-rpc-render-code (plist-get embed :expr))))
+                 (if (string-blank-p code) code (nael-fontify-string code))))
+              ((plist-member embed :goal)
+               (let ((goal (plist-get embed :goal)))
+                 (concat (if-let* ((name (plist-get goal :userName)))
+                             (concat "case " name "\n")
+                           "")
+                         (nael-infoview--goal-string goal))))
+              ((plist-member embed :widget)
+               (render (plist-get (plist-get embed :widget) :alt)
+                       path counter depth))
+              ((plist-member embed :trace)
+               (trace (plist-get embed :trace)
+                      (cons (cl-incf (car counter)) path)
+                      depth))
+              (t (render (aref tag 1) path counter depth)))))
+          (t "")))
+       (children (trace key)
+         (let ((children (plist-get trace :children)))
+           (if (plist-member children :strict)
+               (plist-get children :strict)
+             (pcase (gethash key nael-infoview--lazy-traces)
+               ('pending 'pending)
+               ('nil (nael-infoview--fetch-lazy-trace
+                      key (plist-get children :lazy))
+                     'pending)
+               (fetched fetched)))))
+       (trace (trace path depth)
+         (let* ((key (list key (reverse path)))
+                (children (plist-get trace :children))
+                (expandable (or (plist-member children :lazy)
+                                (not (seq-empty-p (plist-get children :strict)))))
+                (expanded (and expandable
+                               (nael-infoview--trace-expanded-p key trace)))
+                (header (concat (make-string (* 2 depth) ?\s)
+                                (cond ((not expandable) "  ")
+                                      (expanded "▼ ")
+                                      (t "▶ "))
+                                (propertize (format "[%s]"
+                                                    (plist-get trace :cls))
+                                            'face 'nael-infoview-trace-class)))
+                (body (render (plist-get trace :msg) path (list 0) depth))
+                (string (concat header " " (string-trim-left body))))
+           (when expandable
+             (add-text-properties 0 (length header)
+                                  (list 'nael-trace key
+                                        'nael-trace-expanded expanded
+                                        'mouse-face 'highlight
+                                        'keymap nael-infoview-trace-map
+                                        'help-echo "mouse-1 or RET: expand or collapse")
+                                  string))
+           (when expanded
+             (let ((kids (children trace key)))
+               (setq string
+                     (concat string "\n"
+                             (if (eq kids 'pending)
+                                 (concat (make-string (* 2 (1+ depth)) ?\s)
+                                         (propertize "Loading…" 'face 'shadow))
+                               (let ((counter (list 0)))
+                                 (mapconcat
+                                  (lambda (child)
+                                    (string-trim-right
+                                     (render child path counter (1+ depth))))
+                                  kids "\n")))))))
+           (setq string (concat string "\n"))
+           (put-text-property 0 1 'nael-trace-block t string)
+           string)))
+    (string-trim-right (render message nil (list 0) 0))))
+
+(defun nael-infoview--fetch-lazy-trace (key ref)
+  "Fetch the children of the trace identified by KEY, with server REF."
+  (puthash key 'pending nael-infoview--lazy-traces)
+  (let ((source nael-infoview--source))
+    (unless (and (markerp source)
+                 (nael-rpc-call
+                  (marker-buffer source) (marker-position source)
+                  "Lean.Widget.lazyTraceChildrenToInteractive" ref
+                  (lambda (children)
+                    (puthash key (or children []) nael-infoview--lazy-traces)
+                    (when (and children nael-infoview--refs)
+                      (setcdr nael-infoview--refs
+                              (append (nael-rpc-collect-refs children)
+                                      (cdr nael-infoview--refs))))
+                    (nael-infoview--rerender))))
+      (puthash key [] nael-infoview--lazy-traces))))
+
+(defun nael-infoview--rerender ()
+  "Render the infoview again from the last data, keeping point."
+  (when-let* ((args nael-infoview--last-render)
+              (buffer (get-buffer nael-infoview-buffer-name)))
+    (let* ((window (get-buffer-window buffer t))
+           (point (with-current-buffer buffer (point)))
+           (start (and window (window-start window))))
+      (apply #'nael-infoview--render args)
+      (with-current-buffer buffer
+        (goto-char (min point (point-max)))
+        (when window
+          (set-window-start window (min start (point-max)) t)
+          (set-window-point window (point)))))))
+
+(defun nael-infoview-toggle-trace (&optional event)
+  "Expand or collapse the trace message at point, or at EVENT."
+  (interactive (list last-nonmenu-event))
+  (when (mouse-event-p event)
+    (mouse-set-point event))
+  (let ((pos (if (get-text-property (point) 'nael-trace)
+                 (point)
+               (next-single-property-change
+                (line-beginning-position) 'nael-trace nil (line-end-position)))))
+    (unless (get-text-property pos 'nael-trace)
+      (user-error "No trace here"))
+    (puthash (get-text-property pos 'nael-trace)
+             (not (get-text-property pos 'nael-trace-expanded))
+             nael-infoview--trace-states)
+    (nael-infoview--rerender)))
+
 (defun nael-infoview--severity (diagnostic)
   "Return the name and face for the severity of DIAGNOSTIC."
   (pcase (plist-get diagnostic :severity)
@@ -329,9 +504,12 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
                         'help-echo "RET or mouse-1: visit this location")
     (insert " " (propertize name 'face face) "\n")
     (nael-infoview--insert-indented
-     (if (string-match-p "⊢" message)
-         (nael-fontify-string message t)
-       message)
+     (cond ((not (stringp message))
+            (nael-infoview--message-string
+             message (nael-infoview--diagnostic-key diagnostic)))
+           ((string-match-p "⊢" message)
+            (nael-fontify-string message t))
+           (t message))
      4)))
 
 (defun nael-infoview--diagnostics-at (buffer pos)
@@ -346,11 +524,13 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
              (<= (line-number-at-pos beg) line (line-number-at-pos end))))
          nael-eglot-diagnostics)))))
 
-(defun nael-infoview--render (buffer pos goals term-goal)
+(defun nael-infoview--render (buffer pos goals term-goal &optional messages)
   "Render the infoview for POS in BUFFER, with GOALS and TERM-GOAL.
 GOALS is nil outside tactic blocks, and otherwise a sequence of plain
 goals (strings) or interactive goals (plists).  TERM-GOAL is nil, a
-string or an interactive goal."
+string or an interactive goal.  MESSAGES is nil or a vector of the
+interactive messages at POS, which replace the plain ones."
+  (setq nael-infoview--last-render (list buffer pos goals term-goal messages))
   (with-current-buffer (nael-infoview--buffer)
     (let* ((inhibit-read-only t)
            (folded (save-excursion
@@ -362,7 +542,10 @@ string or an interactive goal."
                                   " ([0-9]+)\\'" "" (match-string 0))
                                  result)))
                        result)))
-           (here (nael-infoview--diagnostics-at buffer pos))
+           (here (if messages
+                     (seq-remove #'nael-eglot-diagnostic-silent-p
+                                 (append messages nil))
+                   (nael-infoview--diagnostics-at buffer pos)))
            (all (seq-remove #'nael-eglot-diagnostic-silent-p
                             (buffer-local-value 'nael-eglot-diagnostics buffer)))
            (line (with-current-buffer buffer
@@ -438,22 +621,34 @@ Call CALLBACK with the goals and the expected type."
         (done)))))
 
 (defun nael-infoview--fetch-interactive (buffer pos callback)
-  "Request the interactive goals at POS in BUFFER.
-Call CALLBACK with the goals and the expected type.  If the server does
-not respond to the remote procedure calls, fall back to the plain goals."
-  (let ((pending 2) failed goals term-goal)
+  "Request the interactive goals and messages at POS in BUFFER.
+Call CALLBACK with the goals, the expected type and the messages.  If
+the server does not respond to the remote procedure calls, fall back to
+the plain goals and messages."
+  (let ((pending 3) failed goals term-goal messages)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
                   (if failed
                       (nael-infoview--fetch-plain buffer pos callback)
-                    (funcall callback goals term-goal))))
+                    (funcall callback goals term-goal messages))))
               (fail () (setq failed t)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
                      (lambda (r) (setq goals (plist-get r :goals)) (done))
                      (lambda () (fail) (done)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveTermGoal" nil
                      (lambda (r) (setq term-goal r) (done))
-                     (lambda () (fail) (done))))))
+                     (lambda () (fail) (done)))
+      (if (not nael-eglot-interactive-messages)
+          (done)
+        (let ((line (with-current-buffer buffer
+                      (save-restriction
+                        (widen)
+                        (1- (line-number-at-pos pos))))))
+          (nael-rpc-call buffer pos "Lean.Widget.getInteractiveDiagnostics"
+                         (list :lineRange (list :start line :end (1+ line)))
+                         (lambda (r) (setq messages (or r [])) (done))
+                         ;; Plain messages are a fine fallback.
+                         #'done))))))
 
 (defun nael-infoview--release-refs (&optional buffer refs)
   "Release the displayed server references, and record REFS of BUFFER."
@@ -480,13 +675,16 @@ not respond to the remote procedure calls, fall back to the plain goals."
                      #'nael-infoview--fetch-interactive
                    #'nael-infoview--fetch-plain)
                  buffer pos
-                 (lambda (goals term-goal)
-                   (let ((refs (nael-rpc-collect-refs (list :g goals :t term-goal))))
+                 (lambda (goals term-goal &optional messages)
+                   (let ((refs (nael-rpc-collect-refs
+                                (list :g goals :t term-goal :m messages))))
                      (if (and (= generation nael-infoview--generation)
                               (buffer-live-p buffer))
                          (progn
                            (nael-infoview--release-refs buffer refs)
-                           (nael-infoview--render buffer pos goals term-goal))
+                           (clrhash nael-infoview--lazy-traces)
+                           (nael-infoview--render buffer pos goals term-goal
+                                                  messages))
                        (nael-rpc-release buffer refs)))))))))
 
 (defun nael-infoview--schedule ()
@@ -565,8 +763,15 @@ edit elsewhere, and updates when the server's results change."
       (goto-char pos))))
 
 (defun nael-infoview-visit ()
-  "Visit the location of the message at point."
+  "Visit the location of the message at point, or toggle the trace at point."
   (interactive)
+  (if (text-property-not-all (line-beginning-position) (line-end-position)
+                             'nael-trace nil)
+      (nael-infoview-toggle-trace)
+    (nael-infoview--visit-message)))
+
+(defun nael-infoview--visit-message ()
+  "Visit the location of the message at point."
   (let ((pos (point)) location)
     (save-excursion
       (beginning-of-line)

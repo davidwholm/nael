@@ -51,6 +51,7 @@ Infoview:
 - =C-c C-i= (~nael-infoview~) toggles a side window that follows point.  It shows the tactic state with all goals and their case names, the expected type, the messages at point, and all messages of the file.
 - In the infoview, =TAB= folds a section, =RET= visits the message at point, =p= (~nael-infoview-pin~) pins the view to the current position while you edit elsewhere, =g= refreshes, and =q= closes it.
 - Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type, its explicit form and its documentation.  =u= and =d= select the enclosing or enclosed term, =.= or =M-.= visits its definition, =t= visits the definition of its type, and =w= copies it.  =i= switches to plain goals and back.
+- Messages at point are interactive too: their terms show their types like goals do, and traces (e.g. from ~set_option trace.Meta.synthInstance true in~) are trees you expand and collapse with =RET= or a click on =▶=.  Expanded traces stay expanded as the infoview refreshes.  In Flymake and inline messages, traces are summarized as “N trace messages”.
 - Goal diffs: with point after a tactic, the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic, the parts that it will change are highlighted in red.
 
 Hash commands:
@@ -94,6 +95,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
 - ~nael-eglot-restart-on-stale-dependency~: restart automatically when imports change.
 - ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
+- ~nael-eglot-interactive-messages~: whether the server sends interactive messages with expandable traces (default ~t~; takes effect when the server starts).
 - ~nael-infoview-interactive~: whether goals are interactive (default ~t~), and ~nael-infoview-goal-diffs~: whether to highlight goal diffs (default ~t~).  The faces ~nael-rpc-diff-inserted~ and ~nael-rpc-diff-removed~ style the diffs.
 - ~nael-inline-messages~, ~nael-inline-severities~ and ~nael-inline-max-width~: inline display of messages.
 
@@ -215,6 +217,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add interactive messages: terms in messages at point can be inspected like goals, and traces are expandable trees, fetched lazily from the server.
 - Display the output of =#eval=, =#check= and other hash commands at the end of their line (=nael-commands.el=).
 - Add ~nael-eval~, ~nael-check~, ~nael-reduce~, ~nael-print-axioms~ and ~nael-run-command~, which run hash commands in the context of point via a hidden scratch file.
 

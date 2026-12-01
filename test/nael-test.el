@@ -586,6 +586,83 @@ def c := 3"
                                                  "a"))
                    "a : Nat"))))
 
+;;;; Interactive messages:
+
+(defun nael-test--trace (cls text collapsed &rest children)
+  "Return a trace embed of class CLS with message TEXT and CHILDREN."
+  (list :tag (vector (list :trace (list :cls cls :indent 0
+                                        :collapsed (if collapsed t :json-false)
+                                        :msg (list :text text)
+                                        :children (list :strict (vconcat children))))
+                     '(:text ""))))
+
+(defconst nael-test--message
+  (list :append
+        (vector '(:text "Type mismatch ")
+                '(:tag [(:expr (:tag [(:info (:p "1") :subexprPos "/")
+                                      (:text "x.succ")]))
+                        (:text "")])
+                (nael-test--trace "Meta.a" "first" nil
+                                  (nael-test--trace "Meta.b" "child" t
+                                                    (nael-test--trace "Meta.c" "leaf" nil)))
+                (nael-test--trace "Meta.a" "second" nil)))
+  "An interactive message with a sub-term and nested traces.")
+
+(ert-deftest nael-test-infoview-message-string ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (clrhash nael-infoview--trace-states)
+  (let ((s (nael-infoview--message-string nael-test--message '(0 0 3))))
+    (should (equal (substring-no-properties s)
+                   (concat "Type mismatch x.succ\n"
+                           "▼ [Meta.a] first\n"
+                           "  ▶ [Meta.b] child\n"
+                           "  [Meta.a] second")))
+    (should (nael-rpc-subexprs-at (string-search "x.succ" s) s))
+    (should (equal (get-text-property (string-search "▶" s) 'nael-trace s)
+                   '((0 0 3) (1 1)))))
+  ;; Expanding the collapsed child shows its leaf.
+  (puthash '((0 0 3) (1 1)) t nael-infoview--trace-states)
+  (should (string-match-p
+           "  ▼ \\[Meta.b\\] child\n      \\[Meta.c\\] leaf"
+           (substring-no-properties
+            (nael-infoview--message-string nael-test--message '(0 0 3)))))
+  (clrhash nael-infoview--trace-states))
+
+(ert-deftest nael-test-infoview-toggle-trace ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (clrhash nael-infoview--trace-states)
+  (nael-test-with-buffer "#check 1\n"
+    (setq nael-eglot-diagnostics nil)
+    (let ((diagnostic (list :range '(:start (:line 0 :character 0)
+                                     :end (:line 0 :character 8))
+                            :severity 3
+                            :message nael-test--message)))
+      (nael-infoview--render (current-buffer) 1 nil nil (vector diagnostic))
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-match-p "Messages here (1)" (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "[Meta.b]")
+        (nael-infoview-visit)
+        (should (string-match-p "▼ \\[Meta.b\\] child" (buffer-string)))
+        (should (string-match-p "\\[Meta.c\\] leaf" (buffer-string)))
+        ;; Point stays on the trace.
+        (should (string-match-p "Meta.b" (buffer-substring (line-beginning-position)
+                                                          (line-end-position))))
+        (nael-infoview-toggle-trace)
+        (should-not (string-match-p "leaf" (buffer-string))))))
+  (clrhash nael-infoview--trace-states))
+
+(ert-deftest nael-test-eglot-describe-traces ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (should (equal (nael-eglot--describe-traces "plain") "plain"))
+  (should (equal (nael-eglot--describe-traces "(trace)(trace)")
+                 "2 trace messages; expand them in the infoview (C-c C-i)"))
+  (should (equal (nael-eglot--describe-traces "result\n(trace)")
+                 "result\n1 trace message; expand it in the infoview (C-c C-i)")))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

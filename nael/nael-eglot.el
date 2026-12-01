@@ -75,10 +75,19 @@ arguments."
                   (list nael-lake-program "serve")
                 (list nael-lean-program "--server"))))))
 
+(defcustom nael-eglot-interactive-messages t
+  "Whether the Lean server sends interactive messages.
+If non-nil, the infoview shows messages whose terms you can inspect
+and whose traces you can expand, like VS Code.  The plain messages
+then show traces as \"(trace)\", for Flymake and inline messages.
+Takes effect when the server starts."
+  :type 'boolean
+  :group 'nael-eglot)
+
 (cl-defmethod eglot-initialization-options ((_server nael-eglot-server))
   "Return the initialization options for the Lean server."
   (list :editDelay nael-eglot-edit-delay
-        :hasWidgets :json-false))
+        :hasWidgets (if nael-eglot-interactive-messages t :json-false)))
 
 (setq eglot-server-programs
       (cons (cons '(nael-mode :language-id "lean4") #'nael-eglot-contact)
@@ -241,6 +250,30 @@ A list of LSP Diagnostic plists.")
 (defvar nael-eglot-diagnostics-functions nil
   "Abnormal hook run after the diagnostics of a buffer changed.
 Each function is called with the buffer as argument.")
+
+(defun nael-eglot--describe-traces (message)
+  "Return MESSAGE with the placeholders for traces described.
+With `nael-eglot-interactive-messages', the server replaces each trace
+in plain messages by \"(trace)\"; the infoview shows them in full."
+  (if (not (string-search "(trace)" message))
+      message
+    (let* ((count 0)
+           (rest (replace-regexp-in-string
+                  "(trace)" (lambda (_) (cl-incf count) "") message t t)))
+      (concat (string-trim rest)
+              (if (string-blank-p rest) "" "\n")
+              (format "%d trace message%s; expand %s in the infoview (C-c C-i)"
+                      count (if (= count 1) "" "s")
+                      (if (= count 1) "it" "them"))))))
+
+(cl-defmethod eglot-handle-notification :before
+  ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
+   &key diagnostics &allow-other-keys)
+  "Describe the trace placeholders of DIAGNOSTICS, for Flymake."
+  (seq-doseq (d diagnostics)
+    (let ((message (plist-get d :message)))
+      (when (stringp message)
+        (plist-put d :message (nael-eglot--describe-traces message))))))
 
 (cl-defmethod eglot-handle-notification :after
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
