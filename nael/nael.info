@@ -136,6 +136,12 @@ Language server (via Eglot):
      enclosed term, ‘.’ or ‘M-.’ visits its definition, ‘t’ visits the
      definition of its type, and ‘w’ copies it.  ‘i’ switches to plain
      goals and back.
+   • Hypothesis filters, for goals cluttered by instances as in Mathlib:
+     ‘f i’ hides instance hypotheses (‘inst✝ : Ring R’), ‘f t’ type
+     hypotheses (‘α : Type u’), ‘f a’ inaccessible hypotheses (names
+     with ‘✝’), ‘f l’ the values of let-bound hypotheses, and ‘f c’
+     shows everything again.  Goals then say how many hypotheses are
+     hidden, and the header line lists the active filters.
    • Messages at point are interactive too: their terms show their types
      like goals do, and traces (e.g.  from ‘set_option
      trace.Meta.synthInstance true in’) are trees you expand and
@@ -230,6 +236,10 @@ Notable ones:
    • ‘nael-eglot-interactive-messages’: whether the server sends
      interactive messages with expandable traces (default ‘t’; takes
      effect when the server starts).
+   • ‘nael-infoview-hide-instances’, ‘nael-infoview-hide-types’,
+     ‘nael-infoview-hide-inaccessible’ and
+     ‘nael-infoview-hide-let-values’: the initial state of the
+     hypothesis filters (all ‘nil’).
    • ‘nael-infoview-interactive’: whether goals are interactive (default
      ‘t’), and ‘nael-infoview-goal-diffs’: whether to highlight goal
      diffs (default ‘t’).  The faces ‘nael-rpc-diff-inserted’ and
@@ -446,6 +456,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add hypothesis filters to the infoview: hide instances, types,
+     inaccessible hypotheses or let values.
    • Add interactive messages: terms in messages at point can be
      inspected like goals, and traces are expandable trees, fetched
      lazily from the server.
@@ -546,23 +558,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration9467
-Node: Installation11264
-Node: Installation of this Fork11483
-Node: Installation from Melpa12076
-Node: Installation from Sources13156
-Node: Manual Installation13387
-Node: Installation via package-vc14198
-Ref: Installation via package-vc-selected-packages14871
-Ref: Installation via use-package vc15733
-Node: Changelog16379
-Node: Version 090 (unreleased fork)16890
-Node: Version 082 from 2026-02-2219666
-Node: Version 080 from 2026-12-1620064
-Node: Version 070 from 2025-12-1520709
-Node: Version 062 from 2025-11-3021308
-Node: Version 060 from 2025-11-3021661
-Node: License and Maintenance22759
+Node: Configuration9912
+Node: Installation11939
+Node: Installation of this Fork12158
+Node: Installation from Melpa12751
+Node: Installation from Sources13831
+Node: Manual Installation14062
+Node: Installation via package-vc14873
+Ref: Installation via package-vc-selected-packages15546
+Ref: Installation via use-package vc16408
+Node: Changelog17054
+Node: Version 090 (unreleased fork)17565
+Node: Version 082 from 2026-02-2220455
+Node: Version 080 from 2026-12-1620853
+Node: Version 070 from 2025-12-1521498
+Node: Version 062 from 2025-11-3022097
+Node: Version 060 from 2025-11-3022450
+Node: License and Maintenance23548
 
 End Tag Table
 

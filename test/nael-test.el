@@ -663,6 +663,40 @@ def c := 3"
   (should (equal (nael-eglot--describe-traces "result\n(trace)")
                  "result\n1 trace message; expand it in the infoview (C-c C-i)")))
 
+;;;; Hypothesis filters:
+
+(ert-deftest nael-test-infoview-filters ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (let* ((hyps (vector (list :names ["α"] :type '(:text "Type") :isType t)
+                       (list :names ["inst✝"] :type '(:text "Inhabited α")
+                             :isInstance t)
+                       (list :names ["x" "a✝"] :type '(:text "α"))
+                       (list :names ["y"] :type '(:text "Nat")
+                             :val '(:text "5"))))
+         (goal (list :goalPrefix "⊢ " :hyps hyps :type '(:text "x = x")))
+         (text (lambda () (substring-no-properties
+                           (nael-infoview--goal-string goal)))))
+    (let ((nael-infoview-hide-instances nil) (nael-infoview-hide-types nil)
+          (nael-infoview-hide-inaccessible nil) (nael-infoview-hide-let-values nil))
+      (should (equal (funcall text)
+                     "α : Type\ninst✝ : Inhabited α\nx a✝ : α\ny : Nat := 5\n⊢ x = x"))
+      (should (equal (cdr (nael-infoview--filter-hyps hyps)) 0))
+      (should-not (nael-infoview--filters-description)))
+    (let ((nael-infoview-hide-instances t) (nael-infoview-hide-types t)
+          (nael-infoview-hide-inaccessible t) (nael-infoview-hide-let-values t))
+      (should (equal (funcall text) "x : α\ny : Nat\n⊢ x = x"))
+      (should (equal (cdr (nael-infoview--filter-hyps hyps)) 3))
+      (should (equal (nael-infoview--filters-description)
+                     "hiding instances, types, inaccessible, let values"))
+      ;; The original hypotheses are not modified.
+      (should (equal (plist-get (aref hyps 2) :names) ["x" "a✝"]))
+      (nael-test-with-buffer "example : True := by\n  trivial\n"
+        (setq nael-eglot-diagnostics nil)
+        (nael-infoview--render (current-buffer) 25 (vector goal) nil)
+        (with-current-buffer nael-infoview-buffer-name
+          (should (string-match-p "Goal  · 3 hidden" (buffer-string))))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

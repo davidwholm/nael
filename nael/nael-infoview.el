@@ -28,6 +28,10 @@
 ;; copies it.  The parts of the goals that the tactic at point changes
 ;; are highlighted (see `nael-infoview-goal-diffs').
 ;;
+;; `f' toggles filters of the hypotheses: `f i' hides instances, `f t'
+;; types, `f a' inaccessible hypotheses, `f l' let values, and `f c'
+;; shows everything again.
+;;
 ;; The infoview needs Eglot to manage the Lean buffer.
 
 ;;; Code:
@@ -73,6 +77,32 @@ changed are highlighted by `nael-rpc-diff-inserted'.  With point at the
 start of a tactic, the parts that it will change or remove are
 highlighted by `nael-rpc-diff-removed'.  Needs
 `nael-infoview-interactive'."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-hide-instances nil
+  "Whether to hide type class instances among the hypotheses of goals.
+For example `inst✝ : Ring R'.  Toggle with `f i' in the infoview.
+Applies to interactive goals only."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-hide-types nil
+  "Whether to hide hypotheses that are types among the hypotheses of goals.
+For example `α : Type u_1'.  Toggle with `f t' in the infoview.
+Applies to interactive goals only."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-hide-inaccessible nil
+  "Whether to hide inaccessible hypotheses, whose names are marked by ✝.
+Toggle with `f a' in the infoview.  Applies to interactive goals only."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-hide-let-values nil
+  "Whether to hide the values of let-bound hypotheses, showing `x : T'.
+Toggle with `f l' in the infoview.  Applies to interactive goals only."
   :type 'boolean
   :group 'nael-infoview)
 
@@ -164,7 +194,17 @@ highlighted by `nael-rpc-diff-removed'.  Needs
   "M-." #'nael-infoview-goto-definition
   "." #'nael-infoview-goto-definition
   "t" #'nael-infoview-goto-type-definition
-  "i" #'nael-infoview-toggle-interactive)
+  "i" #'nael-infoview-toggle-interactive
+  "f" 'nael-infoview-filter-map)
+
+(defvar-keymap nael-infoview-filter-map
+  :doc "Keymap for toggling the filters of hypotheses in the infoview."
+  :prefix 'nael-infoview-filter-map
+  "i" #'nael-infoview-toggle-instances
+  "t" #'nael-infoview-toggle-types
+  "a" #'nael-infoview-toggle-inaccessible
+  "l" #'nael-infoview-toggle-let-values
+  "c" #'nael-infoview-clear-filters)
 
 (define-derived-mode nael-infoview-mode special-mode "Lean-Goals"
   "Major mode of the Lean infoview buffer.
@@ -232,11 +272,46 @@ highlighted by `nael-rpc-diff-removed'.  Needs
           (when (< i n) (insert "\n"))))))
   (insert "\n"))
 
+(defun nael-infoview--filter-hyps (hyps)
+  "Return HYPS without the ones hidden by the filters, and their number.
+The result is a cons (VISIBLE . HIDDEN), where HIDDEN counts names."
+  (let ((hidden 0) visible)
+    (seq-doseq (hyp hyps)
+      (let ((names (append (plist-get hyp :names) nil)))
+        (cond
+         ((or (and nael-infoview-hide-instances
+                   (eq (plist-get hyp :isInstance) t))
+              (and nael-infoview-hide-types
+                   (eq (plist-get hyp :isType) t)))
+          (cl-incf hidden (length names)))
+         (nael-infoview-hide-inaccessible
+          (let ((accessible (seq-remove (lambda (n) (string-search "✝" n))
+                                        names)))
+            (cl-incf hidden (- (length names) (length accessible)))
+            (when accessible
+              (push (if (= (length accessible) (length names))
+                        hyp
+                      (plist-put (copy-sequence hyp) :names
+                                 (vconcat accessible)))
+                    visible))))
+         (t (push hyp visible)))))
+    (cons (nreverse visible) hidden)))
+
+(defun nael-infoview--filters-description ()
+  "Return a short description of the active filters, or nil."
+  (let ((active (delq nil
+                      (list (and nael-infoview-hide-instances "instances")
+                            (and nael-infoview-hide-types "types")
+                            (and nael-infoview-hide-inaccessible "inaccessible")
+                            (and nael-infoview-hide-let-values "let values")))))
+    (and active (concat "hiding " (string-join active ", ")))))
+
 (defun nael-infoview--hyp-string (hyp)
   "Return the interactive hypothesis bundle HYP as a string."
   (let* ((names (string-join (plist-get hyp :names) " "))
          (type (nael-rpc-render-code (plist-get hyp :type)))
-         (val (plist-get hyp :val))
+         (val (and (not nael-infoview-hide-let-values)
+                   (plist-get hyp :val)))
          (string (concat names " : " type
                          (if val
                              (concat " := " (nael-rpc-render-code val))
@@ -253,7 +328,8 @@ highlighted by `nael-rpc-diff-removed'.  Needs
   "Return the interactive GOAL as a string, without its case name.
 PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
   (let ((lines (append (mapcar #'nael-infoview--hyp-string
-                               (plist-get goal :hyps))
+                               (car (nael-infoview--filter-hyps
+                                     (plist-get goal :hyps))))
                        (list (concat (or prefix
                                          (plist-get goal :goalPrefix)
                                          "⊢ ")
@@ -281,7 +357,12 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
                             ((eq (plist-get goal :isRemoved) t)
                              (propertize "  solved here"
                                          'face 'nael-rpc-diff-removed))
-                            (t ""))))
+                            (t "")))
+              (hidden (cdr (nael-infoview--filter-hyps (plist-get goal :hyps)))))
+          (unless (zerop hidden)
+            (setq status (concat status
+                                 (propertize (format "  · %d hidden" hidden)
+                                             'face 'shadow))))
           (insert "  "
                   (propertize (concat (if (> n 1) (format "Goal %d/%d" i n) "Goal")
                                       (if case-name (concat "  case " case-name) ""))
@@ -558,7 +639,10 @@ interactive messages at POS, which replace the plain ones."
                     (propertize (buffer-name buffer) 'face 'bold)
                     (format ":%d" line)
                     (with-current-buffer buffer
-                      (or (nael-eglot-mode-line) ""))))
+                      (or (nael-eglot-mode-line) ""))
+                    (if-let* ((filters (nael-infoview--filters-description)))
+                        (propertize (concat "  [" filters "]") 'face 'shadow)
+                      "")))
       (when goals
         (if (and (> (length goals) 0) (not (stringp (elt goals 0))))
             (nael-infoview--insert-interactive-goals goals)
@@ -934,6 +1018,36 @@ KIND is \"definition\" or \"type\"."
   (setq nael-infoview--last-key nil)
   (when (markerp nael-infoview--source)
     (nael-infoview-refresh nael-infoview--source)))
+
+(defmacro nael-infoview--define-filter-toggle (name variable description)
+  "Define the command NAME that toggles VARIABLE, hiding DESCRIPTION."
+  `(defun ,name ()
+     ,(format "Toggle hiding %s in the goals of the infoview.\nSee `%s'."
+              description variable)
+     (interactive)
+     (setq ,variable (not ,variable))
+     (message "%s %s" ,(capitalize description)
+              (if ,variable "hidden" "shown"))
+     (nael-infoview--rerender)))
+
+(nael-infoview--define-filter-toggle nael-infoview-toggle-instances
+  nael-infoview-hide-instances "instance hypotheses")
+(nael-infoview--define-filter-toggle nael-infoview-toggle-types
+  nael-infoview-hide-types "type hypotheses")
+(nael-infoview--define-filter-toggle nael-infoview-toggle-inaccessible
+  nael-infoview-hide-inaccessible "inaccessible hypotheses")
+(nael-infoview--define-filter-toggle nael-infoview-toggle-let-values
+  nael-infoview-hide-let-values "let values")
+
+(defun nael-infoview-clear-filters ()
+  "Show all hypotheses and let values in the infoview."
+  (interactive)
+  (setq nael-infoview-hide-instances nil
+        nael-infoview-hide-types nil
+        nael-infoview-hide-inaccessible nil
+        nael-infoview-hide-let-values nil)
+  (message "Showing all hypotheses")
+  (nael-infoview--rerender))
 
 (with-eval-after-load 'eldoc
   (eldoc-add-command 'nael-infoview-select-parent
