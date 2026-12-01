@@ -389,6 +389,7 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
         (let ((case-name (plist-get goal :userName))
               (status (pcase (plist-get goal :nael-change)
                         ('new (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                        ('none "")
                         ('solved (propertize "  solved by this tactic"
                                              'face 'nael-rpc-diff-removed))
                         (`(split . ,k)
@@ -917,12 +918,22 @@ Call CALLBACK with the marked goals and the number of solved goals."
                   (lambda (r)
                     (let ((other-goals (plist-get r :goals)))
                       (nael-rpc-release buffer (nael-rpc-collect-refs r))
-                      (if (null other-goals)
-                          (funcall callback goals 0)
+                      (cond
+                       ((and (null r) (eq (cdr other) 'after))
+                        ;; The line opens the tactic block, e.g. ends
+                        ;; with `by': these are the goals to prove.
+                        (funcall callback
+                                 (vconcat (mapcar (lambda (g)
+                                                    (append (list :nael-change 'none) g))
+                                                  goals))
+                                 0))
+                       ((null other-goals)
+                        (funcall callback goals 0))
+                       (t
                         (pcase-let ((`(,marked . ,solved)
                                      (nael-infoview-goal-changes
                                       goals other-goals (cdr other))))
-                          (funcall callback marked solved)))))))
+                          (funcall callback marked solved))))))))
       (funcall callback goals 0))))
 
 (defun nael-infoview--release-refs (&optional buffer refs)

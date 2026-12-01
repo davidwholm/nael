@@ -1044,6 +1044,14 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Apply a suggestion of the server, such as one of \"Try this\"." t)
 (autoload 'nael-apply-all-suggestions "nael-commands"
   "Apply every \"Try this\" suggestion in the buffer." t)
+(autoload 'nael-step-forward "nael-step"
+  "Move to the end of the next tactic." t)
+(autoload 'nael-step-backward "nael-step"
+  "Move to the end of the previous tactic." t)
+(autoload 'nael-step-first "nael-step"
+  "Move to the start of the current proof." t)
+(autoload 'nael-step-last "nael-step"
+  "Move to the end of the last tactic of the current proof." t)
 (autoload 'nael-add-import "nael-commands"
   "Import the module that declares the unknown identifier at point." t)
 (autoload 'nael-add-all-imports "nael-commands"
@@ -1075,6 +1083,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-k" #'nael-describe-input-at-point
   "C-c C-l" #'nael-loogle
   "C-c C-m" #'nael-add-import
+  "C-c C-n" #'nael-step-forward
+  "C-c C-S-n" #'nael-step-backward
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
   "C-c C-p" #'nael-print-axioms
@@ -1089,6 +1099,12 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   '("Lean"
     ["Start language server" eglot]
     ["Restart file (reload imports)" nael-restart-file]
+    "---"
+    ["Next tactic step" nael-step-forward]
+    ["Previous tactic step" nael-step-backward]
+    ["Start of proof" nael-step-first]
+    ["End of proof" nael-step-last]
+    "---"
     ["Code actions" (call-interactively (keymap-lookup nael-mode-map "C-c C-a"))]
     ["Rename symbol" (call-interactively (keymap-lookup nael-mode-map "C-c C-r"))]
     "---"

@@ -1173,6 +1173,101 @@ def c := 3"
           (should (= restarts 1))
           (should nael-eglot--outdated))))))
 
+;;;; Proof stepping:
+
+(defconst nael-test--steps-source
+  "/-- A doc comment. -/
+def double (n : Nat) : Nat := 2 * n
+
+theorem double_add (a b : Nat) : double (a + b) = double a + double b := by
+  unfold double
+  omega
+
+example (p q : Prop) (hp : p) (hq : q) : p ∧ q := by
+  constructor
+  · exact hp -- first
+  · exact hq
+
+example (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by
+  rw [h₁,
+    h₂]
+
+example (n : Nat) : n + 0 = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp
+
+theorem t (p : Prop) (hp : p) : p ∧ p := by
+  have h : p := by
+    exact hp
+  exact ⟨h, by exact h⟩
+
+def f : Nat → Nat := fun x =>
+  x + 1
+
+theorem short : 1 + 1 = 2 := by decide
+"
+  "Lean source with tactic proofs of various layouts.")
+
+(defun nael-test--step-lines (positions)
+  "Return the line numbers and the text before each of POSITIONS."
+  (mapcar (lambda (p)
+            (save-excursion
+              (goto-char p)
+              (format "%d:%s" (line-number-at-pos)
+                      (string-trim-left
+                       (buffer-substring-no-properties (line-beginning-position) p)))))
+          positions))
+
+(ert-deftest nael-test-step-positions ()
+  (require 'nael-step)
+  (nael-test-with-buffer nael-test--steps-source
+    (should (equal (nael-test--step-lines (nael-step-positions (point-min) (point-max)))
+                   '("4:theorem double_add (a b : Nat) : double (a + b) = double a + double b := by"
+                     "5:unfold double" "6:omega"
+                     "8:example (p q : Prop) (hp : p) (hq : q) : p ∧ q := by"
+                     "9:constructor" "10:· exact hp" "11:· exact hq"
+                     "13:example (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by"
+                     "15:h₂]"
+                     "17:example (n : Nat) : n + 0 = n := by"
+                     "18:induction n with" "19:| zero => rfl" "20:| succ n ih =>" "21:simp"
+                     "23:theorem t (p : Prop) (hp : p) : p ∧ p := by"
+                     "24:have h : p := by" "25:exact hp" "26:exact ⟨h, by exact h⟩"
+                     "31:theorem short : 1 + 1 = 2 := by decide")))))
+
+(ert-deftest nael-test-step-navigation ()
+  (require 'nael-step)
+  (nael-test-with-buffer nael-test--steps-source
+    (cl-letf (((symbol-function 'set-transient-map) #'ignore)
+              ((symbol-function 'message) #'ignore))
+      (let ((nael-step-show-infoview nil))
+        ;; Forward from the start, into the next declaration.
+        (goto-char (point-min))
+        (nael-step-forward)
+        (should (equal (nael-test--step-lines (list (point)))
+                       '("4:theorem double_add (a b : Nat) : double (a + b) = double a + double b := by")))
+        (nael-step-forward 3)
+        (should (equal (nael-test--step-lines (list (point)))
+                       '("8:example (p q : Prop) (hp : p) (hq : q) : p ∧ q := by")))
+        ;; Backward, into the previous declaration.
+        (nael-step-backward)
+        (should (equal (nael-test--step-lines (list (point))) '("6:omega")))
+        ;; From within a continued tactic.
+        (goto-char (point-min))
+        (search-forward "h₁,")
+        (nael-step-forward)
+        (should (equal (nael-test--step-lines (list (point))) '("15:h₂]")))
+        ;; Start and end of the proof.
+        (search-backward "rw")
+        (nael-step-first)
+        (should (equal (line-number-at-pos) 13))
+        (nael-step-last)
+        (should (equal (nael-test--step-lines (list (point))) '("15:h₂]")))
+        ;; The end.
+        (goto-char (point-max))
+        (should-error (nael-step-forward) :type 'user-error)))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

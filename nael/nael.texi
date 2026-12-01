@@ -140,6 +140,19 @@ Goal diffs: with point after a tactic@comma{} the parts of the goals that it cha
 Goal markers: with point after a tactic@comma{} goals it created are marked “new”@comma{} and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic@comma{} the goals it will close are marked “solved by this tactic”@comma{} and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line@comma{} so a line with several tactics counts as one.
 @end itemize
 
+Stepping through proofs:
+
+@itemize
+@item
+@samp{C-c C-n} (@code{nael-step-forward}) moves point to the end of the next tactic@comma{} so the infoview shows the goals after it: what it changed@comma{} which goals are new and how many it solved.  Then @samp{n} and @samp{p} step on forward and backward@comma{} and @samp{<} and @samp{>} go to the start and end of the proof@comma{} until you type another key.  @samp{C-c C-S-n} (@code{nael-step-backward}) starts backward.
+@item
+The first step of each proof is the end of its @samp{by}@comma{} which shows the goal to prove.  Stepping continues into the next or previous proof.
+@item
+Steps follow the layout of the proof: each tactic line is a step@comma{} including focusing dots@comma{} @samp{case} and match alternatives and nested @samp{by} blocks@comma{} and lines that continue a tactic (like a long @samp{rw [...]}) belong to it.  Several tactics on one line make one step.
+@item
+Stepping displays the infoview if needed; see @code{nael-step-show-infoview}.
+@end itemize
+
 Hash commands:
 
 @itemize
@@ -449,6 +462,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Add proof stepping (@samp{nael-step.el}): @samp{C-c C-n} and then @samp{n}@comma{} @samp{p}@comma{} @samp{<} and @samp{>} move through the tactics of proofs while the infoview shows each state.
 @item
 Detect outdated imports per file from the server's diagnostic (Lean no longer sends @samp{$/lean/staleDependency}): show a clickable @samp{↻imports} in the mode line@comma{} name the restart key in the message@comma{} and optionally restart each affected file when it is displayed.
 @item

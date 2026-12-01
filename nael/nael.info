@@ -172,6 +172,24 @@ Language server (via Eglot):
      is marked “split into N goals”.  Nael compares the goals at both
      ends of the line, so a line with several tactics counts as one.
 
+   Stepping through proofs:
+
+   • ‘C-c C-n’ (‘nael-step-forward’) moves point to the end of the next
+     tactic, so the infoview shows the goals after it: what it changed,
+     which goals are new and how many it solved.  Then ‘n’ and ‘p’ step
+     on forward and backward, and ‘<’ and ‘>’ go to the start and end of
+     the proof, until you type another key.  ‘C-c C-S-n’
+     (‘nael-step-backward’) starts backward.
+   • The first step of each proof is the end of its ‘by’, which shows
+     the goal to prove.  Stepping continues into the next or previous
+     proof.
+   • Steps follow the layout of the proof: each tactic line is a step,
+     including focusing dots, ‘case’ and match alternatives and nested
+     ‘by’ blocks, and lines that continue a tactic (like a long ‘rw
+     [...]’) belong to it.  Several tactics on one line make one step.
+   • Stepping displays the infoview if needed; see
+     ‘nael-step-show-infoview’.
+
    Hash commands:
 
    • Commands such as ‘#check’, ‘#eval’, ‘#print’, ‘#reduce’ and
@@ -561,6 +579,9 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add proof stepping (‘nael-step.el’): ‘C-c C-n’ and then ‘n’, ‘p’,
+     ‘<’ and ‘>’ move through the tactics of proofs while the infoview
+     shows each state.
    • Detect outdated imports per file from the server's diagnostic (Lean
      no longer sends ‘$/lean/staleDependency’): show a clickable
      ‘↻imports’ in the mode line, name the restart key in the message,
@@ -692,23 +713,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration15594
-Node: Installation18187
-Node: Installation of this Fork18406
-Node: Installation from Melpa18999
-Node: Installation from Sources20079
-Node: Manual Installation20310
-Node: Installation via package-vc21121
-Ref: Installation via package-vc-selected-packages21794
-Ref: Installation via use-package vc22656
-Node: Changelog23302
-Node: Version 090 (unreleased fork)23813
-Node: Version 082 from 2026-02-2228542
-Node: Version 080 from 2026-12-1628940
-Node: Version 070 from 2025-12-1529585
-Node: Version 062 from 2025-11-3030184
-Node: Version 060 from 2025-11-3030537
-Node: License and Maintenance31635
+Node: Configuration16591
+Node: Installation19184
+Node: Installation of this Fork19403
+Node: Installation from Melpa19996
+Node: Installation from Sources21076
+Node: Manual Installation21307
+Node: Installation via package-vc22118
+Ref: Installation via package-vc-selected-packages22791
+Ref: Installation via use-package vc23653
+Node: Changelog24299
+Node: Version 090 (unreleased fork)24810
+Node: Version 082 from 2026-02-2229730
+Node: Version 080 from 2026-12-1630128
+Node: Version 070 from 2025-12-1530773
+Node: Version 062 from 2025-11-3031372
+Node: Version 060 from 2025-11-3031725
+Node: License and Maintenance32823
 
 End Tag Table
 
