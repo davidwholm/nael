@@ -266,14 +266,21 @@ in plain messages by \"(trace)\"; the infoview shows them in full."
                       count (if (= count 1) "" "s")
                       (if (= count 1) "it" "them"))))))
 
+(defun nael-eglot--clean-message (message)
+  "Return the plain MESSAGE cleaned up for Flymake and inline display."
+  (nael-eglot--describe-traces
+   ;; The links of suggestions only work in the infoview.
+   (string-replace "[apply] " "" message)))
+
 (cl-defmethod eglot-handle-notification :before
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
    &key diagnostics &allow-other-keys)
-  "Describe the trace placeholders of DIAGNOSTICS, for Flymake."
+  "Clean up the plain messages of DIAGNOSTICS, for Flymake.
+Describe placeholders of traces and remove links of suggestions."
   (seq-doseq (d diagnostics)
     (let ((message (plist-get d :message)))
       (when (stringp message)
-        (plist-put d :message (nael-eglot--describe-traces message))))))
+        (plist-put d :message (nael-eglot--clean-message message))))))
 
 (cl-defmethod eglot-handle-notification :after
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))

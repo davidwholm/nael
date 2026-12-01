@@ -45,6 +45,7 @@
 
 (defvar nael-loogle-history)
 (declare-function nael-loogle "nael-loogle" (query))
+(declare-function nael-apply-edits "nael-commands" (edits))
 
 (defgroup nael-infoview nil
   "Window showing goals and messages at point."
@@ -455,8 +456,11 @@ path.  Sub-terms have the `nael-subexprs' property, see
                            "")
                          (nael-infoview--goal-string goal))))
               ((plist-member embed :widget)
-               (render (plist-get (plist-get embed :widget) :alt)
-                       path counter depth))
+               (let* ((widget (plist-get embed :widget))
+                      (props (plist-get (plist-get widget :wi) :props)))
+                 (if (and (plist-get props :suggestion) (plist-get props :range))
+                     (nael-infoview--suggestion-button props)
+                   (render (plist-get widget :alt) path counter depth))))
               ((plist-member embed :trace)
                (trace (plist-get embed :trace)
                       (cons (cl-incf (car counter)) path)
@@ -514,6 +518,40 @@ path.  Sub-terms have the `nael-subexprs' property, see
            (put-text-property 0 1 'nael-trace-block t string)
            string)))
     (string-trim-right (render message nil (list 0) 0))))
+
+(defvar-keymap nael-infoview-suggestion-map
+  :doc "Keymap for the links that apply suggestions."
+  "<mouse-1>" #'nael-infoview-apply-suggestion
+  "RET" #'nael-infoview-apply-suggestion)
+
+(defun nael-infoview--suggestion-button (props)
+  "Return a link that applies the suggestion of widget PROPS."
+  (propertize (or (plist-get (plist-get props :acceptSuggestionProps) :linkText)
+                  "[apply]")
+              'face 'link
+              'mouse-face 'highlight
+              'nael-suggestion props
+              'keymap nael-infoview-suggestion-map
+              'help-echo "mouse-1 or RET: apply this suggestion"))
+
+(defun nael-infoview-apply-suggestion (&optional event)
+  "Apply the suggestion whose link is at point, or at EVENT."
+  (interactive (list last-nonmenu-event))
+  (when (mouse-event-p event)
+    (mouse-set-point event))
+  (let* ((props (or (get-text-property (point) 'nael-suggestion)
+                    (user-error "No suggestion here")))
+         (buffer (car nael-infoview--last-key))
+         (tick (nth 2 nael-infoview--last-key)))
+    (unless (buffer-live-p buffer)
+      (user-error "The Lean buffer is gone"))
+    (with-current-buffer buffer
+      (unless (eql tick (buffer-chars-modified-tick))
+        (setq nael-infoview--last-key nil)
+        (user-error "The file changed since; try again once the infoview refreshed"))
+      (nael-apply-edits (list (cons (plist-get props :range)
+                                    (plist-get props :suggestion)))))
+    (message "Applied %s" (plist-get props :suggestion))))
 
 (defun nael-infoview--fetch-lazy-trace (key ref)
   "Fetch the children of the trace identified by KEY, with server REF."

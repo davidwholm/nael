@@ -143,6 +143,19 @@ Commands such as @samp{#check}@comma{} @samp{#eval}@comma{} @samp{#print}@comma{
 These commands do not edit your file.  They copy it@comma{} up to the end of the current declaration@comma{} into a hidden scratch file @samp{.lake/nael/Scratch.lean} of the same project and append the command.  So everything in scope at point is available: imports@comma{} @samp{open}@comma{} namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file@comma{} so repeated commands are fast.  Short output goes to the echo area@comma{} longer output to the @samp{*Lean Output*} buffer.
 @end itemize
 
+Suggestions (“Try this”):
+
+@itemize
+@item
+Tactics such as @samp{exact?}@comma{} @samp{apply?}@comma{} @samp{simp?} and @samp{rw?} suggest what to write instead@comma{} e.g. “Try this: exact Nat.add@math{_comm} a b”.  The suggestion is shown inline at the end of the line.
+@item
+@samp{C-c C-s} (@code{nael-apply-suggestion}) applies the suggestion on the current line@comma{} or else in the current declaration; with several (“Try these”)@comma{} choose one with completion.  It also applies Lean's other quick fixes.
+@item
+In the infoview@comma{} @samp{RET} or a click on @samp{[apply]} applies that suggestion.
+@item
+@samp{M-x nael-apply-all-suggestions} applies every single-choice suggestion in the buffer at once@comma{} e.g. turning all @samp{simp?} into @samp{simp only [...]}@comma{} as one undoable change.
+@end itemize
+
 Searching theorems (via @uref{https://loogle.lean-lang.org, Loogle}):
 
 @itemize
@@ -396,6 +409,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} inaccessible hypotheses or let values.
+@item
+Add “Try this” support: @samp{C-c C-s} applies the suggestion at point@comma{} @samp{[apply]} links in the infoview apply theirs@comma{} @code{nael-apply-all-suggestions} applies all of them@comma{} and suggestions show cleanly inline and in Flymake.
 @item
 Add Loogle search (@samp{nael-loogle.el}): a results buffer that inserts names@comma{} opens documentation and copies@comma{} and completion that inserts the chosen name.
 @item

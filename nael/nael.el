@@ -1001,6 +1001,10 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Run a hash command in the context of point." t)
 (autoload 'nael-toggle-inline-messages "nael-commands"
   "Toggle the display of inline messages in the current buffer." t)
+(autoload 'nael-apply-suggestion "nael-commands"
+  "Apply a suggestion of the server, such as one of \"Try this\"." t)
+(autoload 'nael-apply-all-suggestions "nael-commands"
+  "Apply every \"Try this\" suggestion in the buffer." t)
 (autoload 'nael-loogle "nael-loogle"
   "Search Lean declarations with Loogle." t)
 (autoload 'nael-loogle-insert "nael-loogle"
@@ -1023,6 +1027,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-p" #'nael-print-axioms
   "C-c C-t" #'nael-check
   "C-c C-v" #'nael-eval
+  "C-c C-s" #'nael-apply-suggestion
   "C-c C-r" (if (fboundp 'refactor-rename) #'refactor-rename 'eglot-rename)
   "C-c C-x" #'nael-compile-file)
 
@@ -1040,6 +1045,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Reduce expression (#reduce)" nael-reduce]
     ["Axioms of declaration" nael-print-axioms]
     ["Run hash command" nael-run-command]
+    ["Apply suggestion (Try this)" nael-apply-suggestion]
+    ["Apply all suggestions in buffer" nael-apply-all-suggestions]
     ["Search declarations (Loogle)" nael-loogle]
     ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]

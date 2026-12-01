@@ -31,6 +31,7 @@
 (require 'nael-eglot)
 
 (declare-function eglot--signal-textDocument/didChange "eglot" ())
+(declare-function eglot--TextDocumentIdentifier "eglot" ())
 (defvar eglot--docver)
 
 ;;;; Inline messages:
@@ -68,7 +69,11 @@ friends), and 4 hint."
 
 (defun nael-inline--summary (message)
   "Return a one-line summary of MESSAGE."
-  (let* ((lines (split-string (string-trim message) "\n"))
+  (let* ((message (if (string-match-p "\\`Try th\\(?:is\\|ese\\):" message)
+                      ;; Put the suggestions on the line of their header.
+                      (replace-regexp-in-string "[ \t\n]+" " " message)
+                    message))
+         (lines (split-string (string-trim message) "\n"))
          (first (car lines)))
     (truncate-string-to-width
      (if (cdr lines) (concat first " …") first)
@@ -302,6 +307,119 @@ Default to the declaration at point.  A proof that depends on
   (interactive (list (nael--read-expression "#print axioms"
                                             (nael-current-defun-name))))
   (nael-run-command (concat "#print axioms " name)))
+
+
+;;;; Suggestions:
+
+;; Tactics such as exact?, apply?, simp? and rw? suggest what to write
+;; instead ("Try this: exact Nat.add_comm a b").  The server offers each
+;; suggestion as a code action, which these commands apply.
+
+(defun nael--quickfixes (beg end)
+  "Return the quick fixes that the server offers between BEG and END."
+  (eglot--signal-textDocument/didChange)
+  (let ((actions (jsonrpc-request
+                  (eglot-current-server) :textDocument/codeAction
+                  (list :textDocument (eglot--TextDocumentIdentifier)
+                        :range (eglot-region-range beg end)
+                        :context (list :diagnostics [])))))
+    (seq-filter (lambda (a) (equal (plist-get a :kind) "quickfix"))
+                (append actions nil))))
+
+(defun nael--suggestion-title (action)
+  "Return the title of ACTION without a \"Try this: \" prefix."
+  (string-remove-prefix "Try this: " (plist-get action :title)))
+
+;;;###autoload
+(defun nael-apply-suggestion ()
+  "Apply a suggestion of the server, such as one of \"Try this\".
+Offer the quick fixes on the current line, or else in the current
+declaration.  If there are several, choose one with completion."
+  (interactive)
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Suggestions need Eglot; start it with M-x eglot"))
+  (let* ((actions (or (nael--quickfixes (line-beginning-position)
+                                        (line-end-position))
+                      (save-excursion
+                        (let ((end (progn (nael-end-of-defun) (point)))
+                              (beg (progn (nael-beginning-of-defun) (point))))
+                          (nael--quickfixes beg end)))))
+         (action (cond
+                  ((null actions) (user-error "No suggestions here"))
+                  ((null (cdr actions)) (car actions))
+                  (t (let* ((table (mapcar (lambda (a)
+                                             (cons (nael--suggestion-title a) a))
+                                           actions))
+                            (choice (completing-read
+                                     "Apply suggestion: "
+                                     (lambda (string pred action)
+                                       (if (eq action 'metadata)
+                                           '(metadata (display-sort-function
+                                                       . identity))
+                                         (complete-with-action
+                                          action table string pred)))
+                                     nil t)))
+                       (cdr (assoc choice table)))))))
+    (eglot-execute (eglot-current-server) action)
+    (message "Applied %s" (nael--suggestion-title action))))
+
+(defun nael--edits-of (action)
+  "Return the text edits of ACTION for the current buffer.
+Each is a cons (RANGE . NEW-TEXT)."
+  (let* ((edit (plist-get action :edit))
+         (uri (eglot-path-to-uri buffer-file-name))
+         edits)
+    (seq-doseq (change (plist-get edit :documentChanges))
+      (when (equal (plist-get (plist-get change :textDocument) :uri) uri)
+        (seq-doseq (e (plist-get change :edits))
+          (push (cons (plist-get e :range) (plist-get e :newText)) edits))))
+    (nreverse edits)))
+
+(defun nael-apply-edits (edits)
+  "Apply EDITS, conses (RANGE . NEW-TEXT), to the current buffer.
+RANGE is an LSP range.  Edits are applied from the end of the buffer, so
+that the ranges of the others stay valid.  Return their number."
+  (let ((regions (mapcar (lambda (e)
+                           (cons (save-restriction
+                                   (widen)
+                                   (eglot-range-region (car e)))
+                                 (cdr e)))
+                         edits)))
+    (with-undo-amalgamate
+      (save-excursion
+        (save-restriction
+          (widen)
+          (dolist (r (sort regions (lambda (a b) (> (caar a) (caar b)))))
+            (goto-char (caar r))
+            (delete-region (caar r) (cdar r))
+            (insert (cdr r))))))
+    (length regions)))
+
+;;;###autoload
+(defun nael-apply-all-suggestions ()
+  "Apply every \"Try this\" suggestion in the buffer that has one choice.
+For example, replace each `simp?' by the `simp only' it suggests.
+Suggestions with several choices (\"Try these\") are left alone."
+  (interactive)
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Suggestions need Eglot; start it with M-x eglot"))
+  (let (edits)
+    (dolist (d nael-eglot-diagnostics)
+      (when (string-prefix-p "Try this:" (plist-get d :message))
+        (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d))
+                     (actions (seq-filter
+                               (lambda (a)
+                                 (string-prefix-p "Try this"
+                                                  (plist-get a :title)))
+                               (nael--quickfixes beg end))))
+          (when (= (length actions) 1)
+            (setq edits (append (nael--edits-of (car actions)) edits))))))
+    (cond
+     ((null edits) (message "No suggestions to apply"))
+     ((yes-or-no-p (format "Apply %d suggestion%s? " (length edits)
+                           (if (cdr edits) "s" "")))
+      (message "Applied %d suggestion%s" (nael-apply-edits edits)
+               (if (cdr edits) "s" ""))))))
 
 (provide 'nael-commands)
 

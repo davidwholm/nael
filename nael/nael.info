@@ -175,6 +175,21 @@ Language server (via Eglot):
      commands are fast.  Short output goes to the echo area, longer
      output to the ‘*Lean Output*’ buffer.
 
+   Suggestions (“Try this”):
+
+   • Tactics such as ‘exact?’, ‘apply?’, ‘simp?’ and ‘rw?’ suggest what
+     to write instead, e.g.  “Try this: exact Nat.add_comm a b”.  The
+     suggestion is shown inline at the end of the line.
+   • ‘C-c C-s’ (‘nael-apply-suggestion’) applies the suggestion on the
+     current line, or else in the current declaration; with several
+     (“Try these”), choose one with completion.  It also applies Lean's
+     other quick fixes.
+   • In the infoview, ‘RET’ or a click on ‘[apply]’ applies that
+     suggestion.
+   • ‘M-x nael-apply-all-suggestions’ applies every single-choice
+     suggestion in the buffer at once, e.g.  turning all ‘simp?’ into
+     ‘simp only [...]’, as one undoable change.
+
    Searching theorems (via Loogle (https://loogle.lean-lang.org)):
 
    • ‘C-c C-l’ (‘nael-loogle’) searches Lean's libraries and Mathlib.
@@ -476,6 +491,10 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      alive and reconnected after the server restarts the file.
    • Add hypothesis filters to the infoview: hide instances, types,
      inaccessible hypotheses or let values.
+   • Add “Try this” support: ‘C-c C-s’ applies the suggestion at point,
+     ‘[apply]’ links in the infoview apply theirs,
+     ‘nael-apply-all-suggestions’ applies all of them, and suggestions
+     show cleanly inline and in Flymake.
    • Add Loogle search (‘nael-loogle.el’): a results buffer that inserts
      names, opens documentation and copies, and completion that inserts
      the chosen name.
@@ -579,23 +598,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration10913
-Node: Installation12940
-Node: Installation of this Fork13159
-Node: Installation from Melpa13752
-Node: Installation from Sources14832
-Node: Manual Installation15063
-Node: Installation via package-vc15874
-Ref: Installation via package-vc-selected-packages16547
-Ref: Installation via use-package vc17409
-Node: Changelog18055
-Node: Version 090 (unreleased fork)18566
-Node: Version 082 from 2026-02-2221629
-Node: Version 080 from 2026-12-1622027
-Node: Version 070 from 2025-12-1522672
-Node: Version 062 from 2025-11-3023271
-Node: Version 060 from 2025-11-3023624
-Node: License and Maintenance24722
+Node: Configuration11707
+Node: Installation13734
+Node: Installation of this Fork13953
+Node: Installation from Melpa14546
+Node: Installation from Sources15626
+Node: Manual Installation15857
+Node: Installation via package-vc16668
+Ref: Installation via package-vc-selected-packages17341
+Ref: Installation via use-package vc18203
+Node: Changelog18849
+Node: Version 090 (unreleased fork)19360
+Node: Version 082 from 2026-02-2222676
+Node: Version 080 from 2026-12-1623074
+Node: Version 070 from 2025-12-1523719
+Node: Version 062 from 2025-11-3024318
+Node: Version 060 from 2025-11-3024671
+Node: License and Maintenance25769
 
 End Tag Table
 

@@ -764,6 +764,69 @@ def c := 3"
       (nael-loogle-insert "Nat.add_comm"))
     (should (equal (buffer-string) "example := Nat.add_comm'"))))
 
+;;;; Suggestions:
+
+(ert-deftest nael-test-apply-edits ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (with-temp-buffer
+    (buffer-enable-undo)
+    (insert "by\n  exact?\n  simp?\n")
+    (undo-boundary)
+    (should (= 2 (nael-apply-edits
+                  (list (cons '(:start (:line 1 :character 2) :end (:line 1 :character 8))
+                              "exact h")
+                        (cons '(:start (:line 2 :character 2) :end (:line 2 :character 7))
+                              "simp only [foo]")))))
+    (should (equal (buffer-string) "by\n  exact h\n  simp only [foo]\n"))
+    ;; Both edits are undone at once.
+    (undo-boundary)
+    (primitive-undo 1 (cdr buffer-undo-list))
+    (should (equal (buffer-string) "by\n  exact?\n  simp?\n"))))
+
+(ert-deftest nael-test-suggestion-messages ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (should (equal (nael-inline--summary "Try this:\n  exact Nat.add_comm a b")
+                 "Try this: exact Nat.add_comm a b"))
+  (should (equal (nael-inline--summary "first\nsecond") "first …"))
+  (should (equal (nael-eglot--clean-message "Try this:\n  [apply] simp only [foo]")
+                 "Try this:\n  simp only [foo]")))
+
+(ert-deftest nael-test-infoview-suggestion ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (require 'nael-commands)
+  (clrhash nael-infoview--trace-states)
+  (nael-test-with-buffer "example : True := by\n  exact?\n"
+    (setq nael-eglot-diagnostics nil)
+    (let* ((src (current-buffer))
+           (props '(:suggestion "trivial"
+                    :range (:start (:line 1 :character 2) :end (:line 1 :character 8))
+                    :acceptSuggestionProps (:linkText "[apply]")))
+           (message (list :append
+                          (vector '(:tag [(:expr (:text "Try this:\n  ")) (:text "")])
+                                  (list :tag (vector (list :widget
+                                                           (list :wi (list :props props)
+                                                                 :alt '(:text "[apply]")))
+                                                     '(:text "")))
+                                  '(:tag [(:expr (:text " trivial")) (:text "")]))))
+           (diagnostic (list :range '(:start (:line 1 :character 2)
+                                      :end (:line 1 :character 8))
+                             :severity 3 :message message)))
+      (setq nael-infoview--last-key (list src 25 (buffer-chars-modified-tick)))
+      (nael-infoview--render src 25 nil nil (vector diagnostic))
+      (with-current-buffer nael-infoview-buffer-name
+        (should (string-match-p "Try this:\n      \\[apply\\] trivial" (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "[apply")
+        (should (get-text-property (point) 'nael-suggestion))
+        (nael-infoview-apply-suggestion))
+      (should (equal (buffer-string) "example : True := by\n  trivial\n"))
+      ;; A stale link is refused.
+      (with-current-buffer nael-infoview-buffer-name
+        (should-error (nael-infoview-apply-suggestion) :type 'user-error)))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
