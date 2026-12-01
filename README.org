@@ -64,7 +64,7 @@ Infoview:
 - Messages are interactive too, both those at point and all messages of the file: their terms show their types like goals do, and traces (e.g. from ~set_option trace.Meta.synthInstance true in~) are trees you expand and collapse with =RET= or a click on =▶=.  Expanded traces stay expanded as the infoview refreshes.  All messages are fetched again only when the file or its diagnostics change.  In Flymake and inline messages, traces are summarized as “N trace messages”.
 - Goal diffs: with point after a tactic, the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic, the parts that it will change are highlighted in red.
 - Goal markers: with point after a tactic, goals it created are marked “new”, and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic, the goals it will close are marked “solved by this tactic”, and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line, so a line with several tactics counts as one.
-- Goal history: =l= goes back through the goal states the infoview showed, =r= forward again, and =h= picks one with completion, labelled with its file, line, goal count and time.  A past state is a snapshot of the text, so its terms are no longer interactive.  Moving in the source or typing =g= returns to the live view; refreshes at the same position, e.g. new diagnostics, do not.
+- Goal history: when an edit changes the goals, the infoview keeps the state it replaced, so =l= shows the goals before your last edit, e.g. what =simp= started from, and =l= again the ones before that.  =l= and =r= stay within the current declaration; =h= picks any state with completion, labelled with its source line, goal count, file and time.  Point movement records nothing, and states shown less than =nael-infoview-history-min-time= seconds, e.g. while typing, are left out.  A past state is a snapshot of the text, so its terms are no longer interactive.  Moving in the source or typing =g= returns to the live view.
 
 Documentation:
 
@@ -248,7 +248,7 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Add integration tests that run against a real Lean server (=make integration=).
 - Add =make check=, which compiles all libraries without warnings and runs the tests in batch mode (=test/nael-batch.el=).
 - Add =o= in the infoview to open the online documentation of the selected sub-term.
-- Add a goal history to the infoview: =l= and =r= go back and forward through the goal states shown, =h= chooses one.
+- Add a goal history to the infoview: it keeps the goal states that edits replaced; =l= and =r= go back and forward within the current declaration, =h= chooses any.
 - Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 - Bind the call hierarchy to =C-c C-j= and label the unnamed uses that Lean reports with their source line.
 - Add ~nael-browse-docs~ (=C-c C-f=): the Mathlib documentation of the declaration at point, of an import, or of a declaration named and found with Loogle.

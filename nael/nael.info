@@ -203,12 +203,16 @@ Language server (via Eglot):
      close are marked “solved by this tactic”, and a goal it will split
      is marked “split into N goals”.  Nael compares the goals at both
      ends of the line, so a line with several tactics counts as one.
-   • Goal history: ‘l’ goes back through the goal states the infoview
-     showed, ‘r’ forward again, and ‘h’ picks one with completion,
-     labelled with its file, line, goal count and time.  A past state is
-     a snapshot of the text, so its terms are no longer interactive.
-     Moving in the source or typing ‘g’ returns to the live view;
-     refreshes at the same position, e.g.  new diagnostics, do not.
+   • Goal history: when an edit changes the goals, the infoview keeps
+     the state it replaced, so ‘l’ shows the goals before your last
+     edit, e.g.  what ‘simp’ started from, and ‘l’ again the ones before
+     that.  ‘l’ and ‘r’ stay within the current declaration; ‘h’ picks
+     any state with completion, labelled with its source line, goal
+     count, file and time.  Point movement records nothing, and states
+     shown less than ‘nael-infoview-history-min-time’ seconds, e.g.
+     while typing, are left out.  A past state is a snapshot of the
+     text, so its terms are no longer interactive.  Moving in the source
+     or typing ‘g’ returns to the live view.
 
    Documentation:
 
@@ -614,8 +618,9 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      runs the tests in batch mode (‘test/nael-batch.el’).
    • Add ‘o’ in the infoview to open the online documentation of the
      selected sub-term.
-   • Add a goal history to the infoview: ‘l’ and ‘r’ go back and forward
-     through the goal states shown, ‘h’ chooses one.
+   • Add a goal history to the infoview: it keeps the goal states that
+     edits replaced; ‘l’ and ‘r’ go back and forward within the current
+     declaration, ‘h’ chooses any.
    • Make the infoview's “All messages” interactive like the messages at
      point: terms show their types and traces are expandable trees.
      They are cached until the file or its diagnostics change.
@@ -762,17 +767,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration21751
-Node: Installation25508
-Node: Development26567
-Node: Changelog28247
-Node: Version 090 (unreleased)28743
-Node: Version 082 from 2026-02-2235627
-Node: Version 080 from 2026-12-1636020
-Node: Version 070 from 2025-12-1536665
-Node: Version 062 from 2025-11-3037264
-Node: Version 060 from 2025-11-3037617
-Node: License and Credits38715
+Node: Configuration22029
+Node: Installation25786
+Node: Development26845
+Node: Changelog28525
+Node: Version 090 (unreleased)29021
+Node: Version 082 from 2026-02-2235957
+Node: Version 080 from 2026-12-1636350
+Node: Version 070 from 2025-12-1536995
+Node: Version 062 from 2025-11-3037594
+Node: Version 060 from 2025-11-3037947
+Node: License and Credits39045
 
 End Tag Table
 

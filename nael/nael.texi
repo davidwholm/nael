@@ -141,7 +141,7 @@ Goal diffs: with point after a tactic@comma{} the parts of the goals that it cha
 @item
 Goal markers: with point after a tactic@comma{} goals it created are marked “new”@comma{} and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic@comma{} the goals it will close are marked “solved by this tactic”@comma{} and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line@comma{} so a line with several tactics counts as one.
 @item
-Goal history: @samp{l} goes back through the goal states the infoview showed@comma{} @samp{r} forward again@comma{} and @samp{h} picks one with completion@comma{} labelled with its file@comma{} line@comma{} goal count and time.  A past state is a snapshot of the text@comma{} so its terms are no longer interactive.  Moving in the source or typing @samp{g} returns to the live view; refreshes at the same position@comma{} e.g. new diagnostics@comma{} do not.
+Goal history: when an edit changes the goals@comma{} the infoview keeps the state it replaced@comma{} so @samp{l} shows the goals before your last edit@comma{} e.g. what @samp{simp} started from@comma{} and @samp{l} again the ones before that.  @samp{l} and @samp{r} stay within the current declaration; @samp{h} picks any state with completion@comma{} labelled with its source line@comma{} goal count@comma{} file and time.  Point movement records nothing@comma{} and states shown less than @samp{nael-infoview-history-min-time} seconds@comma{} e.g. while typing@comma{} are left out.  A past state is a snapshot of the text@comma{} so its terms are no longer interactive.  Moving in the source or typing @samp{g} returns to the live view.
 @end itemize
 
 Documentation:
@@ -450,7 +450,7 @@ Add @samp{make check}@comma{} which compiles all libraries without warnings and 
 @item
 Add @samp{o} in the infoview to open the online documentation of the selected sub-term.
 @item
-Add a goal history to the infoview: @samp{l} and @samp{r} go back and forward through the goal states shown@comma{} @samp{h} chooses one.
+Add a goal history to the infoview: it keeps the goal states that edits replaced; @samp{l} and @samp{r} go back and forward within the current declaration@comma{} @samp{h} chooses any.
 @item
 Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 @item

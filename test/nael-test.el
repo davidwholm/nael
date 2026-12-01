@@ -1656,44 +1656,70 @@ def after := 1
 (ert-deftest nael-test-infoview-history ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)
-  (nael-test-with-buffer "example : A := by\n  sorry\n"
+  (nael-test-with-buffer "theorem t1 : A := by\n  sorry\n\ntheorem t2 : A := by\n  sorry\n"
     (setq nael-eglot-diagnostics nil)
-    (let ((src (current-buffer))
-          (nael-infoview--history nil)
-          (nael-infoview--history-index nil)
-          (nael-infoview--history-key nil)
-          (nael-infoview--solved 0)
-          (nael-infoview--last-key '(a))
-          (nael-infoview-history-size 3)
-          (text (lambda ()
-                  (with-current-buffer nael-infoview-buffer-name
-                    (string-trim (buffer-substring-no-properties (point-min) (point-max)))))))
-      (nael-infoview--render src 20 ["⊢ A"] nil)
-      (nael-infoview--render src 20 ["⊢ A"] nil)
+    (let* ((src (current-buffer))
+           (p1 (save-excursion (goto-char (point-min)) (forward-line 1) (point)))
+           (p2 (save-excursion (goto-char (point-min)) (forward-line 4) (point)))
+           (nael-infoview--history nil)
+           (nael-infoview--pending nil)
+           (nael-infoview--history-index nil)
+           (nael-infoview--history-key nil)
+           (nael-infoview--solved 0)
+           (nael-infoview--last-key '(a))
+           (nael-infoview-history-size 3)
+           (nael-infoview-history-min-time 0)
+           (edit (lambda () (with-current-buffer src
+                              (save-excursion (goto-char (point-max)) (insert " ")))))
+           (text (lambda ()
+                   (with-current-buffer nael-infoview-buffer-name
+                     (string-trim (buffer-substring-no-properties (point-min) (point-max)))))))
+      ;; Moving point records nothing.
+      (nael-infoview--render src p1 ["⊢ A"] nil)
+      (nael-infoview--render src p2 ["⊢ X"] nil)
+      (nael-infoview--render src p1 ["⊢ A"] nil)
+      (should-not nael-infoview--history)
+      ;; An edit that changes the goals records the state it replaced.
+      (funcall edit)
+      (nael-infoview--render src p1 ["⊢ A"] nil)
+      (should-not nael-infoview--history)
+      (nael-infoview--render src p1 ["⊢ B" "⊢ C"] nil)
       (should (= (length nael-infoview--history) 1))
-      (nael-infoview--render src 20 ["⊢ B" "⊢ C"] nil)
-      (should (equal (mapcar #'nael-infoview--history-label nael-infoview--history)
-                     (list (format "%s:2  2 goals  %s" (buffer-name src)
-                                   (format-time-string "%H:%M:%S"
-                                                       (plist-get (car nael-infoview--history) :time)))
-                           (format "%s:2  1 goal  %s" (buffer-name src)
-                                   (format-time-string "%H:%M:%S"
-                                                       (plist-get (cadr nael-infoview--history) :time))))))
-      ;; Back from the live state, which is recorded, to the one before.
+      (should (string-match-p "\\`sorry +1 goal  "
+                             (nael-infoview--history-label (car nael-infoview--history))))
+      (should (equal (plist-get (car nael-infoview--history) :decl) "t1"))
+      ;; Briefly shown states are left out.
+      (let ((nael-infoview-history-min-time 60))
+        (funcall edit)
+        (nael-infoview--render src p1 ["⊢ D"] nil))
+      (should (= (length nael-infoview--history) 1))
+      (funcall edit)
+      (nael-infoview--render src p1 ["⊢ E"] nil)
+      (should (= (length nael-infoview--history) 2))
+      ;; A state of the other declaration.
+      (nael-infoview--render src p2 ["⊢ X"] nil)
+      (funcall edit)
+      (nael-infoview--render src p2 ["⊢ Y"] nil)
+      (should (= (length nael-infoview--history) 3))
+      ;; Back, within the declaration of t1, skipping that of t2.
+      (nael-infoview--render src p1 ["⊢ E"] nil)
       (nael-infoview-history-back)
       (should (= nael-infoview--history-index 1))
+      (should (string-search "⊢ D" (funcall text)))
+      (nael-infoview-history-back)
+      (should (= nael-infoview--history-index 2))
       (should (string-search "⊢ A" (funcall text)))
       (should-error (nael-infoview-history-back) :type 'user-error)
       ;; A refresh for the same source keeps the history in view.
       (nael-infoview--maybe-leave-history)
-      (nael-infoview--render src 20 ["⊢ D"] nil)
+      (nael-infoview--render src p1 ["⊢ E"] nil)
       (should (string-search "⊢ A" (funcall text)))
       ;; Forward, past the newest state, is live again.
       (nael-infoview-history-forward)
-      (should (= nael-infoview--history-index 0))
+      (should (= nael-infoview--history-index 1))
       (nael-infoview-history-forward)
       (should-not nael-infoview--history-index)
-      (should (string-search "⊢ D" (funcall text)))
+      (should (string-search "⊢ E" (funcall text)))
       (should-error (nael-infoview-history-forward) :type 'user-error)
       ;; A change of the source leaves the history.
       (nael-infoview-history-back)
@@ -1701,7 +1727,8 @@ def after := 1
       (nael-infoview--maybe-leave-history)
       (should-not nael-infoview--history-index)
       ;; The size is limited.
-      (nael-infoview--render src 20 ["⊢ E"] nil)
+      (funcall edit)
+      (nael-infoview--render src p1 ["⊢ F"] nil)
       (should (= (length nael-infoview--history) 3))
       ;; Kept states have no references to the server.
       (should-not (text-property-not-all
