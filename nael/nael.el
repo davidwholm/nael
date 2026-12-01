@@ -1090,7 +1090,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-n" #'nael-step-forward
   "C-c C-w" #'nael-list-problems
   "C-c C-f" #'nael-browse-docs
-  "C-c C-j" #'eglot-show-call-hierarchy
+  "C-c C-j" 'eglot-show-call-hierarchy
   "C-c C-S-n" #'nael-step-backward
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
