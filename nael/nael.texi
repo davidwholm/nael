@@ -127,7 +127,7 @@ Infoview:
 @item
 @samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.  The section of all messages starts folded@comma{} its heading counting them@comma{} e.g. @samp{All messages (1 error@comma{} 2 warnings)}; @samp{TAB} on the heading unfolds it@comma{} and it stays unfolded.
 @item
-In the infoview@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{p} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
+In the infoview@comma{} @samp{n} and @samp{p} move between sections@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{P} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
 @item
 In the infoview@comma{} resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 @item
@@ -435,6 +435,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+In the infoview@comma{} @samp{p} moves to the previous section@comma{} like @samp{n} to the next; pinning moves to @samp{P}.
 @item
 Indentation: after a blank line@comma{} a new line starts at the top level instead of continuing the declaration above; below a comment@comma{} it aligns with the comment.
 @item

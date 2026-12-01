@@ -18,8 +18,9 @@
 ;; - all messages of the file, which you can visit with RET.
 ;;
 ;; Toggle it with `nael-infoview' (C-c C-i in `nael-mode').  In the
-;; infoview, TAB folds sections, RET visits a message, `p' pins the
-;; view to the current position, and `g' refreshes.
+;; infoview, `n' and `p' move between sections, TAB folds them, RET
+;; visits a message, `P' pins the view to the current position, and `g'
+;; refreshes.
 ;;
 ;; Goals are interactive, like in VS Code (see `nael-infoview-interactive'):
 ;; with point on a sub-term of a goal, ElDoc shows its type and
@@ -239,8 +240,9 @@ and :time.")
   :doc "Keymap for `nael-infoview-mode'."
   :parent special-mode-map
   "g" #'nael-infoview-refresh
-  "p" #'nael-infoview-pin
+  "P" #'nael-infoview-pin
   "n" #'outline-next-heading
+  "p" #'outline-previous-heading
   "TAB" #'outline-cycle
   "<backtab>" #'outline-cycle-buffer
   "RET" #'nael-infoview-visit

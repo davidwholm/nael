@@ -1482,6 +1482,12 @@ def after := 1
           (should (get-text-property 0 'nael-test (plist-get (car items) :name))))
       (delete-file file))))
 
+(ert-deftest nael-test-infoview-keys ()
+  (require 'nael-infoview)
+  (should (eq (keymap-lookup nael-infoview-mode-map "n") #'outline-next-heading))
+  (should (eq (keymap-lookup nael-infoview-mode-map "p") #'outline-previous-heading))
+  (should (eq (keymap-lookup nael-infoview-mode-map "P") #'nael-infoview-pin)))
+
 ;;;; Quieter defaults:
 
 (ert-deftest nael-test-infoview-fold-all-messages ()

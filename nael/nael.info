@@ -166,10 +166,10 @@ Language server (via Eglot):
      of the file.  The section of all messages starts folded, its
      heading counting them, e.g.  ‘All messages (1 error, 2 warnings)’;
      ‘TAB’ on the heading unfolds it, and it stays unfolded.
-   • In the infoview, ‘TAB’ folds a section, ‘RET’ visits the message at
-     point, ‘p’ (‘nael-infoview-pin’) pins the view to the current
-     position while you edit elsewhere, ‘g’ refreshes, and ‘q’ closes
-     it.
+   • In the infoview, ‘n’ and ‘p’ move between sections, ‘TAB’ folds a
+     section, ‘RET’ visits the message at point, ‘P’
+     (‘nael-infoview-pin’) pins the view to the current position while
+     you edit elsewhere, ‘g’ refreshes, and ‘q’ closes it.
    • In the infoview, resting the mouse on a sub-term of a goal or
      message highlights it and shows its type and documentation in a
      tooltip.
@@ -596,6 +596,8 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • In the infoview, ‘p’ moves to the previous section, like ‘n’ to the
+     next; pinning moves to ‘P’.
    • Indentation: after a blank line, a new line starts at the top level
      instead of continuing the declaration above; below a comment, it
      aligns with the comment.
@@ -760,17 +762,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration21708
-Node: Installation25465
-Node: Development26524
-Node: Changelog28204
-Node: Version 090 (unreleased)28700
-Node: Version 082 from 2026-02-2235464
-Node: Version 080 from 2026-12-1635857
-Node: Version 070 from 2025-12-1536502
-Node: Version 062 from 2025-11-3037101
-Node: Version 060 from 2025-11-3037454
-Node: License and Credits38552
+Node: Configuration21751
+Node: Installation25508
+Node: Development26567
+Node: Changelog28247
+Node: Version 090 (unreleased)28743
+Node: Version 082 from 2026-02-2235627
+Node: Version 080 from 2026-12-1636020
+Node: Version 070 from 2025-12-1536665
+Node: Version 062 from 2025-11-3037264
+Node: Version 060 from 2025-11-3037617
+Node: License and Credits38715
 
 End Tag Table
 
