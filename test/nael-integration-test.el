@@ -13,8 +13,8 @@
 ;; They need `lean' (from elan) in `exec-path' and are skipped
 ;; otherwise.  The project uses the toolchain of that `lean', or the one
 ;; NAEL_LEAN_TOOLCHAIN names, e.g. "leanprover/lean4:v4.36.0".  All
-;; tests share one server, which `nael-integration-shutdown' stops and
-;; `kill-emacs-hook' stops in batch mode.  Run them with
+;; tests share one server, which `nael-integration-shutdown' stops, as does
+;; exiting Emacs.  Run them with
 ;; `make integration'.
 
 ;;; Code:
@@ -127,8 +127,10 @@ Skip the test if Lean is not installed."
     (nael-integration-shutdown)
     (nael-integration--start)))
 
-(defun nael-integration-shutdown ()
-  "Stop the test server and delete the test project."
+(defun nael-integration-shutdown (&optional exiting)
+  "Stop the test server and delete the test project.
+If EXITING, as when Emacs exits, kill the server's process instead of
+asking it to shut down, which Emacs could not wait for."
   (interactive)
   (when nael-integration--dir
     (let ((dir nael-integration--dir))
@@ -137,7 +139,10 @@ Skip the test if Lean is not installed."
       (dolist (server (seq-uniq (apply #'append
                                        (hash-table-values eglot--servers-by-project))))
         (when (file-equal-p (project-root (eglot--project server)) dir)
-          (ignore-errors (eglot-shutdown server nil 5))))
+          (ignore-errors
+            (if exiting
+                (delete-process (jsonrpc--process server))
+              (eglot-shutdown server nil 5)))))
       (dolist (buffer (buffer-list))
         (let ((file (buffer-file-name buffer)))
           (when (and file (string-prefix-p dir (file-truename file)))
@@ -145,7 +150,11 @@ Skip the test if Lean is not installed."
             (kill-buffer buffer))))
       (delete-directory dir t))))
 
-(add-hook 'kill-emacs-hook #'nael-integration-shutdown)
+(defun nael-integration--on-exit ()
+  "Stop the test server as Emacs exits."
+  (nael-integration-shutdown t))
+
+(add-hook 'kill-emacs-hook #'nael-integration--on-exit)
 
 ;;;; Helpers:
 
