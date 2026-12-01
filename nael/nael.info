@@ -176,6 +176,18 @@ Language server (via Eglot):
      is marked “split into N goals”.  Nael compares the goals at both
      ends of the line, so a line with several tactics counts as one.
 
+   Sorries and errors:
+
+   • ‘C-c C-w’ (‘nael-list-problems’) lists what is left to do in the
+     project: every ‘sorry’ and ‘admit’ in its Lean files, with the
+     declaration it is in, and the errors and warnings of the files open
+     in Emacs.  Sorries are found in all files, open or not, and in
+     unsaved changes; for the errors of the other files, build with ‘C-c
+     C-b’.
+   • In the list, ‘n’ and ‘p’ move between entries, ‘RET’ visits one,
+     and ‘g’ refreshes it; ‘M-g n’ and ‘M-g p’ step through the entries
+     from anywhere.
+
    Stepping through proofs:
 
    • ‘C-c C-n’ (‘nael-step-forward’) moves point to the end of the next
@@ -348,6 +360,9 @@ Notable ones:
    • ‘nael-eglot-server-command’: the server command, if the automatic
      choice does not suit you.
    • ‘nael-eglot-show-progress’ and ‘nael-eglot-semantic-tokens’.
+   • ‘nael-problems-show-warnings’: whether the problem list includes
+     warnings (default ‘t’), and ‘nael-problems-ignored-directories’:
+     directories not searched for sorries.
    • ‘nael-eglot-mode-line-goals’: whether the mode line shows the
      number of goals at point (default ‘t’), and
      ‘nael-eglot-mode-line-goals-delay’: the idle time before it updates
@@ -587,6 +602,8 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add a list of the sorries and errors of the project
+     (‘nael-problems.el’, ‘C-c C-w’), navigable like compilation errors.
    • Show the number of goals at point in the mode line, with the goals
      on hover and the infoview on click.
    • Add proof stepping (‘nael-step.el’): ‘C-c C-n’ and then ‘n’, ‘p’,
@@ -723,23 +740,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration16881
-Node: Installation19697
-Node: Installation of this Fork19916
-Node: Installation from Melpa20509
-Node: Installation from Sources21589
-Node: Manual Installation21820
-Node: Installation via package-vc22631
-Ref: Installation via package-vc-selected-packages23304
-Ref: Installation via use-package vc24166
-Node: Changelog24812
-Node: Version 090 (unreleased fork)25323
-Node: Version 082 from 2026-02-2230358
-Node: Version 080 from 2026-12-1630756
-Node: Version 070 from 2025-12-1531401
-Node: Version 062 from 2025-11-3032000
-Node: Version 060 from 2025-11-3032353
-Node: License and Maintenance33451
+Node: Configuration17479
+Node: Installation20492
+Node: Installation of this Fork20711
+Node: Installation from Melpa21304
+Node: Installation from Sources22384
+Node: Manual Installation22615
+Node: Installation via package-vc23426
+Ref: Installation via package-vc-selected-packages24099
+Ref: Installation via use-package vc24961
+Node: Changelog25607
+Node: Version 090 (unreleased fork)26118
+Node: Version 082 from 2026-02-2231293
+Node: Version 080 from 2026-12-1631691
+Node: Version 070 from 2025-12-1532336
+Node: Version 062 from 2025-11-3032935
+Node: Version 060 from 2025-11-3033288
+Node: License and Maintenance34386
 
 End Tag Table
 

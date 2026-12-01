@@ -56,6 +56,11 @@ Infoview:
 - Goal diffs: with point after a tactic, the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic, the parts that it will change are highlighted in red.
 - Goal markers: with point after a tactic, goals it created are marked “new”, and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic, the goals it will close are marked “solved by this tactic”, and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line, so a line with several tactics counts as one.
 
+Sorries and errors:
+
+- =C-c C-w= (~nael-list-problems~) lists what is left to do in the project: every =sorry= and =admit= in its Lean files, with the declaration it is in, and the errors and warnings of the files open in Emacs.  Sorries are found in all files, open or not, and in unsaved changes; for the errors of the other files, build with =C-c C-b=.
+- In the list, =n= and =p= move between entries, =RET= visits one, and =g= refreshes it; =M-g n= and =M-g p= step through the entries from anywhere.
+
 Stepping through proofs:
 
 - =C-c C-n= (~nael-step-forward~) moves point to the end of the next tactic, so the infoview shows the goals after it: what it changed, which goals are new and how many it solved.  Then =n= and =p= step on forward and backward, and =<= and =>= go to the start and end of the proof, until you type another key.  =C-c C-S-n= (~nael-step-backward~) starts backward.
@@ -132,6 +137,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-indent-offset~ and ~nael-signature-indent-offset~: indentation widths (2 and 4, per the Mathlib style guide).
 - ~nael-eglot-server-command~: the server command, if the automatic choice does not suit you.
 - ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
+- ~nael-problems-show-warnings~: whether the problem list includes warnings (default ~t~), and ~nael-problems-ignored-directories~: directories not searched for sorries.
 - ~nael-eglot-mode-line-goals~: whether the mode line shows the number of goals at point (default ~t~), and ~nael-eglot-mode-line-goals-delay~: the idle time before it updates after an edit.
 - ~nael-eglot-restart-on-stale-dependency~: whether to restart files with outdated imports automatically, once they are displayed (default ~nil~: show =↻imports= in the mode line).
 - ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
@@ -260,6 +266,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Add a list of the sorries and errors of the project (=nael-problems.el=, =C-c C-w=), navigable like compilation errors.
 - Show the number of goals at point in the mode line, with the goals on hover and the infoview on click.
 - Add proof stepping (=nael-step.el=): =C-c C-n= and then =n=, =p=, =<= and =>= move through the tactics of proofs while the infoview shows each state.
 - Detect outdated imports per file from the server's diagnostic (Lean no longer sends =$/lean/staleDependency=): show a clickable =↻imports= in the mode line, name the restart key in the message, and optionally restart each affected file when it is displayed.

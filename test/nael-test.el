@@ -1303,6 +1303,49 @@ theorem short : 1 + 1 = 2 := by decide
       (let ((nael-eglot-mode-line-goals nil))
         (should-not (nael-eglot--goals-mode-line))))))
 
+;;;; Problem lists:
+
+(ert-deftest nael-test-problems ()
+  (require 'nael-problems)
+  (let* ((root (file-name-as-directory (make-temp-file "nael-problems" t)))
+         (write (lambda (file text)
+                  (let ((file (expand-file-name file root)))
+                    (make-directory (file-name-directory file) t)
+                    (with-temp-file file (insert text))))))
+    (unwind-protect
+        (progn
+          (funcall write "Proj/A.lean"
+                   (concat "-- sorry in a comment\n"
+                           "def s : String := \"sorry\"\n"
+                           "theorem t : True := by\n  sorry\n"
+                           "/- sorry -/\n"
+                           "example : 1 = 1 := by admit\n"))
+          (funcall write "Proj/B.lean" "def x := 1\n")
+          (funcall write ".lake/packages/dep/Dep.lean" "theorem d : True := sorry\n")
+          (let ((problems (nael-problems-collect root)))
+            (should (equal (mapcar (lambda (p) (list (file-relative-name (nth 0 p) (file-truename root))
+                                                     (nth 1 p) (nth 2 p) (nth 3 p)))
+                                   problems)
+                           '(("Proj/A.lean" 4 2 sorry) ("Proj/A.lean" 6 22 sorry))))
+            (should (equal (nth 4 (car problems)) "sorry in t"))
+            (should (equal (nael-problems--summary problems)
+                           "0 errors, 2 sorries, 0 warnings"))
+            (with-temp-buffer
+              (nael-problems-mode)
+              (nael-problems--render root problems)
+              (should (string-search "Proj/A.lean:4:2: warning: sorry in t\n"
+                                     (buffer-string)))
+              (compilation--ensure-parse (point-max))
+              (goto-char (point-min))
+              (search-forward "A.lean:6")
+              (let ((loc (compilation--message->loc
+                          (get-text-property (line-beginning-position)
+                                             'compilation-message))))
+                (should (equal (list (compilation--loc->line loc)
+                                     (compilation--loc->col loc))
+                               '(6 22)))))))
+      (delete-directory root t))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

@@ -1044,6 +1044,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Apply a suggestion of the server, such as one of \"Try this\"." t)
 (autoload 'nael-apply-all-suggestions "nael-commands"
   "Apply every \"Try this\" suggestion in the buffer." t)
+(autoload 'nael-list-problems "nael-problems"
+  "List the sorries and errors of the current Lean project." t)
 (autoload 'nael-step-forward "nael-step"
   "Move to the end of the next tactic." t)
 (autoload 'nael-step-backward "nael-step"
@@ -1084,6 +1086,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-l" #'nael-loogle
   "C-c C-m" #'nael-add-import
   "C-c C-n" #'nael-step-forward
+  "C-c C-w" #'nael-list-problems
   "C-c C-S-n" #'nael-step-backward
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
@@ -1100,6 +1103,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Start language server" eglot]
     ["Restart file (reload imports)" nael-restart-file]
     "---"
+    ["List sorries and errors" nael-list-problems]
     ["Next tactic step" nael-step-forward]
     ["Previous tactic step" nael-step-backward]
     ["Start of proof" nael-step-first]
