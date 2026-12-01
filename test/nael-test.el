@@ -1014,6 +1014,78 @@ def c := 3"
       (forward-line 1)
       (should-not (nael-infoview--other-side src (point))))))
 
+;;;; Hover tooltips:
+
+(ert-deftest nael-test-hover ()
+  (require 'nael-hover)
+  (let ((nael-hover-tooltips t)
+        (nael-hover--check-mouse nil)
+        (nael-hover-delay 0.01)
+        (shown nil))
+    (nael-test-with-buffer "theorem foo : True := trivial\n"
+      (should nael-hover-mode)
+      (should (eq nael-hover-function #'nael-hover-lean))
+      ;; The overlay grows with text inserted at either end.
+      (goto-char (point-min))
+      (insert "-- a\n")
+      (goto-char (point-max))
+      (insert "#check foo")
+      (should (= (overlay-start nael-hover--overlay) (point-min)))
+      (should (= (overlay-end nael-hover--overlay) (point-max)))
+      ;; Other `help-echo' texts are passed on.
+      (put-text-property 1 3 'help-echo "comment")
+      (should (equal (nael-hover--help-echo nil nael-hover--overlay 1) "comment"))
+      (nael-hover-hide)
+      ;; Whitespace has no tooltip, words do.
+      (cl-letf (((symbol-function 'tooltip-show)
+                 (lambda (text &rest _) (push text shown)))
+                ((symbol-function 'tooltip-hide) #'ignore)
+                (tooltip-mode t)
+                ((symbol-function 'display-graphic-p) (lambda (&rest _) t)))
+        (setq-local nael-hover-function
+                    (lambda (pos callback)
+                      (funcall callback (format "at %d " pos) pos (+ pos 3))
+                      t))
+        (let ((space (save-excursion (goto-char (point-min))
+                                     (search-forward "foo") (match-end 0))))
+          (nael-hover--help-echo nil nael-hover--overlay space)
+          (should-not nael-hover--timer))
+        (let ((foo (save-excursion (goto-char (point-min))
+                                   (search-forward "foo") (match-beginning 0))))
+          (nael-hover--help-echo nil nael-hover--overlay foo)
+          (should nael-hover--timer)
+          (nael-hover--request nael-hover--target)
+          (should (equal shown (list (format "at %d" foo))))
+          (should (equal nael-hover--shown
+                         (list (current-buffer) foo (+ foo 3))))
+          ;; Within the term the tooltip stays, outside it disappears.
+          (nael-hover--help-echo nil nael-hover--overlay (1+ foo))
+          (should nael-hover--shown)
+          (nael-hover--help-echo nil nael-hover--overlay (+ foo 4))
+          (should-not nael-hover--shown)))
+      (nael-hover-hide)
+      (nael-hover-mode -1)
+      (should-not nael-hover--overlay))))
+
+(ert-deftest nael-test-infoview-mouse-highlight ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (with-temp-buffer
+    (insert "  ⊢ " (nael-rpc-render-code nael-test--code))
+    (let ((a (save-excursion (goto-char (point-min)) (search-forward "a") (1- (point))))
+          (two (save-excursion (goto-char (point-min)) (search-forward "2") (1- (point)))))
+      (nael-infoview--mouse-highlight a)
+      (should (equal (buffer-substring (overlay-start nael-infoview--mouse-overlay)
+                                       (overlay-end nael-infoview--mouse-overlay))
+                     "a"))
+      (nael-infoview--mouse-highlight two)
+      (should (equal (buffer-substring-no-properties
+                      (overlay-start nael-infoview--mouse-overlay)
+                      (overlay-end nael-infoview--mouse-overlay))
+                     "2 * a"))
+      (nael-infoview--mouse-highlight 1)
+      (should-not (overlay-buffer nael-infoview--mouse-overlay)))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

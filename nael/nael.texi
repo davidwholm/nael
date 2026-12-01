@@ -112,6 +112,8 @@ Language server (via Eglot):
 @item
 @samp{M-.} and @samp{M-?} find definitions and references@comma{} as usual with Eglot.
 @item
+Hover tooltips: rest the mouse on a name or a tactic and a tooltip shows its type and documentation@comma{} like ElDoc does for point.  On errors and warnings@comma{} Flymake's message takes precedence.  Without @code{tooltip-mode}@comma{} the information goes to the echo area.
+@item
 @samp{C-x `} (@code{next-error}) jumps to the next error.
 @end itemize
 
@@ -122,6 +124,8 @@ Infoview:
 @samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.
 @item
 In the infoview@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{p} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
+@item
+In the infoview@comma{} resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 @item
 Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type@comma{} its explicit form and its documentation.  @samp{u} and @samp{d} select the enclosing or enclosed term@comma{} @samp{.} or @samp{M-.} visits its definition@comma{} @samp{t} visits the definition of its type@comma{} and @samp{w} copies it.  @samp{i} switches to plain goals and back.
 @item
@@ -257,6 +261,8 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @code{nael-infoview-hide-instances}@comma{} @code{nael-infoview-hide-types}@comma{} @code{nael-infoview-hide-inaccessible} and @code{nael-infoview-hide-let-values}: the initial state of the hypothesis filters (all @code{nil}).
 @item
 @code{nael-infoview-interactive}: whether goals are interactive (default @code{t})@comma{} and @code{nael-infoview-goal-diffs}: whether to highlight goal diffs (default @code{t}).  The faces @code{nael-rpc-diff-inserted} and @code{nael-rpc-diff-removed} style the diffs.
+@item
+@code{nael-hover-tooltips}: whether to show tooltips for the term under the mouse (default @code{t})@comma{} and @code{nael-hover-delay}: how long the mouse has to rest first (default 0.5 seconds).  @samp{M-x nael-hover-mode} toggles them in one buffer.
 @item
 @code{nael-infoview-goal-markers}: whether to mark goals as new@comma{} solved or split by the tactic on the current line (default @code{t}).  This costs one more request per refresh.
 @item
@@ -428,6 +434,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Add mouse hover tooltips (@samp{nael-hover.el}): the server's hover information in Lean buffers@comma{} and the type and documentation of sub-terms in the infoview@comma{} which are highlighted.
 @item
 Mark the goals that the tactic on the current line creates@comma{} solves or splits@comma{} and count the goals it solves.
 @item

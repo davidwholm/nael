@@ -42,6 +42,7 @@
 (require 'nael)
 (require 'nael-eglot)
 (require 'nael-rpc)
+(require 'nael-hover)
 
 (defvar nael-loogle-history)
 (declare-function nael-loogle "nael-loogle" (query))
@@ -238,6 +239,10 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
   (outline-minor-mode 1)
   (add-hook 'eldoc-documentation-functions #'nael-infoview--eldoc nil t)
   (add-hook 'post-command-hook #'nael-infoview--highlight-subexpr nil t)
+  (setq-local nael-hover-function #'nael-infoview--hover)
+  (setq-local nael-hover-track-function #'nael-infoview--mouse-highlight)
+  (when nael-hover-tooltips
+    (nael-hover-mode 1))
   (eldoc-mode 1))
 
 (defun nael-infoview--buffer ()
@@ -1116,11 +1121,11 @@ TEXT is the sub-term as displayed in the goal."
                  (concat "\n\n" (string-trim doc))
                "")))))
 
-(defun nael-infoview--eldoc (callback &rest _)
-  "Show the type and documentation of the sub-term at point.
-For `eldoc-documentation-functions'.  Call CALLBACK with the result."
-  (when-let* ((subexpr (nael-infoview--subexpr))
-              (bounds (nael-rpc-subexpr-bounds subexpr (point)))
+(defun nael-infoview--describe-subexpr (subexpr pos callback)
+  "Call CALLBACK with the description of SUBEXPR around POS.
+CALLBACK takes the string and the bounds of SUBEXPR.  Return non-nil if
+it will be called."
+  (when-let* ((bounds (nael-rpc-subexpr-bounds subexpr pos))
               (text (replace-regexp-in-string
                      "[ \t\n]+" " "
                      (buffer-substring-no-properties (car bounds) (cdr bounds))))
@@ -1137,8 +1142,40 @@ For `eldoc-documentation-functions'.  Call CALLBACK with the result."
          (let ((string (nael-infoview--popup-string popup text)))
            (nael-rpc-release buffer (nael-rpc-collect-refs popup))
            (unless (string-empty-p string)
-             (funcall callback string))))))
+             (funcall callback string (car bounds) (cdr bounds)))))))))
+
+(defun nael-infoview--eldoc (callback &rest _)
+  "Show the type and documentation of the sub-term at point.
+For `eldoc-documentation-functions'.  Call CALLBACK with the result."
+  (when-let* ((subexpr (nael-infoview--subexpr)))
+    (nael-infoview--describe-subexpr
+     subexpr (point)
+     (lambda (string &rest _) (funcall callback string)))
     t))
+
+(defun nael-infoview--hover (pos callback)
+  "Describe the innermost sub-term at POS for CALLBACK.
+For `nael-hover-function'."
+  (when-let* ((subexpr (car (nael-rpc-subexprs-at pos))))
+    (nael-infoview--describe-subexpr subexpr pos callback)))
+
+(defvar-local nael-infoview--mouse-overlay nil
+  "Overlay that highlights the sub-term under the mouse.")
+
+(defun nael-infoview--mouse-highlight (pos)
+  "Highlight the innermost sub-term at POS, the mouse position.
+For `nael-hover-track-function'."
+  (let ((subexpr (and pos (< pos (point-max))
+                      (car (nael-rpc-subexprs-at pos)))))
+    (if (not subexpr)
+        (when nael-infoview--mouse-overlay
+          (delete-overlay nael-infoview--mouse-overlay))
+      (pcase-let ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr pos)))
+        (if nael-infoview--mouse-overlay
+            (move-overlay nael-infoview--mouse-overlay beg end)
+          (setq nael-infoview--mouse-overlay (make-overlay beg end))
+          (overlay-put nael-infoview--mouse-overlay 'priority 20)
+          (overlay-put nael-infoview--mouse-overlay 'face 'highlight))))))
 
 (defun nael-infoview-select-parent (&optional n)
   "Select the sub-term N levels (default 1) above the one at point."

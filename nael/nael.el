@@ -65,6 +65,9 @@
 (declare-function nael-eglot-restart-file "nael-eglot" ())
 (declare-function nael-input-describe-at-point "nael-input" (&optional pos))
 (declare-function nael-input-capf "nael-input" ())
+(declare-function nael-hover-mode "nael-hover" (&optional arg))
+(declare-function nael-hover-lean "nael-hover" (pos callback))
+(defvar nael-hover-tooltips)
 (declare-function eglot-code-actions "eglot")
 (declare-function eglot-rename "eglot")
 (defvar nael-input-method-name)
@@ -1167,6 +1170,11 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (when nael-input-method
     (activate-input-method nael-input-method-name))
   (add-hook 'completion-at-point-functions #'nael-input-capf 90 t)
+  ;; Mouse hover tooltips:
+  (require 'nael-hover)
+  (setq-local nael-hover-function #'nael-hover-lean)
+  (when nael-hover-tooltips
+    (nael-hover-mode 1))
   ;; Language server:
   (nael-prepare-eglot))
 
