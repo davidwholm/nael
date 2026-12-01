@@ -106,6 +106,8 @@ Language server (via Eglot):
 @item
 @samp{C-c C-d} (@code{nael-restart-file}) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
 @item
+When an imported file was changed and saved@comma{} or rebuilt@comma{} the server reports the imports as out of date.  The mode line then shows @samp{↻imports}; click it or type @samp{C-c C-d} to restart the file.  With @code{nael-eglot-restart-on-stale-dependency}@comma{} Nael restarts such files by itself@comma{} each as soon as it is displayed@comma{} so that switching to a file brings it up to date.
+@item
 @samp{C-c C-a} (@code{refactor} or @code{eglot-code-actions}) offers code actions@comma{} e.g. the suggestions of @samp{exact?} and @samp{apply?}@comma{} or updating a @samp{#guard_msgs} expectation.
 @item
 @samp{C-c C-r} (@code{refactor-rename} or @code{eglot-rename}) renames the symbol at point.
@@ -265,7 +267,7 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @item
 @code{nael-eglot-show-progress} and @code{nael-eglot-semantic-tokens}.
 @item
-@code{nael-eglot-restart-on-stale-dependency}: restart automatically when imports change.
+@code{nael-eglot-restart-on-stale-dependency}: whether to restart files with outdated imports automatically@comma{} once they are displayed (default @code{nil}: show @samp{↻imports} in the mode line).
 @item
 @code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
 @item
@@ -447,6 +449,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+Detect outdated imports per file from the server's diagnostic (Lean no longer sends @samp{$/lean/staleDependency}): show a clickable @samp{↻imports} in the mode line@comma{} name the restart key in the message@comma{} and optionally restart each affected file when it is displayed.
 @item
 Add imports for unknown identifiers: @samp{C-c C-m} (@code{nael-add-import}) picks the exact match among Lean's suggestions@comma{} or finds the module through the server's index or Loogle@comma{} and @code{nael-add-all-imports} imports all of them.
 @item

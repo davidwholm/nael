@@ -41,6 +41,7 @@ Language server (via Eglot):
 - =C-c C-e= (~eglot~) starts Eglot, the LSP client.
 - =C-h .= (~eldoc-doc-buffer~) displays the goals, the expected type, the hover documentation and the diagnostics at point.
 - =C-c C-d= (~nael-restart-file~) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
+- When an imported file was changed and saved, or rebuilt, the server reports the imports as out of date.  The mode line then shows =↻imports=; click it or type =C-c C-d= to restart the file.  With ~nael-eglot-restart-on-stale-dependency~, Nael restarts such files by itself, each as soon as it is displayed, so that switching to a file brings it up to date.
 - =C-c C-a= (~refactor~ or ~eglot-code-actions~) offers code actions, e.g. the suggestions of =exact?= and =apply?=, or updating a =#guard_msgs= expectation.
 - =C-c C-r= (~refactor-rename~ or ~eglot-rename~) renames the symbol at point.
 - =M-.= and =M-?= find definitions and references, as usual with Eglot.
@@ -127,7 +128,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-indent-offset~ and ~nael-signature-indent-offset~: indentation widths (2 and 4, per the Mathlib style guide).
 - ~nael-eglot-server-command~: the server command, if the automatic choice does not suit you.
 - ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
-- ~nael-eglot-restart-on-stale-dependency~: restart automatically when imports change.
+- ~nael-eglot-restart-on-stale-dependency~: whether to restart files with outdated imports automatically, once they are displayed (default ~nil~: show =↻imports= in the mode line).
 - ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
 - ~nael-eglot-interactive-messages~: whether the server sends interactive messages with expandable traces (default ~t~; takes effect when the server starts).
 - ~nael-infoview-hide-instances~, ~nael-infoview-hide-types~, ~nael-infoview-hide-inaccessible~ and ~nael-infoview-hide-let-values~: the initial state of the hypothesis filters (all ~nil~).
@@ -254,6 +255,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Detect outdated imports per file from the server's diagnostic (Lean no longer sends =$/lean/staleDependency=): show a clickable =↻imports= in the mode line, name the restart key in the message, and optionally restart each affected file when it is displayed.
 - Add imports for unknown identifiers: =C-c C-m= (~nael-add-import~) picks the exact match among Lean's suggestions, or finds the module through the server's index or Loogle, and ~nael-add-all-imports~ imports all of them.
 - Add mouse hover tooltips (=nael-hover.el=): the server's hover information in Lean buffers, and the type and documentation of sub-terms in the infoview, which are highlighted.
 - Mark the goals that the tactic on the current line creates, solves or splits, and count the goals it solves.

@@ -191,21 +191,29 @@ Notifications arrive in bursts; redrawing is coalesced."
               (run-at-time nael-eglot-progress-delay nil
                            #'nael-eglot--progress-redisplay buffer))))))
 
-(defun nael-eglot-mode-line ()
-  "Return the mode line indicator of the Lean server's progress."
-  (when nael-eglot--progress-percent
-    (propertize (format " ⧗%d%%" nael-eglot--progress-percent)
-                'face 'mode-line-emphasis
-                'help-echo "Lean is processing this file")))
-
 ;;;; Stale dependencies and restarting:
 
 (defcustom nael-eglot-restart-on-stale-dependency nil
-  "Whether to restart the file automatically when its imports change.
-If nil, just display a message.  Restarting may take long, because
-it rebuilds the changed imports."
-  :type 'boolean
+  "Whether to restart files automatically when their imports are outdated.
+The server reports imports as out of date when an imported file was
+changed and saved, or rebuilt.  If nil, the mode line shows ↻imports,
+which you click to restart; or restart with `nael-restart-file'.  If t,
+restart such files as soon as they are displayed in a window.
+
+Restarting rebuilds the outdated imports, which may take long."
+  :type '(choice (const :tag "Show in the mode line" nil)
+                 (const :tag "Restart automatically" t))
   :group 'nael-eglot)
+
+(defconst nael-eglot--outdated-imports-rx
+  "\\`Imports are out of date"
+  "Regexp for the server's message that the imports of a file are outdated.")
+
+(defvar-local nael-eglot--outdated nil
+  "Non-nil if the server reported that the file's imports are outdated.")
+
+(defvar-local nael-eglot--last-restart nil
+  "Time of the last automatic restart of the file, to avoid loops.")
 
 (defun nael-eglot-restart-file ()
   "Restart the Lean server's worker for the current file.
@@ -217,25 +225,88 @@ Use this after changing a file that the current file imports."
   (eglot--signal-textDocument/didClose)
   (eglot--signal-textDocument/didOpen)
   (setq nael-eglot--progress nil)
+  (nael-eglot--set-outdated (current-buffer) nil)
   (nael-eglot--progress-redisplay (current-buffer))
   (message "Restarting Lean for %s…" (buffer-name)))
 
+(defun nael-eglot--restart-outdated (buffer)
+  "Restart BUFFER automatically if its imports are still outdated."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (remove-hook 'window-buffer-change-functions
+                   #'nael-eglot--restart-when-shown t)
+      (when (and nael-eglot--outdated
+                 (eglot-managed-p)
+                 ;; Don't loop if restarting doesn't help.
+                 (not (and nael-eglot--last-restart
+                           (< (float-time (time-since nael-eglot--last-restart))
+                              10))))
+        (setq nael-eglot--last-restart (current-time))
+        (nael-eglot-restart-file)))))
+
+(defun nael-eglot--restart-when-shown (_window)
+  "Restart the current buffer, now displayed, if its imports are outdated.
+For the buffer-local `window-buffer-change-functions'."
+  (nael-eglot--restart-outdated (current-buffer)))
+
+(defun nael-eglot--set-outdated (buffer outdated)
+  "Record whether the imports of BUFFER are OUTDATED, and act on it."
+  (with-current-buffer buffer
+    (let ((new (and outdated (not nael-eglot--outdated))))
+      (setq nael-eglot--outdated outdated)
+      (force-mode-line-update)
+      (cond
+       ((not outdated)
+        (remove-hook 'window-buffer-change-functions
+                     #'nael-eglot--restart-when-shown t))
+       ((not new))
+       ((not nael-eglot-restart-on-stale-dependency)
+        (when (get-buffer-window buffer 'visible)
+          (message "The imports of %s are out of date; restart it with %s"
+                   (buffer-name)
+                   (substitute-command-keys
+                    "\\<nael-mode-map>\\[nael-restart-file]"))))
+       ((get-buffer-window buffer t)
+        ;; Not from within the notification handler.
+        (run-at-time 0 nil #'nael-eglot--restart-outdated buffer))
+       (t
+        (add-hook 'window-buffer-change-functions
+                  #'nael-eglot--restart-when-shown nil t))))))
+
+(defun nael-eglot--restart-from-mode-line (event)
+  "Restart the file whose mode line was clicked in EVENT."
+  (interactive "e")
+  (with-selected-window (posn-window (event-start event))
+    (nael-eglot-restart-file)))
+
+(defvar nael-eglot--outdated-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mode-line mouse-1] #'nael-eglot--restart-from-mode-line)
+    map)
+  "Keymap of the mode line indicator of outdated imports.")
+
+(defun nael-eglot-mode-line ()
+  "Return the mode line indicator of the Lean server's progress.
+It also shows whether the imports of the file are out of date."
+  (concat
+   (when nael-eglot--progress-percent
+     (propertize (format " ⧗%d%%" nael-eglot--progress-percent)
+                 'face 'mode-line-emphasis
+                 'help-echo "Lean is processing this file"))
+   (when nael-eglot--outdated
+     (propertize " ↻imports"
+                 'face 'warning
+                 'mouse-face 'mode-line-highlight
+                 'help-echo "Imports are out of date; mouse-1: restart the file"
+                 'local-map nael-eglot--outdated-map))))
+
 (cl-defmethod eglot-handle-notification
-  ((server nael-eglot-server) (_method (eql $/lean/staleDependency))
-   &key staleDependency &allow-other-keys)
-  "Handle `$/lean/staleDependency' for STALEDEPENDENCY from SERVER."
-  (let ((buffer (window-buffer (selected-window)))
-        (name (if (stringp staleDependency)
-                  (file-name-nondirectory (eglot-uri-to-path staleDependency))
-                "an import")))
-    (if (and nael-eglot-restart-on-stale-dependency
-             (with-current-buffer buffer
-               (and (eglot-managed-p) (eq (eglot-current-server) server))))
-        (with-current-buffer buffer (nael-eglot-restart-file))
-      (message "%s changed; restart the file with %s to reload it"
-               name
-               (substitute-command-keys
-                "\\<nael-mode-map>\\[nael-restart-file]")))))
+  ((_server nael-eglot-server) (_method (eql $/lean/staleDependency))
+   &rest _)
+  "Ignore `$/lean/staleDependency'.
+The server also reports outdated imports as a diagnostic of each
+affected file, which `nael-eglot--set-outdated' handles."
+  nil)
 
 ;;;; Diagnostics:
 
@@ -270,7 +341,11 @@ in plain messages by \"(trace)\"; the infoview shows them in full."
   "Return the plain MESSAGE cleaned up for Flymake and inline display."
   (nael-eglot--describe-traces
    ;; The links of suggestions only work in the infoview.
-   (string-replace "[apply] " "" message)))
+   (string-replace
+    "use the \"Restart File\" command in your editor"
+    (substitute-command-keys
+     "restart the file with \\<nael-mode-map>\\[nael-restart-file]")
+    (string-replace "[apply] " "" message))))
 
 (cl-defmethod eglot-handle-notification :before
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
@@ -289,6 +364,14 @@ Describe placeholders of traces and remove links of suggestions."
   (when-let* ((buffer (find-buffer-visiting (eglot-uri-to-path uri))))
     (with-current-buffer buffer
       (setq nael-eglot-diagnostics (append diagnostics nil)))
+    (nael-eglot--set-outdated
+     buffer
+     (seq-some (lambda (d)
+                 (let ((message (plist-get d :message)))
+                   (and (stringp message)
+                        (string-match-p nael-eglot--outdated-imports-rx message)
+                        t)))
+               diagnostics))
     (run-hook-with-args 'nael-eglot-diagnostics-functions buffer)))
 
 (defun nael-eglot-diagnostic-region (diagnostic &optional full)

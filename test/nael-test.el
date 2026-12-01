@@ -1135,6 +1135,44 @@ def c := 3"
       (should-not (nael-insert-import "B"))
       (should (member "B" (nael-imports))))))
 
+;;;; Outdated imports:
+
+(ert-deftest nael-test-outdated-imports ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (should (string-search
+           "restart the file with "
+           (nael-eglot--clean-message
+            "Imports are out of date and should be rebuilt; use the \"Restart File\" command in your editor.")))
+  (nael-test-with-buffer "import Foo\n"
+    (let ((restarts 0))
+      (cl-letf (((symbol-function 'nael-eglot-restart-file)
+                 (lambda () (cl-incf restarts) (nael-eglot--set-outdated (current-buffer) nil)))
+                ((symbol-function 'eglot-managed-p) (lambda () t))
+                ((symbol-function 'message) #'ignore))
+        ;; By default, only the mode line tells.
+        (let ((nael-eglot-restart-on-stale-dependency nil))
+          (nael-eglot--set-outdated (current-buffer) t)
+          (should nael-eglot--outdated)
+          (should (string-search "↻imports" (nael-eglot-mode-line)))
+          (should-not (local-variable-p 'window-buffer-change-functions))
+          (nael-eglot--set-outdated (current-buffer) nil)
+          (should-not (string-search "↻imports" (nael-eglot-mode-line))))
+        ;; Automatically, once the buffer is displayed.
+        (let ((nael-eglot-restart-on-stale-dependency t))
+          (nael-eglot--set-outdated (current-buffer) t)
+          (should (memq #'nael-eglot--restart-when-shown window-buffer-change-functions))
+          (nael-eglot--restart-when-shown nil)
+          (should (= restarts 1))
+          (should-not nael-eglot--outdated)
+          (should-not (memq #'nael-eglot--restart-when-shown
+                            window-buffer-change-functions))
+          ;; No second automatic restart right away.
+          (nael-eglot--set-outdated (current-buffer) t)
+          (nael-eglot--restart-when-shown nil)
+          (should (= restarts 1))
+          (should nael-eglot--outdated))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
