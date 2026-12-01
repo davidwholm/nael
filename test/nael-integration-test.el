@@ -141,7 +141,10 @@ asking it to shut down, which Emacs could not wait for."
         (when (file-equal-p (project-root (eglot--project server)) dir)
           (ignore-errors
             (if exiting
-                (delete-process (jsonrpc--process server))
+                (progn
+                  ;; So that Eglot does not reconnect.
+                  (setf (eglot--shutdown-requested server) t)
+                  (delete-process (jsonrpc--process server)))
               (eglot-shutdown server nil 5)))))
       (dolist (buffer (buffer-list))
         (let ((file (buffer-file-name buffer)))
