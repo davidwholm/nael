@@ -176,6 +176,15 @@ Language server (via Eglot):
      is marked “split into N goals”.  Nael compares the goals at both
      ends of the line, so a line with several tactics counts as one.
 
+   Documentation:
+
+   • ‘C-c C-f’ (‘nael-browse-docs’) opens the online documentation of
+     the declaration at point, e.g.  of ‘Nat.add_comm’ or a Mathlib
+     lemma; on an import, of the imported module.  The documentation is
+     Mathlib's, which covers Lean's core library, Batteries and
+     Mathlib's other dependencies; see ‘nael-loogle-docs-url’.  ‘C-u C-c
+     C-f’ reads a declaration's name and finds it with Loogle.
+
    Sorries and errors:
 
    • ‘C-c C-w’ (‘nael-list-problems’) lists what is left to do in the
@@ -185,8 +194,9 @@ Language server (via Eglot):
      unsaved changes; for the errors of the other files, build with ‘C-c
      C-b’.
    • In the list, ‘n’ and ‘p’ move between entries, ‘RET’ visits one,
-     and ‘g’ refreshes it; ‘M-g n’ and ‘M-g p’ step through the entries
-     from anywhere.
+     and ‘g’ refreshes it.  ‘M-g n’ and ‘M-g p’ step through the entries
+     from the list and from other buffers; in Lean buffers they follow
+     Flymake's diagnostics instead.
 
    Stepping through proofs:
 
@@ -602,6 +612,9 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • Add ‘nael-browse-docs’ (‘C-c C-f’): the Mathlib documentation of
+     the declaration at point, of an import, or of a declaration named
+     and found with Loogle.
    • Add a list of the sorries and errors of the project
      (‘nael-problems.el’, ‘C-c C-w’), navigable like compilation errors.
    • Show the number of goals at point in the mode line, with the goals
@@ -740,23 +753,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration17479
-Node: Installation20492
-Node: Installation of this Fork20711
-Node: Installation from Melpa21304
-Node: Installation from Sources22384
-Node: Manual Installation22615
-Node: Installation via package-vc23426
-Ref: Installation via package-vc-selected-packages24099
-Ref: Installation via use-package vc24961
-Node: Changelog25607
-Node: Version 090 (unreleased fork)26118
-Node: Version 082 from 2026-02-2231293
-Node: Version 080 from 2026-12-1631691
-Node: Version 070 from 2025-12-1532336
-Node: Version 062 from 2025-11-3032935
-Node: Version 060 from 2025-11-3033288
-Node: License and Maintenance34386
+Node: Configuration18019
+Node: Installation21032
+Node: Installation of this Fork21251
+Node: Installation from Melpa21844
+Node: Installation from Sources22924
+Node: Manual Installation23155
+Node: Installation via package-vc23966
+Ref: Installation via package-vc-selected-packages24639
+Ref: Installation via use-package vc25501
+Node: Changelog26147
+Node: Version 090 (unreleased fork)26658
+Node: Version 082 from 2026-02-2232012
+Node: Version 080 from 2026-12-1632410
+Node: Version 070 from 2025-12-1533055
+Node: Version 062 from 2025-11-3033654
+Node: Version 060 from 2025-11-3034007
+Node: License and Maintenance35105
 
 End Tag Table
 

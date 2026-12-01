@@ -33,6 +33,7 @@
 (declare-function eglot--signal-textDocument/didChange "eglot" ())
 (declare-function eglot--TextDocumentIdentifier "eglot" ())
 (declare-function nael-loogle--request-sync "nael-loogle" (query))
+(defvar nael-loogle-docs-url)
 (defvar eglot--docver)
 
 ;;;; Inline messages:
@@ -712,6 +713,104 @@ identifiers\"."
                   (length unknown)))
     (eglot-execute (eglot-current-server) action)
     (message "Imported the modules of all unambiguous unknown identifiers")))
+
+;;;; Documentation:
+
+(defun nael--hover-string (hover)
+  "Return the markup of the HOVER response as one string."
+  (let ((contents (plist-get hover :contents)))
+    (cond ((stringp contents) contents)
+          ((vectorp contents)
+           (mapconcat (lambda (c) (if (stringp c) c (or (plist-get c :value) "")))
+                      contents "\n"))
+          (t (or (plist-get contents :value) "")))))
+
+(defun nael-hover-declaration (hover)
+  "Return (NAME . MODULE) of the declaration described by HOVER.
+NAME is the full name from the signature, MODULE the module from the
+\"import\" line that the server adds, or nil."
+  (let ((text (nael--hover-string hover))
+        (case-fold-search nil))
+    ;; The name ends before its universe parameters `.{u, v}'.
+    (when (string-match "```lean\n\\([^ \n{]+\\)" text)
+      (let ((name (string-remove-suffix "." (match-string 1 text))))
+        (cons name
+              (and (string-match "^\\*import \\([^* \n]+\\)\\*" text)
+                   (match-string 1 text)))))))
+
+(defun nael-docs-url (module &optional name)
+  "Return the URL of the documentation of MODULE, at NAME if non-nil."
+  (require 'nael-loogle)
+  (concat nael-loogle-docs-url
+          (string-replace "." "/" module) ".html"
+          (if name (concat "#" name) "")))
+
+(defun nael--library-file-p (file)
+  "Return non-nil if FILE belongs to a dependency or to Lean itself."
+  (let ((case-fold-search nil))
+    (string-match-p "/\\.lake/packages/\\|/src/lean/" (file-truename file))))
+
+(defun nael--browse (url)
+  "Open URL and tell so."
+  (browse-url url)
+  (message "Opened %s" url))
+
+(defun nael--browse-docs-by-name (name)
+  "Open the documentation of the declaration NAME, found with Loogle."
+  (let* ((found (or (nael--loogle-modules name)
+                    (user-error "Loogle knows no declaration named %s" name)))
+         (exact (or (seq-filter (lambda (c) (equal (car c) name)) found) found))
+         (choice (if (null (cdr exact))
+                     (car exact)
+                   (nael--choose (format "Documentation of: ")
+                                 (mapcar (lambda (c)
+                                           (cons (format "%s  (%s)" (car c) (cdr c)) c))
+                                         exact)))))
+    (nael--browse (nael-docs-url (cdr choice) (car choice)))))
+
+;;;###autoload
+(defun nael-browse-docs (&optional name)
+  "Open the online documentation of the declaration at point.
+On an import, open the documentation of the imported module.  The
+documentation is that of Mathlib, which includes Lean's core library,
+Batteries and Mathlib's other dependencies; see `nael-loogle-docs-url'.
+With a prefix argument, read NAME, a declaration to look up with Loogle."
+  (interactive
+   (list (and current-prefix-arg
+              (read-string "Documentation of declaration: "
+                           (thing-at-point 'symbol t)))))
+  (cond
+   (name (nael--browse-docs-by-name name))
+   ((save-excursion
+      (beginning-of-line)
+      (looking-at nael--import-rx))
+    (nael--browse (nael-docs-url (match-string-no-properties 2))))
+   (t
+    (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+      (user-error "Looking up declarations needs Eglot; start it with M-x eglot"))
+    (eglot--signal-textDocument/didChange)
+    (let* ((server (eglot-current-server))
+           (params (eglot--TextDocumentPositionParams))
+           (declaration (nael-hover-declaration
+                         (jsonrpc-request server :textDocument/hover params)))
+           (definition (jsonrpc-request server :textDocument/definition params))
+           (location (if (vectorp definition)
+                         (and (> (length definition) 0) (aref definition 0))
+                       definition))
+           (uri (or (plist-get location :targetUri) (plist-get location :uri)))
+           (file (and uri (eglot-uri-to-path uri))))
+      (cond
+       ((not (and declaration file))
+        (user-error "No declaration at point"))
+       ((not (nael--library-file-p file))
+        (user-error "%s is not from a library, so it has no online documentation; %s visits it"
+                    (car declaration)
+                    (substitute-command-keys "\\[xref-find-definitions]")))
+       (t
+        (let ((module (or (cdr declaration) (nael-module-of-file file)
+                          (user-error "Cannot tell the module of %s"
+                                      (car declaration)))))
+          (nael--browse (nael-docs-url module (car declaration))))))))))
 
 (provide 'nael-commands)
 

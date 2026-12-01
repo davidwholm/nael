@@ -1346,6 +1346,34 @@ theorem short : 1 + 1 = 2 := by decide
                                '(6 22)))))))
       (delete-directory root t))))
 
+;;;; Documentation:
+
+(ert-deftest nael-test-browse-docs ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (should (equal (nael-hover-declaration
+                  '(:contents (:kind "markdown" :value "```lean\nNat.add_comm (n m : Nat) : n + m = m + n\n```\n***\n*import Init.Data.Nat.Basic*")))
+                 '("Nat.add_comm" . "Init.Data.Nat.Basic")))
+  (should (equal (nael-hover-declaration
+                  '(:contents (:kind "markdown" :value "```lean\nStd.HashMap.{u, v} (α : Type u) (β : Type v) : Type (max u v)\n```")))
+                 '("Std.HashMap")))
+  (should-not (nael-hover-declaration '(:contents (:kind "markdown" :value "The `omega` tactic"))))
+  (let ((nael-loogle-docs-url "https://docs/"))
+    (should (equal (nael-docs-url "Init.Prelude" "List.map")
+                   "https://docs/Init/Prelude.html#List.map"))
+    (should (equal (nael-docs-url "Std.Data.HashMap") "https://docs/Std/Data/HashMap.html")))
+  (cl-letf (((symbol-function 'file-truename) #'identity))
+    (should (nael--library-file-p "/h/.elan/toolchains/v4/src/lean/Init/Prelude.lean"))
+    (should (nael--library-file-p "/p/.lake/packages/mathlib/Mathlib/Order/Basic.lean"))
+    (should-not (nael--library-file-p "/p/Proj/Basic.lean")))
+  ;; On an import, the module's page.
+  (nael-test-with-buffer "import Mathlib.Order.Basic\n"
+    (let ((nael-loogle-docs-url "https://docs/") url)
+      (cl-letf (((symbol-function 'browse-url) (lambda (u &rest _) (setq url u)))
+                ((symbol-function 'message) #'ignore))
+        (nael-browse-docs))
+      (should (equal url "https://docs/Mathlib/Order/Basic.html")))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

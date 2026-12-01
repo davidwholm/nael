@@ -1044,6 +1044,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Apply a suggestion of the server, such as one of \"Try this\"." t)
 (autoload 'nael-apply-all-suggestions "nael-commands"
   "Apply every \"Try this\" suggestion in the buffer." t)
+(autoload 'nael-browse-docs "nael-commands"
+  "Open the online documentation of the declaration at point." t)
 (autoload 'nael-list-problems "nael-problems"
   "List the sorries and errors of the current Lean project." t)
 (autoload 'nael-step-forward "nael-step"
@@ -1087,6 +1089,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-m" #'nael-add-import
   "C-c C-n" #'nael-step-forward
   "C-c C-w" #'nael-list-problems
+  "C-c C-f" #'nael-browse-docs
   "C-c C-S-n" #'nael-step-backward
   "C-c C-S-l" #'nael-loogle-insert
   "C-c C-o" #'nael-lake
@@ -1124,6 +1127,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     ["Import module of unknown identifier" nael-add-import]
     ["Import modules of all unknown identifiers" nael-add-all-imports]
     ["Search declarations (Loogle)" nael-loogle]
+    ["Documentation of declaration" nael-browse-docs]
     ["Insert declaration found by Loogle" nael-loogle-insert]
     ["Toggle inline messages" nael-toggle-inline-messages]
     "---"
