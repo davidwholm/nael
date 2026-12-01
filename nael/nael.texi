@@ -135,7 +135,7 @@ In the infoview@comma{} resting the mouse on a sub-term of a goal or message hig
 @item
 Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type@comma{} its explicit form and its documentation.  @samp{u} and @samp{d} select the enclosing or enclosed term@comma{} @samp{.} or @samp{M-.} visits its definition@comma{} @samp{t} visits the definition of its type@comma{} and @samp{w} copies it.  @samp{i} switches to plain goals and back.
 @item
-Hypothesis filters: @samp{f i} toggles instance hypotheses (@samp{inst✝ : Ring R})@comma{} @samp{f t} type hypotheses (@samp{α : Type u})@comma{} @samp{f a} inaccessible hypotheses (names with @samp{✝}@comma{} and let values that are only such a name@comma{} as in @samp{x : T :} x✝=)@comma{} @samp{f l} the values of let-bound hypotheses@comma{} and @samp{f c} shows everything.  Instances and inaccessible hypotheses are hidden by default; each goal says how many hypotheses are hidden@comma{} and the header line mentions the filters you toggled.
+Hypothesis filters: @samp{f i} toggles instance hypotheses (@samp{inst✝ : Ring R})@comma{} @samp{f t} type hypotheses (@samp{α : Type u})@comma{} @samp{f a} inaccessible hypotheses (names with @samp{✝})@comma{} @samp{f l} the values of let-bound hypotheses@comma{} and @samp{f c} shows everything.  Instances and inaccessible hypotheses are hidden by default; each goal says how many hypotheses are hidden@comma{} and the header line mentions the filters you toggled.
 @item
 Messages are interactive too@comma{} both those at point and all messages of the file: their terms show their types like goals do@comma{} and traces (e.g. from @code{set_option trace.Meta.synthInstance true in}) are trees you expand and collapse with @samp{RET} or a click on @samp{▶}.  Expanded traces stay expanded as the infoview refreshes.  All messages are fetched again only when the file or its diagnostics change.  In Flymake and inline messages@comma{} traces are summarized as “N trace messages”.
 @item
@@ -446,7 +446,7 @@ ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows t
 @item
 Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake@comma{} @samp{sorry} warnings marked only in the fringe and not counted@comma{} and the infoview's “All messages” folded with a summary by severity.
 @item
-Hide instance and inaccessible hypotheses in the infoview by default@comma{} and let values that are only an inaccessible name with the latter.
+Hide instance and inaccessible hypotheses in the infoview by default.
 @item
 Show identical diagnostics at the same position once@comma{} e.g. the three @samp{sorry} warnings of a recursive function.
 @item

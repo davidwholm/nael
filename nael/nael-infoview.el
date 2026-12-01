@@ -116,9 +116,8 @@ Applies to interactive goals only."
 
 (defcustom nael-infoview-hide-inaccessible t
   "Whether to hide inaccessible hypotheses, whose names are marked by ✝.
-Let values that are only such a name, as in `x : T := x✝', are hidden
-too.  Toggle with `f a' in the infoview.  Applies to interactive goals
-only.  The heading of each goal counts the hypotheses hidden."
+Toggle with `f a' in the infoview.  Applies to interactive goals only.
+The heading of each goal counts the hypotheses hidden."
   :type 'boolean
   :group 'nael-infoview)
 
@@ -442,12 +441,6 @@ Filters that are as configured are not mentioned."
          (val (and (not nael-infoview-hide-let-values)
                    (plist-get hyp :val)
                    (nael-rpc-render-code (plist-get hyp :val))))
-         (val (and val
-                   ;; A value that is only a hidden name says nothing.
-                   (not (and nael-infoview-hide-inaccessible
-                             (string-match-p "\\`[^ \t\n]+✝[⁰-⁹¹²³]*\\'"
-                                             (string-trim val))))
-                   val))
          (string (concat names " : " type
                          (if val (concat " := " val) "")))
          (face (cond ((eq (plist-get hyp :isInserted) t)
