@@ -35,7 +35,7 @@ Features:
 @item
 @strong{Infoview:} a side window that follows point and shows the goals@comma{} the expected type@comma{} the messages at point and all messages of the file.  Goals and messages are interactive like in VS Code: inspect the type and documentation of any sub-term@comma{} visit its definition or its online documentation@comma{} expand traces@comma{} and see what each tactic changed@comma{} which goals it created and which it solved.  Hypotheses can be filtered@comma{} the view pinned@comma{} and earlier goal states revisited.
 @item
-@strong{Goals everywhere:} through ElDoc@comma{} as the goal count in the mode line@comma{} and in tooltips when the mouse rests on a term.
+@strong{Goals at a glance:} the goal count in the mode line@comma{} tooltips when the mouse rests on a term@comma{} and a short form in the echo area when the infoview is closed.
 @item
 @strong{Stepping through proofs} tactic by tactic@comma{} with the infoview showing each state.
 @item
@@ -89,7 +89,7 @@ Install Lean 4 per @uref{https://lean-lang.org/install/manual/, its manual}.  Th
 (add-hook 'nael-mode-hook #'eglot-ensure)
 @end lisp
 
-Visit a @samp{.lean} file.  Eglot starts @samp{lake serve} in the Lake project@comma{} or @samp{lean --server} otherwise.  Move point into a proof to see the goals in the echo area@comma{} and type @samp{C-h .} for the full goal display.
+Visit a @samp{.lean} file.  Eglot starts @samp{lake serve} in the Lake project@comma{} or @samp{lean --server} otherwise.  Type @samp{C-c C-i} to open the infoview and move point into a proof: the infoview shows the goals.  Without it@comma{} a short form of the goals appears in the echo area.  @samp{C-h .} shows the documentation of the name at point.
 
 @node Usage
 @chapter Usage
@@ -100,7 +100,7 @@ Language server (via Eglot):
 @item
 @samp{C-c C-e} (@code{eglot}) starts Eglot@comma{} the LSP client.
 @item
-@samp{C-h .} (@code{eldoc-doc-buffer}) displays the goals@comma{} the expected type@comma{} the hover documentation and the diagnostics at point.
+Goals and documentation have one home each: the infoview (@samp{C-c C-i}@comma{} below) for goals@comma{} ElDoc for the documentation of the name at point.  @samp{C-h .} (@code{eldoc-doc-buffer}) displays that documentation and the diagnostics at point.  While the infoview is not displayed@comma{} ElDoc also shows the goals and the expected type@comma{} the echo area in a short form; see @code{nael-eglot-eldoc-goals}.
 @item
 @samp{C-c C-d} (@code{nael-restart-file}) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
 @item
@@ -319,6 +319,8 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @item
 @code{nael-eglot-compact-mode-line}: whether Lean buffers show one compact mode line indicator with the error and warning counts@comma{} hiding Eglot's and Flymake's (default @code{t})@comma{} and @code{nael-eglot-quiet-sorries}: whether warnings about @samp{sorry} stay in the background (default @code{t}).
 @item
+@code{nael-eglot-eldoc-goals}: when ElDoc shows the goals and the expected type: @code{unless-infoview} (the default) only while the infoview is not displayed@comma{} @code{t} always@comma{} @code{nil} never.
+@item
 @code{nael-infoview-fold-all-messages}: whether the infoview's section of all messages starts folded (default @code{t}).
 @item
 @code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
@@ -433,6 +435,8 @@ Add an ERT test suite.
 Add the infoview (@samp{nael-infoview.el}): a window following point with all goals@comma{} the expected type@comma{} messages at point and all messages@comma{} foldable sections@comma{} visiting messages and pinning.
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+@item
+ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows the documentation and diagnostics at point (@code{nael-eglot-eldoc-goals}).
 @item
 Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake@comma{} @samp{sorry} warnings marked only in the fringe and not counted@comma{} and the infoview's “All messages” folded with a summary by severity.
 @item

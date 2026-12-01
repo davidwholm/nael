@@ -1541,6 +1541,32 @@ def after := 1
       (should-not (local-variable-p 'mode-line-misc-info))
       (should-not (local-variable-p 'flymake-mode-line-format)))))
 
+(ert-deftest nael-test-eldoc-goals-unless-infoview ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let ((requests 0) (visible nil))
+    (cl-letf (((symbol-function 'nael-eglot-request-at)
+               (lambda (&rest _) (cl-incf requests) t))
+              ((symbol-function 'nael-infoview--visible-p) (lambda () visible)))
+      (with-temp-buffer
+        (let ((nael-eglot-eldoc-goals 'unless-infoview))
+          ;; Without the infoview, ElDoc asks for the goals.
+          (should (nael-eglot-eldoc-goal #'ignore))
+          (should (nael-eglot-eldoc-term-goal #'ignore))
+          (should (= requests 2))
+          ;; With it, ElDoc leaves them to the infoview.
+          (setq visible t)
+          (should-not (nael-eglot-eldoc-goal #'ignore))
+          (should-not (nael-eglot-eldoc-term-goal #'ignore))
+          (should (= requests 2)))
+        (let ((nael-eglot-eldoc-goals t))
+          (should (nael-eglot-eldoc-goal #'ignore))
+          (should (= requests 3)))
+        (let ((nael-eglot-eldoc-goals nil)
+              (visible nil))
+          (should-not (nael-eglot-eldoc-goal #'ignore))
+          (should (= requests 3)))))))
+
 ;;;; Interactive "All messages":
 
 (ert-deftest nael-test-infoview-all-messages ()

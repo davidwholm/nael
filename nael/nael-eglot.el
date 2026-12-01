@@ -651,38 +651,64 @@ Return non-nil if the request was sent."
                           (propertize (format "  (+%d more)" (1- n))
                                       'face 'shadow)))))))))
 
+(defcustom nael-eglot-eldoc-goals 'unless-infoview
+  "When ElDoc shows the goals and the expected type at point.
+The infoview (\\[nael-infoview]) is the main display of goals; ElDoc is a
+lighter one, in the echo area and \\[eldoc-doc-buffer].  With
+`unless-infoview', ElDoc shows them only while the infoview is not
+displayed, and otherwise only the documentation and diagnostics at
+point.  With t, ElDoc always shows them; with nil, never."
+  :type '(choice (const :tag "Unless the infoview is displayed" unless-infoview)
+                 (const :tag "Always" t)
+                 (const :tag "Never" nil))
+  :group 'nael-eglot)
+
+(declare-function nael-infoview--visible-p "nael-infoview" ())
+
+(defun nael-eglot--eldoc-goals-p ()
+  "Return non-nil if ElDoc should show the goals, see `nael-eglot-eldoc-goals'."
+  (pcase nael-eglot-eldoc-goals
+    ('nil nil)
+    ('unless-infoview (not (and (fboundp 'nael-infoview--visible-p)
+                                (nael-infoview--visible-p))))
+    (_ t)))
+
 (defun nael-eglot-eldoc-goal (callback &rest _)
   "ElDoc function showing the tactic goals at point.
 CALLBACK is the ElDoc callback.  Uses `$/lean/plainGoal'.  The result
-also updates the goal count in the mode line."
-  (let ((buffer (current-buffer))
-        (key (nael-eglot--goals-key)))
-    (nael-eglot-request-at
-     buffer (point) :$/lean/plainGoal
-     (lambda (response)
-       (nael-eglot--record-goals buffer key response)
-       (if-let* ((goals (plist-get response :goals)))
-           (pcase-let ((`(,doc . ,echo) (nael-eglot-format-goals goals)))
-             (funcall callback doc :echo echo))
-         (funcall callback nil)))))
-  t)
+also updates the goal count in the mode line.  See
+`nael-eglot-eldoc-goals' for when it shows them."
+  (when (nael-eglot--eldoc-goals-p)
+    (let ((buffer (current-buffer))
+          (key (nael-eglot--goals-key)))
+      (nael-eglot-request-at
+       buffer (point) :$/lean/plainGoal
+       (lambda (response)
+         (nael-eglot--record-goals buffer key response)
+         (if-let* ((goals (plist-get response :goals)))
+             (pcase-let ((`(,doc . ,echo) (nael-eglot-format-goals goals)))
+               (funcall callback doc :echo echo))
+           (funcall callback nil)))))
+    t))
 
 (defun nael-eglot-eldoc-term-goal (callback &rest _)
   "ElDoc function showing the expected type at point.
-CALLBACK is the ElDoc callback.  Uses `$/lean/plainTermGoal'."
-  (nael-eglot--request
-   :$/lean/plainTermGoal
-   (lambda (response)
-     (if-let* ((goal (plist-get response :goal))
-               ((not (string-empty-p goal))))
-         (funcall callback
-                  (concat (propertize "Expected type\n"
-                                      'face 'nael-eglot-eldoc-header)
-                          "\n"
-                          (nael-eglot--indent (nael-fontify-string goal t)))
-                  :echo 'skip)
-       (funcall callback nil))))
-  t)
+CALLBACK is the ElDoc callback.  Uses `$/lean/plainTermGoal'.  See
+`nael-eglot-eldoc-goals' for when it shows it."
+  (when (nael-eglot--eldoc-goals-p)
+    (nael-eglot--request
+     :$/lean/plainTermGoal
+     (lambda (response)
+       (if-let* ((goal (plist-get response :goal))
+                 ((not (string-empty-p goal))))
+           (funcall callback
+                    (concat (propertize "Expected type\n"
+                                        'face 'nael-eglot-eldoc-header)
+                            "\n"
+                            (nael-eglot--indent (nael-fontify-string goal t)))
+                    :echo 'skip)
+         (funcall callback nil))))
+    t))
 
 ;;;; Call hierarchy:
 

@@ -44,8 +44,9 @@ your code.
      changed, which goals it created and which it solved.  Hypotheses
      can be filtered, the view pinned, and earlier goal states
      revisited.
-   • *Goals everywhere:* through ElDoc, as the goal count in the mode
-     line, and in tooltips when the mouse rests on a term.
+   • *Goals at a glance:* the goal count in the mode line, tooltips when
+     the mouse rests on a term, and a short form in the echo area when
+     the infoview is closed.
    • *Stepping through proofs* tactic by tactic, with the infoview
      showing each state.
    • *Output inline:* results of ‘#eval’, ‘#check’ and friends at the
@@ -102,8 +103,10 @@ your Emacs initialization file:
      (add-hook 'nael-mode-hook #'eglot-ensure)
 
    Visit a ‘.lean’ file.  Eglot starts ‘lake serve’ in the Lake project,
-or ‘lean --server’ otherwise.  Move point into a proof to see the goals
-in the echo area, and type ‘C-h .’ for the full goal display.
+or ‘lean --server’ otherwise.  Type ‘C-c C-i’ to open the infoview and
+move point into a proof: the infoview shows the goals.  Without it, a
+short form of the goals appears in the echo area.  ‘C-h .’ shows the
+documentation of the name at point.
 
 
 File: nael.info,  Node: Usage,  Next: Configuration,  Prev: Get Started,  Up: Top
@@ -114,8 +117,12 @@ File: nael.info,  Node: Usage,  Next: Configuration,  Prev: Get Started,  Up: To
 Language server (via Eglot):
 
    • ‘C-c C-e’ (‘eglot’) starts Eglot, the LSP client.
-   • ‘C-h .’ (‘eldoc-doc-buffer’) displays the goals, the expected type,
-     the hover documentation and the diagnostics at point.
+   • Goals and documentation have one home each: the infoview (‘C-c
+     C-i’, below) for goals, ElDoc for the documentation of the name at
+     point.  ‘C-h .’ (‘eldoc-doc-buffer’) displays that documentation
+     and the diagnostics at point.  While the infoview is not displayed,
+     ElDoc also shows the goals and the expected type, the echo area in
+     a short form; see ‘nael-eglot-eldoc-goals’.
    • ‘C-c C-d’ (‘nael-restart-file’) restarts the server's worker for
      the current file.  This rebuilds and reloads the file's imports;
      use it after editing an imported file.
@@ -427,6 +434,9 @@ Notable ones:
      hiding Eglot's and Flymake's (default ‘t’), and
      ‘nael-eglot-quiet-sorries’: whether warnings about ‘sorry’ stay in
      the background (default ‘t’).
+   • ‘nael-eglot-eldoc-goals’: when ElDoc shows the goals and the
+     expected type: ‘unless-infoview’ (the default) only while the
+     infoview is not displayed, ‘t’ always, ‘nil’ never.
    • ‘nael-infoview-fold-all-messages’: whether the infoview's section
      of all messages starts folded (default ‘t’).
    • ‘nael-infoview-display-action’: where the infoview window appears
@@ -583,6 +593,9 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      selecting enclosing terms, visiting definitions, and goal diffs
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
+   • ElDoc leaves the goals to the infoview while it is displayed, and
+     shows the documentation and diagnostics at point
+     (‘nael-eglot-eldoc-goals’).
    • Quieter defaults: one compact mode line indicator with error and
      warning counts instead of those of Eglot and Flymake, ‘sorry’
      warnings marked only in the fringe and not counted, and the
@@ -739,19 +752,19 @@ of its many authors, who are listed in ‘nael.el’.
 
 Tag Table:
 Node: Top192
-Node: Get Started4151
-Node: Usage4704
-Node: Configuration21108
-Node: Installation24657
-Node: Development25716
-Node: Changelog27396
-Node: Version 090 (unreleased)27892
-Node: Version 082 from 2026-02-2234317
-Node: Version 080 from 2026-12-1634710
-Node: Version 070 from 2025-12-1535355
-Node: Version 062 from 2025-11-3035954
-Node: Version 060 from 2025-11-3036307
-Node: License and Credits37405
+Node: Get Started4195
+Node: Usage4864
+Node: Configuration21548
+Node: Installation25305
+Node: Development26364
+Node: Changelog28044
+Node: Version 090 (unreleased)28540
+Node: Version 082 from 2026-02-2235129
+Node: Version 080 from 2026-12-1635522
+Node: Version 070 from 2025-12-1536167
+Node: Version 062 from 2025-11-3036766
+Node: Version 060 from 2025-11-3037119
+Node: License and Credits38217
 
 End Tag Table
 
