@@ -50,6 +50,7 @@ Infoview:
 - Hypothesis filters, for goals cluttered by instances as in Mathlib: =f i= hides instance hypotheses (=inst✝ : Ring R=), =f t= type hypotheses (=α : Type u=), =f a= inaccessible hypotheses (names with =✝=), =f l= the values of let-bound hypotheses, and =f c= shows everything again.  Goals then say how many hypotheses are hidden, and the header line lists the active filters.
 - Messages at point are interactive too: their terms show their types like goals do, and traces (e.g. from ~set_option trace.Meta.synthInstance true in~) are trees you expand and collapse with =RET= or a click on =▶=.  Expanded traces stay expanded as the infoview refreshes.  In Flymake and inline messages, traces are summarized as “N trace messages”.
 - Goal diffs: with point after a tactic, the parts of the goals that it changed or inserted are highlighted in green; with point at the start of a tactic, the parts that it will change are highlighted in red.
+- Goal markers: with point after a tactic, goals it created are marked “new”, and “✓ N goals solved by this line” says how many it closed.  With point at the start of a tactic, the goals it will close are marked “solved by this tactic”, and a goal it will split is marked “split into N goals”.  Nael compares the goals at both ends of the line, so a line with several tactics counts as one.
 
 Hash commands:
 
@@ -118,6 +119,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-eglot-interactive-messages~: whether the server sends interactive messages with expandable traces (default ~t~; takes effect when the server starts).
 - ~nael-infoview-hide-instances~, ~nael-infoview-hide-types~, ~nael-infoview-hide-inaccessible~ and ~nael-infoview-hide-let-values~: the initial state of the hypothesis filters (all ~nil~).
 - ~nael-infoview-interactive~: whether goals are interactive (default ~t~), and ~nael-infoview-goal-diffs~: whether to highlight goal diffs (default ~t~).  The faces ~nael-rpc-diff-inserted~ and ~nael-rpc-diff-removed~ style the diffs.
+- ~nael-infoview-goal-markers~: whether to mark goals as new, solved or split by the tactic on the current line (default ~t~).  This costs one more request per refresh.
 - ~nael-inline-messages~, ~nael-inline-severities~ and ~nael-inline-max-width~: inline display of messages.
 
 Bind custom keys in ~nael-mode-map~:
@@ -238,6 +240,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
+- Mark the goals that the tactic on the current line creates, solves or splits, and count the goals it solves.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.
 - Support =#guard_msgs=: a coloured diff in the infoview, =C-c C-s= to update one doc comment and ~nael-update-all-guard-msgs~ to update all.
 - Add Lake commands (=nael-lake.el=): a menu on =C-c C-o= with build, target, clean, exe, update, cache, test, lint and shake, and restarting the Lean server after dependency or configuration changes.

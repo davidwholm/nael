@@ -961,6 +961,59 @@ def c := 3"
       (search-forward "+ info")
       (should (memq 'diff-added (ensure-list (get-text-property (point) 'face)))))))
 
+;;;; Goal changes:
+
+(ert-deftest nael-test-goal-changes ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (let* ((g (lambda (id) (list :mvarId id :goalPrefix "⊢ " :type '(:text "p"))))
+         (changes (lambda (result)
+                    (cons (mapcar (lambda (x) (plist-get x :nael-change)) (car result))
+                          (cdr result)))))
+    ;; After `constructor': two goals replace one.
+    (should (equal (funcall changes (nael-infoview-goal-changes
+                                     (vector (funcall g "l") (funcall g "r"))
+                                     (vector (funcall g "g")) 'after))
+                   '((new new) . 0)))
+    ;; Before `constructor'.
+    (should (equal (funcall changes (nael-infoview-goal-changes
+                                     (vector (funcall g "g"))
+                                     (vector (funcall g "l") (funcall g "r")) 'before))
+                   '(((split . 2)) . 0)))
+    ;; After `exact': the goal is solved, another one is untouched.
+    (should (equal (funcall changes (nael-infoview-goal-changes
+                                     (vector (funcall g "b"))
+                                     (vector (funcall g "a") (funcall g "b")) 'after))
+                   '((nil) . 1)))
+    ;; Before `exact'.
+    (should (equal (funcall changes (nael-infoview-goal-changes
+                                     (vector (funcall g "a") (funcall g "b"))
+                                     (vector (funcall g "b")) 'before))
+                   '((solved nil) . 0)))
+    ;; A tactic that changes a goal marks nothing.
+    (should (equal (funcall changes (nael-infoview-goal-changes
+                                     (vector (funcall g "g2"))
+                                     (vector (funcall g "g1")) 'after))
+                   '((nil) . 0)))
+    ;; All goals solved.
+    (should (equal (cdr (nael-infoview-goal-changes
+                         [] (vector (funcall g "a")) 'after))
+                   1)))
+  ;; The other side of a tactic line.
+  (nael-test-with-buffer "example : p ∧ q := by\n  constructor\n  · exact hp\n\n"
+    (let ((src (current-buffer)))
+      (goto-char (point-min))
+      (search-forward "constructor")
+      (should (equal (nael-infoview--other-side src (point))
+                     (cons (- (point) 11) 'after)))
+      (should (equal (nael-infoview--other-side src (- (point) 11))
+                     (cons (point) 'before)))
+      (search-forward "exact hp")
+      (should (equal (nael-infoview--other-side src (point))
+                     (cons (- (point) 8) 'after)))
+      (forward-line 1)
+      (should-not (nael-infoview--other-side src (point))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

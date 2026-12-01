@@ -85,6 +85,16 @@ highlighted by `nael-rpc-diff-removed'.  Needs
   :type 'boolean
   :group 'nael-infoview)
 
+(defcustom nael-infoview-goal-markers t
+  "Whether the infoview marks goals that the tactic line creates or solves.
+With point after a tactic, goals it creates are marked \"new\" and the
+goals it solves are counted.  With point at the start of a tactic, the
+goals it will solve or split are marked.  Lean's own goal diffs only
+mark changes within goals.  This compares the goals at the start and at
+the end of the line, which costs one more request to the server."
+  :type 'boolean
+  :group 'nael-infoview)
+
 (defcustom nael-infoview-hide-instances nil
   "Whether to hide type class instances among the hypotheses of goals.
 For example `inst✝ : Ring R'.  Toggle with `f i' in the infoview.
@@ -166,6 +176,9 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
 
 (defvar nael-infoview--last-render nil
   "Arguments of the last call of `nael-infoview--render'.")
+
+(defvar nael-infoview--solved 0
+  "Number of goals that the tactic line before point solved.")
 
 (defvar nael-infoview--trace-states (make-hash-table :test #'equal)
   "Whether traces are expanded, by message position and path in the trace.")
@@ -254,10 +267,20 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
             (replace-regexp-in-string "\n" (concat "\n" prefix) string)
             "\n")))
 
+(defun nael-infoview--insert-solved ()
+  "Insert how many goals the tactic line before point solved, if any."
+  (when (> nael-infoview--solved 0)
+    (insert "  " (propertize (format "✓ %d goal%s solved by this line"
+                                     nael-infoview--solved
+                                     (if (= nael-infoview--solved 1) "" "s"))
+                             'face 'success)
+            "\n")))
+
 (defun nael-infoview--insert-goals (goals)
   "Insert the section for the plain GOALS."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
+  (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (insert "  " (propertize "No goals" 'face 'success) "\n")
     (let ((n (length goals)) (i 0))
@@ -352,18 +375,26 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
   "Insert the section for the interactive GOALS."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
+  (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (insert "  " (propertize "No goals" 'face 'success) "\n")
     (let ((n (length goals)) (i 0))
       (seq-doseq (goal goals)
         (setq i (1+ i))
         (let ((case-name (plist-get goal :userName))
-              (status (cond ((eq (plist-get goal :isInserted) t)
-                             (propertize "  new" 'face 'nael-rpc-diff-inserted))
-                            ((eq (plist-get goal :isRemoved) t)
-                             (propertize "  solved here"
-                                         'face 'nael-rpc-diff-removed))
-                            (t "")))
+              (status (pcase (plist-get goal :nael-change)
+                        ('new (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                        ('solved (propertize "  solved by this tactic"
+                                             'face 'nael-rpc-diff-removed))
+                        (`(split . ,k)
+                         (propertize (format "  split into %d goals" k)
+                                     'face 'nael-rpc-diff-removed))
+                        (_ (cond ((eq (plist-get goal :isInserted) t)
+                                  (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                                 ((eq (plist-get goal :isRemoved) t)
+                                  (propertize "  solved by this tactic"
+                                              'face 'nael-rpc-diff-removed))
+                                 (t "")))))
               (hidden (cdr (nael-infoview--filter-hyps (plist-get goal :hyps)))))
           (unless (zerop hidden)
             (setq status (concat status
@@ -756,6 +787,7 @@ interactive messages at POS, which replace the plain ones."
 (defun nael-infoview--fetch-plain (buffer pos callback)
   "Request the plain goals at POS in BUFFER.
 Call CALLBACK with the goals and the expected type."
+  (setq nael-infoview--solved 0)
   (let ((pending 2) goals term-goal)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
@@ -777,9 +809,16 @@ the plain goals and messages."
   (let ((pending 3) failed goals term-goal messages)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
-                  (if failed
-                      (nael-infoview--fetch-plain buffer pos callback)
-                    (funcall callback goals term-goal messages))))
+                  (cond
+                   (failed (nael-infoview--fetch-plain buffer pos callback))
+                   (nael-infoview-goal-markers
+                    (nael-infoview--mark-goal-changes
+                     buffer pos goals
+                     (lambda (goals solved)
+                       (setq nael-infoview--solved solved)
+                       (funcall callback goals term-goal messages))))
+                   (t (setq nael-infoview--solved 0)
+                      (funcall callback goals term-goal messages)))))
               (fail () (setq failed t)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
                      (lambda (r) (setq goals (plist-get r :goals)) (done))
@@ -798,6 +837,88 @@ the plain goals and messages."
                          (lambda (r) (setq messages (or r [])) (done))
                          ;; Plain messages are a fine fallback.
                          #'done))))))
+
+(defun nael-infoview--other-side (buffer pos)
+  "Return the other side of the tactic line at POS in BUFFER.
+The result is (POSITION . SIDE), where SIDE is `before' if POS is at
+the start of the tactic, so that POSITION is at its end, and `after'
+otherwise, so that POSITION is at its start.  Return nil on lines
+without code.  A leading focus dot belongs to neither side: the goals
+before `· exact h' are those in focus."
+  (with-current-buffer buffer
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char pos)
+        (let ((start (save-excursion
+                       (back-to-indentation)
+                       (when (looking-at "[·.][ \t]+")
+                         (goto-char (match-end 0)))
+                       (point)))
+              (end (save-excursion
+                     (end-of-line)
+                     (skip-chars-backward " \t")
+                     (point))))
+          (cond
+           ((>= start end) nil)
+           ((<= pos start) (cons end 'before))
+           (t (cons start 'after))))))))
+
+(defun nael-infoview-goal-changes (goals other side)
+  "Return GOALS marked by how they relate to the OTHER goals, and a count.
+SIDE is `after' if GOALS are after the tactic line and OTHER before
+it, or `before' if GOALS are before it and OTHER after it.  Goals are
+identified by their :mvarId; a tactic that changes a goal replaces it
+by a new one.  Return (MARKED . SOLVED), where MARKED is a vector of
+copies of GOALS with a :nael-change of `new', `solved' or (split . N),
+and SOLVED is the number of goals that the line solved."
+  (let* ((id (lambda (g) (plist-get g :mvarId)))
+         (ids (mapcar id goals))
+         (other-ids (mapcar id other))
+         (gone (seq-remove (lambda (g) (member (funcall id g) other-ids))
+                           (append goals nil)))
+         (added (seq-remove (lambda (i) (member i ids)) other-ids))
+         (solved 0)
+         (change (make-hash-table :test #'eq)))
+    (pcase side
+      ('after
+       ;; GONE are the goals that the line created or changed, ADDED the
+       ;; goals that it replaced or solved.
+       (when (> (length gone) (length added))
+         (dolist (g gone) (puthash g 'new change)))
+       (setq solved (max 0 (- (length added) (length gone)))))
+      ('before
+       ;; GONE are the goals that the line will replace or solve, ADDED
+       ;; those that will replace them.
+       (cond
+        ((null added)
+         (dolist (g gone) (puthash g 'solved change)))
+        ((and (= (length gone) 1) (> (length added) 1))
+         (puthash (car gone) (cons 'split (length added)) change)))))
+    (cons (vconcat (mapcar (lambda (g)
+                             (if-let* ((c (gethash g change)))
+                                 (append (list :nael-change c) g)
+                               g))
+                           goals))
+          solved)))
+
+(defun nael-infoview--mark-goal-changes (buffer pos goals callback)
+  "Mark which of GOALS at POS in BUFFER the tactic line creates or solves.
+Call CALLBACK with the marked goals and the number of solved goals."
+  (let ((other (and goals (nael-infoview--other-side buffer pos))))
+    (unless (and other
+                 (nael-rpc-call
+                  buffer (car other) "Lean.Widget.getInteractiveGoals" nil
+                  (lambda (r)
+                    (let ((other-goals (plist-get r :goals)))
+                      (nael-rpc-release buffer (nael-rpc-collect-refs r))
+                      (if (null other-goals)
+                          (funcall callback goals 0)
+                        (pcase-let ((`(,marked . ,solved)
+                                     (nael-infoview-goal-changes
+                                      goals other-goals (cdr other))))
+                          (funcall callback marked solved)))))))
+      (funcall callback goals 0))))
 
 (defun nael-infoview--release-refs (&optional buffer refs)
   "Release the displayed server references, and record REFS of BUFFER."
