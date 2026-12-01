@@ -31,7 +31,8 @@
 ;;
 ;; `f' toggles filters of the hypotheses: `f i' hides instances, `f t'
 ;; types, `f a' inaccessible hypotheses, `f l' let values, and `f c'
-;; shows everything again.  `s' searches Loogle, by default for the
+;; shows everything.  Instances and inaccessible hypotheses are hidden
+;; by default.  `s' searches Loogle, by default for the
 ;; selected sub-term, and `o' opens the online documentation of the
 ;; sub-term's head constant.
 ;;
@@ -99,7 +100,7 @@ the end of the line, which costs one more request to the server."
   :type 'boolean
   :group 'nael-infoview)
 
-(defcustom nael-infoview-hide-instances nil
+(defcustom nael-infoview-hide-instances t
   "Whether to hide type class instances among the hypotheses of goals.
 For example `inst✝ : Ring R'.  Toggle with `f i' in the infoview.
 Applies to interactive goals only."
@@ -113,9 +114,11 @@ Applies to interactive goals only."
   :type 'boolean
   :group 'nael-infoview)
 
-(defcustom nael-infoview-hide-inaccessible nil
+(defcustom nael-infoview-hide-inaccessible t
   "Whether to hide inaccessible hypotheses, whose names are marked by ✝.
-Toggle with `f a' in the infoview.  Applies to interactive goals only."
+Let values that are only such a name, as in `x : T := x✝', are hidden
+too.  Toggle with `f a' in the infoview.  Applies to interactive goals
+only.  The heading of each goal counts the hypotheses hidden."
   :type 'boolean
   :group 'nael-infoview)
 
@@ -399,25 +402,54 @@ The result is a cons (VISIBLE . HIDDEN), where HIDDEN counts names."
          (t (push hyp visible)))))
     (cons (nreverse visible) hidden)))
 
+(defconst nael-infoview--filters
+  '((nael-infoview-hide-instances . "instances")
+    (nael-infoview-hide-types . "types")
+    (nael-infoview-hide-inaccessible . "inaccessible")
+    (nael-infoview-hide-let-values . "let values"))
+  "The filters of hypotheses and their descriptions.")
+
+(defun nael-infoview--filter-default (variable)
+  "Return the saved or standard value of the filter VARIABLE."
+  (ignore-errors
+    (eval (car (or (get variable 'saved-value)
+                   (get variable 'standard-value)))
+          t)))
+
 (defun nael-infoview--filters-description ()
-  "Return a short description of the active filters, or nil."
-  (let ((active (delq nil
-                      (list (and nael-infoview-hide-instances "instances")
-                            (and nael-infoview-hide-types "types")
-                            (and nael-infoview-hide-inaccessible "inaccessible")
-                            (and nael-infoview-hide-let-values "let values")))))
-    (and active (concat "hiding " (string-join active ", ")))))
+  "Return a short description of the filters toggled in this session, or nil.
+Filters that are as configured are not mentioned."
+  (let (hiding showing)
+    (pcase-dolist (`(,variable . ,description) nael-infoview--filters)
+      (let ((value (symbol-value variable)))
+        (unless (eq (not value) (not (nael-infoview--filter-default variable)))
+          (if value
+              (push description hiding)
+            (push description showing)))))
+    (let ((parts (delq nil
+                       (list (and hiding
+                                  (concat "hiding "
+                                          (string-join (nreverse hiding) ", ")))
+                             (and showing
+                                  (concat "showing "
+                                          (string-join (nreverse showing) ", ")))))))
+      (and parts (string-join parts "; ")))))
 
 (defun nael-infoview--hyp-string (hyp)
   "Return the interactive hypothesis bundle HYP as a string."
   (let* ((names (string-join (plist-get hyp :names) " "))
          (type (nael-rpc-render-code (plist-get hyp :type)))
          (val (and (not nael-infoview-hide-let-values)
-                   (plist-get hyp :val)))
+                   (plist-get hyp :val)
+                   (nael-rpc-render-code (plist-get hyp :val))))
+         (val (and val
+                   ;; A value that is only a hidden name says nothing.
+                   (not (and nael-infoview-hide-inaccessible
+                             (string-match-p "\\`[^ \t\n]+✝[⁰-⁹¹²³]*\\'"
+                                             (string-trim val))))
+                   val))
          (string (concat names " : " type
-                         (if val
-                             (concat " := " (nael-rpc-render-code val))
-                           "")))
+                         (if val (concat " := " val) "")))
          (face (cond ((eq (plist-get hyp :isInserted) t)
                       'nael-rpc-diff-inserted)
                      ((eq (plist-get hyp :isRemoved) t)

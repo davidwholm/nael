@@ -182,12 +182,14 @@ Language server (via Eglot):
      enclosed term, ‘.’ or ‘M-.’ visits its definition, ‘t’ visits the
      definition of its type, and ‘w’ copies it.  ‘i’ switches to plain
      goals and back.
-   • Hypothesis filters, for goals cluttered by instances as in Mathlib:
-     ‘f i’ hides instance hypotheses (‘inst✝ : Ring R’), ‘f t’ type
-     hypotheses (‘α : Type u’), ‘f a’ inaccessible hypotheses (names
-     with ‘✝’), ‘f l’ the values of let-bound hypotheses, and ‘f c’
-     shows everything again.  Goals then say how many hypotheses are
-     hidden, and the header line lists the active filters.
+   • Hypothesis filters: ‘f i’ toggles instance hypotheses (‘inst✝ :
+     Ring R’), ‘f t’ type hypotheses (‘α : Type u’), ‘f a’ inaccessible
+     hypotheses (names with ‘✝’, and let values that are only such a
+     name, as in ‘x : T :’ x✝=), ‘f l’ the values of let-bound
+     hypotheses, and ‘f c’ shows everything.  Instances and inaccessible
+     hypotheses are hidden by default; each goal says how many
+     hypotheses are hidden, and the header line mentions the filters you
+     toggled.
    • Messages are interactive too, both those at point and all messages
      of the file: their terms show their types like goals do, and traces
      (e.g.  from ‘set_option trace.Meta.synthInstance true in’) are
@@ -457,7 +459,8 @@ Notable ones:
    • ‘nael-infoview-hide-instances’, ‘nael-infoview-hide-types’,
      ‘nael-infoview-hide-inaccessible’ and
      ‘nael-infoview-hide-let-values’: the initial state of the
-     hypothesis filters (all ‘nil’).
+     hypothesis filters (instances and inaccessible hypotheses are
+     hidden by default).
    • ‘nael-infoview-interactive’: whether goals are interactive (default
      ‘t’), and ‘nael-infoview-goal-diffs’: whether to highlight goal
      diffs (default ‘t’).  The faces ‘nael-rpc-diff-inserted’ and
@@ -615,6 +618,9 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      warning counts instead of those of Eglot and Flymake, ‘sorry’
      warnings marked only in the fringe and not counted, and the
      infoview's “All messages” folded with a summary by severity.
+   • Hide instance and inaccessible hypotheses in the infoview by
+     default, and let values that are only an inaccessible name with the
+     latter.
    • Show identical diagnostics at the same position once, e.g.  the
      three ‘sorry’ warnings of a recursive function.
    • Add integration tests that run against a real Lean server (‘make
@@ -772,17 +778,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration22224
-Node: Installation25981
-Node: Development27040
-Node: Changelog28720
-Node: Version 090 (unreleased)29216
-Node: Version 082 from 2026-02-2236280
-Node: Version 080 from 2026-12-1636673
-Node: Version 070 from 2025-12-1537318
-Node: Version 062 from 2025-11-3037917
-Node: Version 060 from 2025-11-3038270
-Node: License and Credits39368
+Node: Configuration22320
+Node: Installation26128
+Node: Development27187
+Node: Changelog28867
+Node: Version 090 (unreleased)29363
+Node: Version 082 from 2026-02-2236581
+Node: Version 080 from 2026-12-1636974
+Node: Version 070 from 2025-12-1537619
+Node: Version 062 from 2025-11-3038218
+Node: Version 060 from 2025-11-3038571
+Node: License and Credits39669
 
 End Tag Table
 
