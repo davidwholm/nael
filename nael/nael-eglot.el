@@ -549,6 +549,18 @@ in plain messages by \"(trace)\"; the infoview shows them in full."
      "restart the file with \\<nael-mode-map>\\[nael-restart-file]")
     (string-replace "[apply] " "" message))))
 
+(defun nael-eglot--message-key (message)
+  "Return MESSAGE without the server references of interactive messages.
+Messages that differ only in those are the same to the user."
+  (cond
+   ((vectorp message) (vconcat (mapcar #'nael-eglot--message-key message)))
+   ((and (consp message) (keywordp (car message)))
+    (cl-loop for (key value) on message by #'cddr
+             unless (eq key :info)
+             append (list key (nael-eglot--message-key value))))
+   ((consp message) (mapcar #'nael-eglot--message-key message))
+   (t message)))
+
 (defun nael-eglot-unique-diagnostics (diagnostics)
   "Return the sequence DIAGNOSTICS as a list without duplicates.
 Lean reports some messages several times, e.g. \"declaration uses
@@ -557,7 +569,8 @@ Lean reports some messages several times, e.g. \"declaration uses
             (lambda (a b)
               (and (equal (plist-get a :range) (plist-get b :range))
                    (equal (plist-get a :severity) (plist-get b :severity))
-                   (equal (plist-get a :message) (plist-get b :message))))))
+                   (equal (nael-eglot--message-key (plist-get a :message))
+                          (nael-eglot--message-key (plist-get b :message)))))))
 
 (cl-defmethod eglot-handle-notification :around
   ((server nael-eglot-server) (method (eql textDocument/publishDiagnostics))

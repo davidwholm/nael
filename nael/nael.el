@@ -745,15 +745,18 @@ be inferred, e.g. where a tactic block ends."
         (forward-line 1))
       (set-marker end nil))))
 
-(defun nael-electric-indent (char)
-  "Reindent after CHAR only if it starts the line.
-For `electric-indent-functions'."
-  (when (and (memq char '(?| ?·))
-             (not (save-excursion
-                    (backward-char 1)
-                    (skip-chars-backward " \t")
-                    (bolp))))
-    'no-indent))
+(defun nael--electric-reindent ()
+  "Reindent the line if the character just typed, `|' or `·', starts it.
+For `post-self-insert-hook'.  `electric-indent-chars' cannot do this,
+since `electric-indent-inhibit' keeps them from reindenting."
+  (when (and electric-indent-mode
+             (memq last-command-event '(?| ?·))
+             (save-excursion
+               (backward-char 1)
+               (skip-chars-backward " \t")
+               (bolp))
+             (not (nth 8 (nael--ppss (point)))))
+    (indent-according-to-mode)))
 
 ;;;; Comments and filling:
 
@@ -1196,10 +1199,9 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (setq-local indent-tabs-mode nil)
   (setq-local indent-line-function #'nael-indent-line)
   (setq-local indent-region-function #'nael-indent-region)
+  ;; RET does not reindent the line it leaves, which may be ambiguous.
   (setq-local electric-indent-inhibit t)
-  (setq-local electric-indent-chars
-              (append '(?| ?·) electric-indent-chars))
-  (add-hook 'electric-indent-functions #'nael-electric-indent nil t)
+  (add-hook 'post-self-insert-hook #'nael--electric-reindent nil t)
   ;; Navigation:
   (setq-local beginning-of-defun-function #'nael-beginning-of-defun)
   (setq-local end-of-defun-function #'nael-end-of-defun)

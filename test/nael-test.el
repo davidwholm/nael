@@ -1762,6 +1762,37 @@ def after := 1
                    0 (length (plist-get (car nael-infoview--history) :text))
                    'nael-subexprs nil (plist-get (car nael-infoview--history) :text))))))
 
+(ert-deftest nael-test-electric-alternative ()
+  (with-temp-buffer
+    (nael-mode)
+    (electric-indent-local-mode 1)
+    (insert "def f : Nat → Nat")
+    (newline 1 t)
+    (let ((last-command-event ?|)) (self-insert-command 1))
+    (should (equal (buffer-substring (line-beginning-position) (point)) "  |"))
+    (insert " 0 => 0")
+    (newline 1 t)
+    (insert "x ")
+    (let ((last-command-event ?|)) (self-insert-command 1))
+    (should (equal (buffer-substring (line-beginning-position) (point)) "  x |"))))
+
+(ert-deftest nael-test-unique-interactive-diagnostics ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let* ((range '(:start (:line 16 :character 4) :end (:line 16 :character 8)))
+         (make (lambda (ref)
+                 (list :range range :severity 2
+                       :message `(:append [(:tag [(:expr (:text "declaration uses `"))
+                                                  (:text "")])
+                                           (:tag [(:expr (:tag [(:info (:p ,ref)
+                                                                       :subexprPos "/")
+                                                                (:text "sorry")]))
+                                                  (:text "")])])))))
+    ;; Copies that differ only in their server references are the same.
+    (should (= (length (nael-eglot-unique-diagnostics
+                        (vector (funcall make "1") (funcall make "2") (funcall make "3"))))
+               1))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
