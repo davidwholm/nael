@@ -194,6 +194,10 @@ Build:
 @item
 @samp{C-c C-c} (@code{project-compile}) prompts for a build command@comma{} defaulting to @samp{lake build}.
 @item
+@samp{C-c C-o} (@code{nael-lake}) opens a menu of Lake commands: build@comma{} build a target@comma{} elaborate this file@comma{} clean@comma{} run an executable (with input)@comma{} update the dependencies (@samp{C-u} for one)@comma{} get Mathlib's build cache@comma{} test@comma{} lint@comma{} find unused imports (@samp{lake shake})@comma{} and restart the Lean server or file.  Each also works with @samp{M-x}@comma{} e.g. @code{nael-lake-update}.
+@item
+After @samp{lake update} or the cache download succeeds@comma{} and when you save @samp{lakefile.lean}@comma{} @samp{lakefile.toml}@comma{} @samp{lean-toolchain} or @samp{lake-manifest.json}@comma{} Nael offers to restart the Lean server@comma{} which otherwise keeps using the old configuration; see @code{nael-lake-restart-on-config-change}.  For packages with Lake's own cache@comma{} set @code{nael-lake-cache-command} to @samp{"cache get"}.
+@item
 In the output of all of these@comma{} errors@comma{} warnings and infos of Lake and Lean link to their file@comma{} line and column: @samp{RET} or a click visits one@comma{} and @samp{M-g n} / @samp{M-g p} in the compilation buffer move between them@comma{} skipping infos such as @samp{#eval} output.  Lean counts columns from 0@comma{} so @code{nael-mode} sets @code{compilation-first-column} to 0 in Lean buffers.
 @end itemize
 
@@ -411,6 +415,8 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
 Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} inaccessible hypotheses or let values.
+@item
+Add Lake commands (@samp{nael-lake.el}): a menu on @samp{C-c C-o} with build@comma{} target@comma{} clean@comma{} exe@comma{} update@comma{} cache@comma{} test@comma{} lint and shake@comma{} and restarting the Lean server after dependency or configuration changes.
 @item
 Link the errors@comma{} warnings and infos of @samp{lake build} and @samp{lean} in compilation buffers to their exact position@comma{} with their severity.
 @item

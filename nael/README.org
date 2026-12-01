@@ -85,6 +85,8 @@ Build:
 - =C-c C-x= (~nael-compile-file~) elaborates the current file with =lake env lean=, which also prints the output of =#eval= and friends.
 - =C-c C-b= (~nael-lake-build~) runs =lake build= in the project root.
 - =C-c C-c= (~project-compile~) prompts for a build command, defaulting to =lake build=.
+- =C-c C-o= (~nael-lake~) opens a menu of Lake commands: build, build a target, elaborate this file, clean, run an executable (with input), update the dependencies (=C-u= for one), get Mathlib's build cache, test, lint, find unused imports (=lake shake=), and restart the Lean server or file.  Each also works with =M-x=, e.g. ~nael-lake-update~.
+- After =lake update= or the cache download succeeds, and when you save =lakefile.lean=, =lakefile.toml=, =lean-toolchain= or =lake-manifest.json=, Nael offers to restart the Lean server, which otherwise keeps using the old configuration; see ~nael-lake-restart-on-config-change~.  For packages with Lake's own cache, set ~nael-lake-cache-command~ to ="cache get"=.
 - In the output of all of these, errors, warnings and infos of Lake and Lean link to their file, line and column: =RET= or a click visits one, and =M-g n= / =M-g p= in the compilation buffer move between them, skipping infos such as =#eval= output.  Lean counts columns from 0, so ~nael-mode~ sets ~compilation-first-column~ to 0 in Lean buffers.
 
 Navigation and editing:
@@ -231,6 +233,7 @@ Since version 30 from 2025, Emacs' popular ~use-package~ macro supports a =:vc= 
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.
+- Add Lake commands (=nael-lake.el=): a menu on =C-c C-o= with build, target, clean, exe, update, cache, test, lint and shake, and restarting the Lean server after dependency or configuration changes.
 - Link the errors, warnings and infos of =lake build= and =lean= in compilation buffers to their exact position, with their severity.
 - Add “Try this” support: =C-c C-s= applies the suggestion at point, =[apply]= links in the infoview apply theirs, ~nael-apply-all-suggestions~ applies all of them, and suggestions show cleanly inline and in Flymake.
 - Add Loogle search (=nael-loogle.el=): a results buffer that inserts names, opens documentation and copies, and completion that inserts the chosen name.

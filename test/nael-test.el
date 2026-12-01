@@ -866,6 +866,53 @@ def c := 3"
     (should (eql compilation-first-column 0))
     (should-not compilation-error-screen-columns)))
 
+;;;; Lake:
+
+(ert-deftest nael-test-lake-project-information ()
+  (require 'nael-lake)
+  (let ((root (make-temp-file "nael-lake" t)))
+    (unwind-protect
+        (let ((default-directory (file-name-as-directory root)))
+          (write-region "leanprover/lean4:v4.36.0\n" nil "lean-toolchain")
+          (write-region (concat "name = \"P\"\n\n[[lean_lib]]\nname = \"Lib\"\n\n"
+                                "[[lean_exe]]\nroot = \"Main\"\nname = \"tool\"\n\n"
+                                "[[lean_exe]]\nname = \"other\"\n")
+                        nil "lakefile.toml")
+          (should (equal (nael-lake-targets 'lib) '("Lib")))
+          (should (equal (nael-lake-targets 'exe) '("tool" "other")))
+          (should-not (nael-lake-dependencies))
+          (write-region (concat "{\"version\": \"1.1.0\", \"packages\": "
+                                "[{\"name\": \"mathlib\"}, {\"name\": \"batteries\"}]}")
+                        nil "lake-manifest.json")
+          (should (equal (nael-lake-dependencies) '("mathlib" "batteries")))
+          (delete-file "lakefile.toml")
+          (write-region (concat "import Lake\nopen Lake DSL\n\npackage p\n\n"
+                                "@[default_target]\nlean_lib «My Lib» where\n\n"
+                                "lean_exe tool where\n  root := `Main\n")
+                        nil "lakefile.lean")
+          (should (equal (nael-lake-targets 'lib) '("My Lib")))
+          (should (equal (nael-lake-targets 'exe) '("tool"))))
+      (delete-directory root t))))
+
+(ert-deftest nael-test-lake-restart-prompt ()
+  (require 'nael-lake)
+  (let ((asked nil) (restarted nil))
+    (cl-letf (((symbol-function 'nael-lake--servers) (lambda (_) '(server)))
+              ((symbol-function 'nael-lake-restart-server)
+               (lambda (root) (push root restarted)))
+              ((symbol-function 'y-or-n-p)
+               (lambda (prompt) (push prompt asked) t)))
+      (let ((nael-lake-restart-on-config-change 'ask))
+        (nael-lake-maybe-restart-server "/p/" "lakefile.toml changed"))
+      (should (equal asked '("lakefile.toml changed.  Restart the Lean server? ")))
+      (should (equal restarted '("/p/")))
+      (let ((nael-lake-restart-on-config-change nil))
+        (nael-lake-maybe-restart-server "/q/" "x"))
+      (let ((nael-lake-restart-on-config-change t))
+        (nael-lake-maybe-restart-server "/r/" "x"))
+      (should (equal restarted '("/r/" "/p/")))
+      (should (= (length asked) 1)))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

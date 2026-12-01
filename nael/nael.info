@@ -234,6 +234,18 @@ list.
      root.
    • ‘C-c C-c’ (‘project-compile’) prompts for a build command,
      defaulting to ‘lake build’.
+   • ‘C-c C-o’ (‘nael-lake’) opens a menu of Lake commands: build, build
+     a target, elaborate this file, clean, run an executable (with
+     input), update the dependencies (‘C-u’ for one), get Mathlib's
+     build cache, test, lint, find unused imports (‘lake shake’), and
+     restart the Lean server or file.  Each also works with ‘M-x’, e.g.
+     ‘nael-lake-update’.
+   • After ‘lake update’ or the cache download succeeds, and when you
+     save ‘lakefile.lean’, ‘lakefile.toml’, ‘lean-toolchain’ or
+     ‘lake-manifest.json’, Nael offers to restart the Lean server, which
+     otherwise keeps using the old configuration; see
+     ‘nael-lake-restart-on-config-change’.  For packages with Lake's own
+     cache, set ‘nael-lake-cache-command’ to ‘"cache get"’.
    • In the output of all of these, errors, warnings and infos of Lake
      and Lean link to their file, line and column: ‘RET’ or a click
      visits one, and ‘M-g n’ / ‘M-g p’ in the compilation buffer move
@@ -497,6 +509,10 @@ File: nael.info,  Node: Version 090 (unreleased fork),  Next: Version 082 from 2
      alive and reconnected after the server restarts the file.
    • Add hypothesis filters to the infoview: hide instances, types,
      inaccessible hypotheses or let values.
+   • Add Lake commands (‘nael-lake.el’): a menu on ‘C-c C-o’ with build,
+     target, clean, exe, update, cache, test, lint and shake, and
+     restarting the Lean server after dependency or configuration
+     changes.
    • Link the errors, warnings and infos of ‘lake build’ and ‘lean’ in
      compilation buffers to their exact position, with their severity.
    • Add “Try this” support: ‘C-c C-s’ applies the suggestion at point,
@@ -606,23 +622,23 @@ Tag Table:
 Node: Top192
 Node: Get Started3267
 Node: Usage3820
-Node: Configuration12108
-Node: Installation14135
-Node: Installation of this Fork14354
-Node: Installation from Melpa14947
-Node: Installation from Sources16027
-Node: Manual Installation16258
-Node: Installation via package-vc17069
-Ref: Installation via package-vc-selected-packages17742
-Ref: Installation via use-package vc18604
-Node: Changelog19250
-Node: Version 090 (unreleased fork)19761
-Node: Version 082 from 2026-02-2223229
-Node: Version 080 from 2026-12-1623627
-Node: Version 070 from 2025-12-1524272
-Node: Version 062 from 2025-11-3024871
-Node: Version 060 from 2025-11-3025224
-Node: License and Maintenance26322
+Node: Configuration12937
+Node: Installation14964
+Node: Installation of this Fork15183
+Node: Installation from Melpa15776
+Node: Installation from Sources16856
+Node: Manual Installation17087
+Node: Installation via package-vc17898
+Ref: Installation via package-vc-selected-packages18571
+Ref: Installation via use-package vc19433
+Node: Changelog20079
+Node: Version 090 (unreleased fork)20590
+Node: Version 082 from 2026-02-2224287
+Node: Version 080 from 2026-12-1624685
+Node: Version 070 from 2025-12-1525330
+Node: Version 062 from 2025-11-3025929
+Node: Version 060 from 2025-11-3026282
+Node: License and Maintenance27380
 
 End Tag Table
 

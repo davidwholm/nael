@@ -1041,6 +1041,12 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "Apply a suggestion of the server, such as one of \"Try this\"." t)
 (autoload 'nael-apply-all-suggestions "nael-commands"
   "Apply every \"Try this\" suggestion in the buffer." t)
+(autoload 'nael-lake "nael-lake"
+  "Menu of Lake commands for the current Lean project." t)
+(dolist (command '(nael-lake-build-target nael-lake-clean nael-lake-exe
+                   nael-lake-update nael-lake-cache-get nael-lake-test
+                   nael-lake-lint nael-lake-shake nael-lake-restart-server))
+  (autoload command "nael-lake" nil t))
 (autoload 'nael-loogle "nael-loogle"
   "Search Lean declarations with Loogle." t)
 (autoload 'nael-loogle-insert "nael-loogle"
@@ -1060,6 +1066,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-k" #'nael-describe-input-at-point
   "C-c C-l" #'nael-loogle
   "C-c C-S-l" #'nael-loogle-insert
+  "C-c C-o" #'nael-lake
   "C-c C-p" #'nael-print-axioms
   "C-c C-t" #'nael-check
   "C-c C-v" #'nael-eval
@@ -1089,6 +1096,10 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
     "---"
     ["Elaborate file with Lean" nael-compile-file]
     ["Build project (lake build)" nael-lake-build]
+    ["Lake commands…" nael-lake]
+    ["Update dependencies (lake update)" nael-lake-update]
+    ["Get Mathlib cache" nael-lake-cache-get]
+    ["Restart Lean server" nael-lake-restart-server]
     "---"
     ["Show goals and docs" eldoc-doc-buffer]
     ["Describe input of char at point" nael-describe-input-at-point]
@@ -1185,7 +1196,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
 ;; Only after `provide', because these files require `nael'.
 (with-eval-after-load 'eglot
   (require 'nael-eglot)
-  (require 'nael-commands))
+  (require 'nael-commands)
+  (require 'nael-lake))
 
 (with-eval-after-load 'tempel
   (require 'nael-tempel))
