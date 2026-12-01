@@ -61,6 +61,9 @@
 
 (defun nael-batch-compile ()
   "Byte-compile Nael's libraries and exit, failing on any warning."
+  ;; Load it first, so that the `let' below binds its special variable
+  ;; dynamically, not lexically.
+  (require 'bytecomp)
   (let ((byte-compile-error-on-warn t)
         (failed nil))
     (dolist (file (nael-batch-library-files))
