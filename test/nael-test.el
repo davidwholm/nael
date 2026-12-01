@@ -714,11 +714,6 @@ def c := 3"
       (should (equal (funcall text)
                      "α : Type\ninst✝ : Inhabited α\nx a✝ : α\ny : Nat := 5\n⊢ x = x"))
       (should (equal (cdr (nael-infoview--filter-hyps hyps)) 0))
-      ;; Only filters toggled away from their defaults are described.
-      (should (equal (nael-infoview--filters-description)
-                     "showing instances, inaccessible")))
-    (let ((nael-infoview-hide-types nil) (nael-infoview-hide-let-values nil))
-      (should (equal (nael-infoview--filter-default 'nael-infoview-hide-instances) t))
       (should-not (nael-infoview--filters-description)))
 
     (let ((nael-infoview-hide-instances t) (nael-infoview-hide-types t)
@@ -726,7 +721,7 @@ def c := 3"
       (should (equal (funcall text) "x : α\ny : Nat\n⊢ x = x"))
       (should (equal (cdr (nael-infoview--filter-hyps hyps)) 3))
       (should (equal (nael-infoview--filters-description)
-                     "hiding types, let values"))
+                     "hiding instances, types, inaccessible, let values"))
       ;; The original hypotheses are not modified.
       (should (equal (plist-get (aref hyps 2) :names) ["x" "a✝"]))
       (nael-test-with-buffer "example : True := by\n  trivial\n"

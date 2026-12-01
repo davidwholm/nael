@@ -31,8 +31,7 @@
 ;;
 ;; `f' toggles filters of the hypotheses: `f i' hides instances, `f t'
 ;; types, `f a' inaccessible hypotheses, `f l' let values, and `f c'
-;; shows everything.  Instances and inaccessible hypotheses are hidden
-;; by default.  `s' searches Loogle, by default for the
+;; shows everything.  `s' searches Loogle, by default for the
 ;; selected sub-term, and `o' opens the online documentation of the
 ;; sub-term's head constant.
 ;;
@@ -100,7 +99,7 @@ the end of the line, which costs one more request to the server."
   :type 'boolean
   :group 'nael-infoview)
 
-(defcustom nael-infoview-hide-instances t
+(defcustom nael-infoview-hide-instances nil
   "Whether to hide type class instances among the hypotheses of goals.
 For example `inst✝ : Ring R'.  Toggle with `f i' in the infoview.
 Applies to interactive goals only."
@@ -114,7 +113,7 @@ Applies to interactive goals only."
   :type 'boolean
   :group 'nael-infoview)
 
-(defcustom nael-infoview-hide-inaccessible t
+(defcustom nael-infoview-hide-inaccessible nil
   "Whether to hide inaccessible hypotheses, whose names are marked by ✝.
 Toggle with `f a' in the infoview.  Applies to interactive goals only.
 The heading of each goal counts the hypotheses hidden."

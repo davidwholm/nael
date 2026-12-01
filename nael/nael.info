@@ -185,10 +185,9 @@ Language server (via Eglot):
    • Hypothesis filters: ‘f i’ toggles instance hypotheses (‘inst✝ :
      Ring R’), ‘f t’ type hypotheses (‘α : Type u’), ‘f a’ inaccessible
      hypotheses (names with ‘✝’), ‘f l’ the values of let-bound
-     hypotheses, and ‘f c’ shows everything.  Instances and inaccessible
-     hypotheses are hidden by default; each goal says how many
-     hypotheses are hidden, and the header line mentions the filters you
-     toggled.
+     hypotheses, and ‘f c’ shows everything.  Each goal then says how
+     many hypotheses are hidden, and the header line lists the active
+     filters.
    • Messages are interactive too, both those at point and all messages
      of the file: their terms show their types like goals do, and traces
      (e.g.  from ‘set_option trace.Meta.synthInstance true in’) are
@@ -458,8 +457,7 @@ Notable ones:
    • ‘nael-infoview-hide-instances’, ‘nael-infoview-hide-types’,
      ‘nael-infoview-hide-inaccessible’ and
      ‘nael-infoview-hide-let-values’: the initial state of the
-     hypothesis filters (instances and inaccessible hypotheses are
-     hidden by default).
+     hypothesis filters (all ‘nil’).
    • ‘nael-infoview-interactive’: whether goals are interactive (default
      ‘t’), and ‘nael-infoview-goal-diffs’: whether to highlight goal
      diffs (default ‘t’).  The faces ‘nael-rpc-diff-inserted’ and
@@ -617,8 +615,6 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      warning counts instead of those of Eglot and Flymake, ‘sorry’
      warnings marked only in the fringe and not counted, and the
      infoview's “All messages” folded with a summary by severity.
-   • Hide instance and inaccessible hypotheses in the infoview by
-     default.
    • Show identical diagnostics at the same position once, e.g.  the
      three ‘sorry’ warnings of a recursive function.
    • Add integration tests that run against a real Lean server (‘make
@@ -776,17 +772,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration22246
-Node: Installation26054
-Node: Development27113
-Node: Changelog28793
-Node: Version 090 (unreleased)29289
-Node: Version 082 from 2026-02-2236435
-Node: Version 080 from 2026-12-1636828
-Node: Version 070 from 2025-12-1537473
-Node: Version 062 from 2025-11-3038072
-Node: Version 060 from 2025-11-3038425
-Node: License and Credits39523
+Node: Configuration22177
+Node: Installation25934
+Node: Development26993
+Node: Changelog28673
+Node: Version 090 (unreleased)29169
+Node: Version 082 from 2026-02-2236233
+Node: Version 080 from 2026-12-1636626
+Node: Version 070 from 2025-12-1537271
+Node: Version 062 from 2025-11-3037870
+Node: Version 060 from 2025-11-3038223
+Node: License and Credits39321
 
 End Tag Table
 
