@@ -31,7 +31,8 @@
 ;; `f' toggles filters of the hypotheses: `f i' hides instances, `f t'
 ;; types, `f a' inaccessible hypotheses, `f l' let values, and `f c'
 ;; shows everything again.  `s' searches Loogle, by default for the
-;; selected sub-term.
+;; selected sub-term, and `o' opens the online documentation of the
+;; sub-term's head constant.
 ;;
 ;; The infoview needs Eglot to manage the Lean buffer.
 
@@ -47,6 +48,7 @@
 (defvar nael-loogle-history)
 (declare-function nael-loogle "nael-loogle" (query))
 (declare-function nael-apply-edits "nael-commands" (edits))
+(declare-function nael-browse-docs-at-location "nael-commands" (file range))
 
 (defgroup nael-infoview nil
   "Window showing goals and messages at point."
@@ -237,6 +239,7 @@ and :time.")
   "t" #'nael-infoview-goto-type-definition
   "i" #'nael-infoview-toggle-interactive
   "s" #'nael-infoview-loogle
+  "o" #'nael-infoview-browse-docs
   "l" #'nael-infoview-history-back
   "r" #'nael-infoview-history-forward
   "h" #'nael-infoview-history-choose
@@ -1471,6 +1474,28 @@ KIND is \"definition\" or \"type\"."
   "Visit the definition of the type of the selected sub-term at point."
   (interactive)
   (nael-infoview--goto "type"))
+
+(defun nael-infoview-browse-docs ()
+  "Open the online documentation of the selected sub-term at point.
+That is the documentation of the constant at the head of the sub-term,
+e.g. of `Nat.add_comm' in `Nat.add_comm a b'; see `nael-browse-docs'."
+  (interactive)
+  (let ((subexpr (or (nael-infoview--subexpr) (user-error "No term at point"))))
+    (require 'nael-commands)
+    (nael-infoview--rpc-at-source
+     "Lean.Widget.getGoToLocation"
+     (list :kind "definition" :info (plist-get subexpr :info))
+     (lambda (locations)
+       (if (seq-empty-p locations)
+           (message "No declaration found for this term")
+         (let ((location (elt locations 0)))
+           ;; This runs from the process filter, so report rather than signal.
+           (condition-case err
+               (nael-browse-docs-at-location
+                (eglot-uri-to-path (plist-get location :targetUri))
+                (or (plist-get location :targetSelectionRange)
+                    (plist-get location :targetRange)))
+             (user-error (message "%s" (error-message-string err))))))))))
 
 (defun nael-infoview-loogle (query)
   "Search Loogle for QUERY, defaulting to the selected sub-term at point.

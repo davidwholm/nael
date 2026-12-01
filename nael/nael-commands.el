@@ -812,6 +812,88 @@ With a prefix argument, read NAME, a declaration to look up with Loogle."
                                       (car declaration)))))
           (nael--browse (nael-docs-url module (car declaration))))))))))
 
+;;;; Names of declarations in files:
+
+(defconst nael--scope-rx
+  (concat "^[ \t]*\\(?:noncomputable[ \t]+\\)?\\_<\\(namespace\\|section\\|end\\)\\_>"
+          "\\(?:[ \t]+\\(" nael--name-rx "\\)\\)?")
+  "Regexp matching `namespace', `section' or `end' and, in group 2, a name.")
+
+(defun nael-namespaces-at (pos)
+  "Return the components of the namespace open at POS, outermost first."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let ((case-fold-search nil)
+            stack)
+        ;; Each element is (KIND . COMPONENTS).
+        (while (re-search-forward nael--scope-rx pos t)
+          (unless (save-excursion (nth 8 (syntax-ppss (match-beginning 1))))
+            (let ((kind (match-string-no-properties 1))
+                  (name (match-string-no-properties 2)))
+              (if (equal kind "end")
+                  ;; `end A.B' closes `namespace A.B'; a bare `end' one scope.
+                  (pop stack)
+                (push (cons kind (and (equal kind "namespace") name
+                                      (split-string name "\\." t)))
+                      stack)))))
+        (apply #'append (mapcar #'cdr (reverse stack)))))))
+
+(defun nael-full-name-at (pos)
+  "Return the full name of the declaration whose name is at POS.
+That is the name with the namespaces open at POS.  A constructor or
+field, which is not at the start of its declaration, is qualified by
+the name of its declaration."
+  (save-excursion
+    (goto-char pos)
+    (skip-syntax-backward "w_")
+    (when (looking-at nael--name-rx)
+      (let* ((name (match-string-no-properties 0))
+             (start (point))
+             (declaration
+              (save-excursion
+                (beginning-of-line)
+                (and (not (and (re-search-forward nael--declaration-name-rx
+                                                  (line-end-position) t)
+                               (= (match-beginning 1) start)))
+                     (ignore-errors (nael-current-defun-name))))))
+        (if (string-prefix-p "_root_." name)
+            (string-remove-prefix "_root_." name)
+          (string-join
+           (append (nael-namespaces-at start)
+                   (and declaration (not (equal declaration name))
+                        (split-string (string-remove-prefix "_root_." declaration)
+                                      "\\." t))
+                   (list name))
+           "."))))))
+
+(defun nael-full-name-in-file (file range)
+  "Return the full name of the declaration at the LSP RANGE in FILE.
+Use the buffer visiting FILE, if any."
+  (if-let* ((buffer (find-buffer-visiting file)))
+      (with-current-buffer buffer
+        (nael-full-name-at (car (eglot-range-region range))))
+    (with-temp-buffer
+      (insert-file-contents file)
+      (set-syntax-table nael-mode-syntax-table)
+      (setq-local syntax-propertize-function nael--syntax-propertize-function)
+      (setq-local comment-start "-- ")
+      (setq-local comment-start-skip "--+[ \t]*")
+      (nael-full-name-at (car (eglot-range-region range))))))
+
+(defun nael-browse-docs-at-location (file range)
+  "Open the online documentation of the declaration at RANGE in FILE.
+RANGE is an LSP range, e.g. the selection range of a definition."
+  (let ((name (or (nael-full-name-in-file file range)
+                  (user-error "No declaration at %s" (file-name-nondirectory file)))))
+    (unless (nael--library-file-p file)
+      (user-error "%s is not from a library, so it has no online documentation; visit its definition instead"
+                  name))
+    (nael--browse (nael-docs-url (or (nael-module-of-file file)
+                                     (user-error "Cannot tell the module of %s" name))
+                                 name))))
+
 (provide 'nael-commands)
 
 ;;; nael-commands.el ends here

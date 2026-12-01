@@ -1377,6 +1377,58 @@ theorem short : 1 + 1 = 2 := by decide
         (nael-browse-docs))
       (should (equal url "https://docs/Mathlib/Order/Basic.html")))))
 
+(ert-deftest nael-test-full-name-at ()
+  (require 'nael-commands)
+  (nael-test-with-buffer "namespace Foo.Bar
+-- namespace Ignored
+section S
+theorem baz : True := trivial
+end S
+protected def _root_.Top : Nat := 1
+inductive Color where
+  | red
+structure P where
+  fst : Nat
+end Foo.Bar
+def after := 1
+"
+    (let ((at (lambda (text)
+                (save-excursion
+                  (goto-char (point-min))
+                  (search-forward text)
+                  (nael-full-name-at (1- (point)))))))
+      (should (equal (funcall at "baz") "Foo.Bar.baz"))
+      (should (equal (funcall at "_root_.Top") "Top"))
+      (should (equal (funcall at "Color") "Foo.Bar.Color"))
+      (should (equal (funcall at "| red") "Foo.Bar.Color.red"))
+      (should (equal (funcall at "fst") "Foo.Bar.P.fst"))
+      (should (equal (funcall at "after") "after")))))
+
+(ert-deftest nael-test-browse-docs-at-location ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (let* ((dir (make-temp-file "nael-docs" t))
+         (file (expand-file-name ".lake/packages/mathlib/Mathlib/Logic/Basic.lean" dir)))
+    (unwind-protect
+        (progn
+          (make-directory (file-name-directory file) t)
+          (with-temp-file file
+            (insert "namespace Classical\n\ntheorem not_not' : True := trivial\n"))
+          (let ((nael-loogle-docs-url "https://docs/") url)
+            (cl-letf (((symbol-function 'browse-url) (lambda (u &rest _) (setq url u)))
+                      ((symbol-function 'message) #'ignore))
+              (nael-browse-docs-at-location
+               file '(:start (:line 2 :character 8) :end (:line 2 :character 16))))
+            (should (equal url "https://docs/Mathlib/Logic/Basic.html#Classical.not_not'")))
+          ;; Declarations of the project have no online documentation.
+          (let ((own (expand-file-name "Proj/Basic.lean" dir)))
+            (make-directory (file-name-directory own) t)
+            (with-temp-file own (insert "def x := 1\n"))
+            (should-error (nael-browse-docs-at-location
+                           own '(:start (:line 0 :character 4) :end (:line 0 :character 5)))
+                          :type 'user-error)))
+      (delete-directory dir t))))
+
 ;;;; Call hierarchy:
 
 (ert-deftest nael-test-call-hierarchy-labels ()
