@@ -129,6 +129,19 @@ Toggle with `f l' in the infoview.  Applies to interactive goals only."
   :type 'boolean
   :group 'nael-infoview)
 
+(defcustom nael-infoview-fold-all-messages t
+  "Whether the section of all messages of the file starts folded.
+Its heading still counts the errors, warnings and other messages.  Once
+you unfold or fold it, with `outline-cycle' on its heading, it stays
+that way."
+  :type 'boolean
+  :group 'nael-infoview)
+
+(defvar nael-infoview--all-messages-open 'default
+  "Whether the section of all messages is unfolded: t, nil or `default'.
+`default' means that the user did not fold or unfold it yet, so that
+`nael-infoview-fold-all-messages' decides.")
+
 (defcustom nael-infoview-history-size 50
   "Number of goal states that the infoview's history keeps."
   :type 'natnum
@@ -288,10 +301,23 @@ and :time.")
 ;;;; Rendering:
 
 (defun nael-infoview--heading (text &optional count)
-  "Insert a section heading TEXT, with COUNT items if non-nil."
-  (insert (propertize (if count (format "%s (%d)" text count) text)
+  "Insert a section heading TEXT, with COUNT items if non-nil.
+COUNT is a number or a string describing the items."
+  (insert (propertize (if count (format "%s (%s)" text count) text)
                       'face 'nael-infoview-heading)
           "\n"))
+
+(defun nael-infoview--severity-summary (diagnostics)
+  "Return a description of DIAGNOSTICS by severity, e.g. \"1 error, 2 info\"."
+  (let ((counts (list 0 0 0)))
+    (dolist (d diagnostics)
+      (cl-incf (nth (pcase (plist-get d :severity) (1 0) (2 1) (_ 2)) counts)))
+    (string-join
+     (delq nil
+           (cl-mapcar (lambda (n singular plural)
+                        (and (> n 0) (format "%d %s" n (if (= n 1) singular plural))))
+                      counts '("error" "warning" "info") '("errors" "warnings" "info")))
+     ", ")))
 
 (defun nael-infoview--insert-indented (string &optional indent)
   "Insert STRING with each line indented by INDENT (default 2) columns."
@@ -756,10 +782,14 @@ nil or a vector of all interactive messages of BUFFER."
                      (goto-char (point-min))
                      (let (result)
                        (while (re-search-forward "^[^ \t\n].*" nil t)
-                         (when (outline-invisible-p (line-end-position))
-                           (push (replace-regexp-in-string
-                                  " ([0-9]+)\\'" "" (match-string 0))
-                                 result)))
+                         (let ((heading (replace-regexp-in-string
+                                         " (.*)\\'" "" (match-string 0)))
+                               (invisible (outline-invisible-p (line-end-position))))
+                           (if (equal heading "All messages")
+                               (setq nael-infoview--all-messages-open
+                                     (not invisible))
+                             (when invisible
+                               (push heading result)))))
                        result)))
            (here (if messages
                      (seq-remove #'nael-eglot-diagnostic-silent-p
@@ -795,7 +825,8 @@ nil or a vector of all interactive messages of BUFFER."
         (dolist (d here) (nael-infoview--insert-diagnostic buffer d))
         (insert "\n"))
       (when (and nael-infoview-show-all-messages all)
-        (nael-infoview--heading "All messages" (length all))
+        (nael-infoview--heading "All messages"
+                                (nael-infoview--severity-summary all))
         (dolist (d (sort (copy-sequence all)
                          (lambda (a b)
                            (let ((pa (plist-get (plist-get a :range) :start))
@@ -810,10 +841,13 @@ nil or a vector of all interactive messages of BUFFER."
       ;; Restore folded sections.
       (goto-char (point-min))
       (while (re-search-forward "^[^ \t\n].*" nil t)
-        (when (member (replace-regexp-in-string " ([0-9]+)\\'" ""
-                                                (match-string 0))
-                      folded)
-          (outline-hide-subtree)))
+        (let ((heading (replace-regexp-in-string " (.*)\\'" "" (match-string 0))))
+          (when (if (equal heading "All messages")
+                    (if (eq nael-infoview--all-messages-open 'default)
+                        nael-infoview-fold-all-messages
+                      (not nael-infoview--all-messages-open))
+                  (member heading folded))
+            (outline-hide-subtree))))
       (nael-infoview--apply-diffs)
       (when (or goals (and term-goal (not (equal term-goal ""))))
         (nael-infoview--record-history buffer line (and goals (length goals))))

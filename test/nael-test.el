@@ -437,7 +437,7 @@ def c := 3"
           (should (string-match-p "⊢ False" text))
           (should (string-match-p "Expected type" text))
           (should-not (string-match-p "Messages here" text))
-          (should (string-match-p "All messages (1)" text))))
+          (should (string-match-p "All messages (1 info)" text))))
       (nael-infoview--render src (with-current-buffer src
                                    (save-excursion (goto-char (point-min))
                                                    (search-forward "#eval")))
@@ -1453,6 +1453,94 @@ def after := 1
           (should (get-text-property 0 'nael-test (plist-get (car items) :name))))
       (delete-file file))))
 
+;;;; Quieter defaults:
+
+(ert-deftest nael-test-infoview-fold-all-messages ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (should (equal (nael-infoview--severity-summary
+                  (list '(:severity 1) '(:severity 2) '(:severity 2)
+                        '(:severity 3) '(:severity 4)))
+                 "1 error, 2 warnings, 2 info"))
+  (nael-test-with-buffer "#check 1\n"
+    (setq nael-eglot-diagnostics (list (nael-test--diagnostic 0 0 6 3 "Nat")))
+    (let ((src (current-buffer))
+          (nael-infoview--all-messages-open 'default)
+          (nael-infoview-fold-all-messages t)
+          (nael-infoview--history nil)
+          (nael-infoview--history-index nil)
+          (nael-infoview--solved 0))
+      (cl-flet ((folded-p ()
+                  (with-current-buffer nael-infoview-buffer-name
+                    (goto-char (point-min))
+                    (search-forward "All messages (1 info)")
+                    (outline-invisible-p (1+ (point))))))
+        ;; Folded at first, with the counts in the heading.
+        (nael-infoview--render src 1 nil nil)
+        (should (folded-p))
+        ;; Unfolded by the user, it stays unfolded.
+        (with-current-buffer nael-infoview-buffer-name
+          (goto-char (point-min))
+          (search-forward "All messages")
+          (outline-show-subtree))
+        (nael-infoview--render src 1 nil nil)
+        (should-not (folded-p))
+        ;; And folded again, folded.
+        (with-current-buffer nael-infoview-buffer-name
+          (goto-char (point-min))
+          (search-forward "All messages")
+          (outline-hide-subtree))
+        (nael-infoview--render src 1 nil nil)
+        (should (folded-p))))))
+
+(ert-deftest nael-test-quiet-sorries ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let ((sorry '(:severity 2 :message "declaration uses `sorry`"))
+        (warning '(:severity 2 :message "unused variable `x`"))
+        (err '(:severity 1 :message "type mismatch")))
+    (should (nael-eglot-sorry-warning-p sorry))
+    (should-not (nael-eglot-sorry-warning-p warning))
+    (should-not (nael-eglot-sorry-warning-p '(:severity 1 :message "declaration uses `sorry`")))
+    ;; The mode line counts errors and real warnings.
+    (with-temp-buffer
+      (let ((nael-eglot-quiet-sorries t)
+            (nael-eglot-compact-mode-line t))
+        (setq nael-eglot-diagnostics (list sorry))
+        (should-not (nael-eglot--problems-mode-line))
+        (setq nael-eglot-diagnostics (list sorry warning err err))
+        (should (equal (substring-no-properties (nael-eglot--problems-mode-line))
+                       " ✗2 ⚠1"))
+        (should (string-search "✗2" (nael-eglot-mode-line)))
+        (let ((nael-eglot-quiet-sorries nil))
+          (should (equal (substring-no-properties (nael-eglot--problems-mode-line))
+                         " ✗2 ⚠2")))
+        (let ((nael-eglot-compact-mode-line nil))
+          (should-not (string-search "✗" (nael-eglot-mode-line))))))
+    ;; Flymake gets a quiet type for the sorry warning only.
+    (nael-test-with-buffer "theorem t : True := sorry\n"
+      (let ((nael-eglot-quiet-sorries t)
+            (make (lambda (spec)
+                    (flymake-make-diagnostic
+                     (current-buffer) 1 8 'refactor-warning "m"
+                     `((eglot-lsp-diag . ,spec))))))
+        (should (eq (flymake-diagnostic-type
+                     (nael-eglot--quiet-sorry (funcall make sorry)))
+                    'nael-sorry))
+        (should (eq (flymake-diagnostic-type
+                     (nael-eglot--quiet-sorry (funcall make warning)))
+                    'refactor-warning))
+        (should-not (flymake--lookup-type-property 'nael-sorry 'face 'flymake-error))))
+    ;; The compact mode line hides Eglot's and Flymake's indicators.
+    (with-temp-buffer
+      (nael-eglot--compact-mode-line t)
+      (should-not (assq 'eglot--managed-mode mode-line-misc-info))
+      (should (local-variable-p 'flymake-mode-line-format))
+      (should-not flymake-mode-line-format)
+      (nael-eglot--compact-mode-line nil)
+      (should-not (local-variable-p 'mode-line-misc-info))
+      (should-not (local-variable-p 'flymake-mode-line-format)))))
+
 ;;;; Interactive "All messages":
 
 (ert-deftest nael-test-infoview-all-messages ()
@@ -1471,7 +1559,7 @@ def after := 1
       ;; Interactive messages replace the plain ones in "All messages".
       (nael-infoview--render src 1 nil nil nil all)
       (with-current-buffer nael-infoview-buffer-name
-        (should (string-search "All messages (1)\n  2:1 info\n    2 * a = b"
+        (should (string-search "All messages (1 info)\n  2:1 info\n    2 * a = b"
                                (buffer-string)))
         (goto-char (point-min))
         (search-forward "All messages")

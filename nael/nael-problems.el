@@ -49,14 +49,11 @@
 (defconst nael-problems--sorry-rx "\\_<\\(?:sorry\\|admit\\)\\_>"
   "Regexp for the placeholders of unfinished proofs.")
 
-(defconst nael-problems--sorry-warning-rx
-  "declaration uses [`'‘]sorry[`'’]"
-  "Regexp for the server's warning about a `sorry', which the list has.")
-
 (defvar-local nael-problems--root nil
   "Root of the project whose problems the buffer lists.")
 
 (declare-function eglot-range-region "eglot" (range &optional markers))
+(declare-function nael-eglot-sorry-warning-p "nael-eglot" (diagnostic))
 
 ;;;; Collecting:
 
@@ -118,8 +115,8 @@ Each is (LINE COL SEVERITY MESSAGE), SEVERITY being `error' or `warning'."
                               (2 (and nael-problems-show-warnings 'warning))))
                   (message (or (plist-get d :message) "")))
               (when (and severity
-                         (not (string-match-p nael-problems--sorry-warning-rx
-                                              message)))
+                         ;; The list has the sorry itself.
+                         (not (nael-eglot-sorry-warning-p d)))
                 (let ((beg (car (eglot-range-region (plist-get d :range)))))
                   (save-excursion
                     (goto-char beg)

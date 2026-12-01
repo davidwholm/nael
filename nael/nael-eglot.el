@@ -381,10 +381,99 @@ For the buffer-local `window-buffer-change-functions'."
     map)
   "Keymap of the mode line indicator of outdated imports.")
 
+;;;; Quiet sorries:
+
+(defcustom nael-eglot-quiet-sorries t
+  "Whether warnings about declarations that use `sorry' stay in the background.
+The `sorry' itself is highlighted already.  If non-nil, Flymake shows
+its warning about the declaration with a dim mark in the fringe instead
+of an underline, sorts it after real warnings, and the mode line does
+not count it.  `nael-list-problems' lists all sorries of the project."
+  :type 'boolean
+  :group 'nael-eglot)
+
+;; A Flymake diagnostic type for these warnings: a note without face.
+(put 'nael-sorry 'flymake-category 'flymake-note)
+(put 'nael-sorry 'face nil)
+(put 'nael-sorry 'flymake-bitmap '(exclamation-mark shadow))
+(put 'nael-sorry 'flymake-type-name "sorry")
+
+(defun nael-eglot--quiet-sorry (diagnostic)
+  "Give Flymake's DIAGNOSTIC the type `nael-sorry' if it is about `sorry'.
+For `:filter-return' advice on `eglot--flymake-make-diag'."
+  (when (and nael-eglot-quiet-sorries
+             (derived-mode-p 'nael-mode)
+             (nael-eglot-sorry-warning-p
+              (alist-get 'eglot-lsp-diag (flymake-diagnostic-data diagnostic))))
+    ;; Keep Eglot's overlay control, e.g. its keymap for code actions.
+    (unless (get 'nael-sorry 'flymake-overlay-control)
+      (when-let* ((control (flymake--lookup-type-property
+                            (flymake-diagnostic-type diagnostic)
+                            'flymake-overlay-control)))
+        (put 'nael-sorry 'flymake-overlay-control control)))
+    (setf (flymake--diag-type diagnostic) 'nael-sorry))
+  diagnostic)
+
+(advice-add 'eglot--flymake-make-diag :filter-return #'nael-eglot--quiet-sorry)
+
+(defcustom nael-eglot-compact-mode-line t
+  "Whether Lean buffers show one compact indicator in the mode line.
+If non-nil, the indicator of `nael-eglot-mode-line' also counts the
+errors and warnings, and the indicators of Eglot and Flymake are hidden
+in Lean buffers.  This takes effect when Eglot starts managing a buffer."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defconst nael-eglot--sorry-warning-rx "declaration uses [`'‘]sorry"
+  "Regexp for the server's warning about a declaration with `sorry'.")
+
+(defun nael-eglot-sorry-warning-p (diagnostic)
+  "Return non-nil if DIAGNOSTIC warns about a declaration using `sorry'."
+  (and (eql (plist-get diagnostic :severity) 2)
+       (stringp (plist-get diagnostic :message))
+       (string-match-p nael-eglot--sorry-warning-rx
+                       (plist-get diagnostic :message))))
+
+(defvar nael-eglot--problems-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mode-line mouse-1] #'nael-eglot--show-diagnostics-from-mode-line)
+    map)
+  "Keymap of the error and warning counts in the mode line.")
+
+(defun nael-eglot--show-diagnostics-from-mode-line (event)
+  "List the diagnostics of the buffer whose mode line was clicked in EVENT."
+  (interactive "e")
+  (with-selected-window (posn-window (event-start event))
+    (flymake-show-buffer-diagnostics)))
+
+(defun nael-eglot--problems-mode-line ()
+  "Return the counts of errors and warnings for the mode line, or nil.
+Warnings about `sorry' are not counted when `nael-eglot-quiet-sorries'."
+  (let ((errors 0) (warnings 0))
+    (dolist (d nael-eglot-diagnostics)
+      (unless (nael-eglot-diagnostic-silent-p d)
+        (pcase (plist-get d :severity)
+          (1 (cl-incf errors))
+          (2 (unless (and nael-eglot-quiet-sorries
+                          (nael-eglot-sorry-warning-p d))
+               (cl-incf warnings))))))
+    (unless (and (zerop errors) (zerop warnings))
+      (propertize
+       (concat (if (zerop errors) ""
+                 (propertize (format " ✗%d" errors) 'face 'error))
+               (if (zerop warnings) ""
+                 (propertize (format " ⚠%d" warnings) 'face 'warning)))
+       'mouse-face 'mode-line-highlight
+       'help-echo (format "%d error%s, %d warning%s; mouse-1: list them"
+                          errors (if (= errors 1) "" "s")
+                          warnings (if (= warnings 1) "" "s"))
+       'local-map nael-eglot--problems-map))))
+
 (defun nael-eglot-mode-line ()
   "Return the mode line indicator of the Lean server's progress.
-It also shows the number of goals at point and whether the imports of
-the file are out of date."
+It also shows the number of goals at point, whether the imports of the
+file are out of date and, with `nael-eglot-compact-mode-line', the
+numbers of errors and warnings."
   (concat
    (when nael-eglot--progress-percent
      (propertize (format " ⧗%d%%" nael-eglot--progress-percent)
@@ -396,7 +485,22 @@ the file are out of date."
                  'face 'warning
                  'mouse-face 'mode-line-highlight
                  'help-echo "Imports are out of date; mouse-1: restart the file"
-                 'local-map nael-eglot--outdated-map))))
+                 'local-map nael-eglot--outdated-map))
+   (when nael-eglot-compact-mode-line
+     (nael-eglot--problems-mode-line))))
+
+(defun nael-eglot--compact-mode-line (on)
+  "Hide the mode line indicators of Eglot and Flymake if ON, else show them."
+  (if on
+      (progn
+        (setq-local mode-line-misc-info
+                    (seq-remove (lambda (entry)
+                                  (and (consp entry)
+                                       (eq (car entry) 'eglot--managed-mode)))
+                                (default-value 'mode-line-misc-info)))
+        (setq-local flymake-mode-line-format nil))
+    (kill-local-variable 'mode-line-misc-info)
+    (kill-local-variable 'flymake-mode-line-format)))
 
 (cl-defmethod eglot-handle-notification
   ((_server nael-eglot-server) (_method (eql $/lean/staleDependency))
@@ -666,6 +770,8 @@ For `eglot-managed-mode-hook'."
     (add-hook 'eldoc-documentation-functions
               #'nael-eglot-eldoc-term-goal -80 t)
     (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
+    (when nael-eglot-compact-mode-line
+      (nael-eglot--compact-mode-line t))
     (add-hook 'post-command-hook #'nael-eglot--schedule-goals nil t)
     (when (and (not nael-eglot-semantic-tokens)
                (bound-and-true-p eglot-semantic-tokens-mode))
@@ -676,6 +782,7 @@ For `eglot-managed-mode-hook'."
     (setq nael-eglot--progress nil)
     (nael-eglot--progress-redisplay (current-buffer))
     (kill-local-variable 'mode-line-process)
+    (nael-eglot--compact-mode-line nil)
     (remove-hook 'post-command-hook #'nael-eglot--schedule-goals t)
     (setq nael-eglot--goals 'none
           nael-eglot--goals-for nil)
