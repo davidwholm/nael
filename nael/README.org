@@ -43,6 +43,7 @@ Language server (via Eglot):
 - =C-c C-d= (~nael-restart-file~) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
 - The mode line shows one compact indicator for Lean: the number of goals at point, e.g. =(Lean 2 goals ✗1 ⚠2)=, or =no goals= where a proof is complete, and the numbers of errors (✗) and warnings (⚠), each only when there is something to show.  Hover over the goal count to see the goals, click it to toggle the infoview; click the counts to list the diagnostics.  Eglot's and Flymake's own indicators are hidden in Lean buffers.  See ~nael-eglot-mode-line-goals~ and ~nael-eglot-compact-mode-line~.
 - Warnings that a declaration uses =sorry= stay in the background: the =sorry= itself is highlighted, so Flymake marks the warning only with a dim sign in the fringe, without underline, and the mode line does not count it.  =C-c C-w= lists all sorries.  See ~nael-eglot-quiet-sorries~.
+- Identical messages at the same position are shown once.  Lean reports some several times, e.g. a =sorry= in a recursive function once for each of its auxiliary definitions.
 - When an imported file was changed and saved, or rebuilt, the server reports the imports as out of date.  The mode line then shows =↻imports=; click it or type =C-c C-d= to restart the file.  With ~nael-eglot-restart-on-stale-dependency~, Nael restarts such files by itself, each as soon as it is displayed, so that switching to a file brings it up to date.
 - =C-c C-a= (~refactor~ or ~eglot-code-actions~) offers code actions, e.g. the suggestions of =exact?= and =apply?=, or updating a =#guard_msgs= expectation.
 - =C-c C-r= (~refactor-rename~ or ~eglot-rename~) renames the symbol at point.
@@ -241,6 +242,7 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Indentation: after a blank line, a new line starts at the top level instead of continuing the declaration above; below a comment, it aligns with the comment.
 - ElDoc leaves the goals to the infoview while it is displayed, and shows the documentation and diagnostics at point (~nael-eglot-eldoc-goals~).
 - Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake, =sorry= warnings marked only in the fringe and not counted, and the infoview's “All messages” folded with a summary by severity.
+- Show identical diagnostics at the same position once, e.g. the three =sorry= warnings of a recursive function.
 - Add integration tests that run against a real Lean server (=make integration=).
 - Add =make check=, which compiles all libraries without warnings and runs the tests in batch mode (=test/nael-batch.el=).
 - Add =o= in the infoview to open the online documentation of the selected sub-term.

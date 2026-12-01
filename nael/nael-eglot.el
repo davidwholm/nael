@@ -549,6 +549,30 @@ in plain messages by \"(trace)\"; the infoview shows them in full."
      "restart the file with \\<nael-mode-map>\\[nael-restart-file]")
     (string-replace "[apply] " "" message))))
 
+(defun nael-eglot-unique-diagnostics (diagnostics)
+  "Return the sequence DIAGNOSTICS as a list without duplicates.
+Lean reports some messages several times, e.g. \"declaration uses
+`sorry'\" once for each auxiliary definition of a recursive function."
+  (seq-uniq (append diagnostics nil)
+            (lambda (a b)
+              (and (equal (plist-get a :range) (plist-get b :range))
+                   (equal (plist-get a :severity) (plist-get b :severity))
+                   (equal (plist-get a :message) (plist-get b :message))))))
+
+(cl-defmethod eglot-handle-notification :around
+  ((server nael-eglot-server) (method (eql textDocument/publishDiagnostics))
+   &rest args &key diagnostics &allow-other-keys)
+  "Drop duplicates from DIAGNOSTICS before Flymake and Nael see them.
+SERVER, METHOD and ARGS are as for `eglot-handle-notification'."
+  (let ((unique (nael-eglot-unique-diagnostics diagnostics)))
+    (if (= (length unique) (length diagnostics))
+        (cl-call-next-method)
+      (apply #'cl-call-next-method server method
+             :diagnostics (vconcat unique)
+             (cl-loop for (key value) on args by #'cddr
+                      unless (eq key :diagnostics)
+                      append (list key value))))))
+
 (cl-defmethod eglot-handle-notification :before
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
    &key diagnostics &allow-other-keys)

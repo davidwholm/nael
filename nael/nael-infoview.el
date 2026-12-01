@@ -807,11 +807,11 @@ nil or a vector of all interactive messages of BUFFER."
                        result)))
            (here (if messages
                      (seq-remove #'nael-eglot-diagnostic-silent-p
-                                 (append messages nil))
+                                 (nael-eglot-unique-diagnostics messages))
                    (nael-infoview--diagnostics-at buffer pos)))
            (all (seq-remove #'nael-eglot-diagnostic-silent-p
                             (if all
-                                (append all nil)
+                                (nael-eglot-unique-diagnostics all)
                               (buffer-local-value 'nael-eglot-diagnostics
                                                   buffer))))
            (line (with-current-buffer buffer

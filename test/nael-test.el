@@ -1528,6 +1528,33 @@ def after := 1
         (nael-infoview--render src 1 nil nil)
         (should (folded-p))))))
 
+(ert-deftest nael-test-unique-diagnostics ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (let* ((range '(:start (:line 0 :character 4) :end (:line 0 :character 5)))
+         (d (list :range range :severity 2 :message "declaration uses `sorry`"))
+         (other (list :range range :severity 2 :message "unused variable `x`")))
+    (should (equal (nael-eglot-unique-diagnostics (vector d (copy-tree d) other (copy-tree d)))
+                   (list d other)))
+    (should-not (nael-eglot-unique-diagnostics []))
+    ;; The handler of the server's notification drops them, before
+    ;; Flymake and `nael-eglot-diagnostics' see them.
+    (let ((file (expand-file-name "nael-unique-test.lean" temporary-file-directory))
+          (server (cl-letf (((symbol-function 'initialize-instance) #'ignore))
+                    (make-instance 'nael-eglot-server))))
+      (with-temp-buffer
+        (setq buffer-file-name file
+              buffer-file-truename (abbreviate-file-name (file-truename file)))
+        (unwind-protect
+            (progn
+              (eglot-handle-notification
+               server 'textDocument/publishDiagnostics
+               :uri (eglot-path-to-uri file)
+               :diagnostics (vector d (copy-tree d) (copy-tree d) other))
+              (should (equal nael-eglot-diagnostics (list d other))))
+          (set-buffer-modified-p nil)
+          (setq buffer-file-name nil))))))
+
 (ert-deftest nael-test-quiet-sorries ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-eglot)

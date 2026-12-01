@@ -139,6 +139,9 @@ Language server (via Eglot):
      only with a dim sign in the fringe, without underline, and the mode
      line does not count it.  ‘C-c C-w’ lists all sorries.  See
      ‘nael-eglot-quiet-sorries’.
+   • Identical messages at the same position are shown once.  Lean
+     reports some several times, e.g.  a ‘sorry’ in a recursive function
+     once for each of its auxiliary definitions.
    • When an imported file was changed and saved, or rebuilt, the server
      reports the imports as out of date.  The mode line then shows
      ‘↻imports’; click it or type ‘C-c C-d’ to restart the file.  With
@@ -612,6 +615,8 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      warning counts instead of those of Eglot and Flymake, ‘sorry’
      warnings marked only in the fringe and not counted, and the
      infoview's “All messages” folded with a summary by severity.
+   • Show identical diagnostics at the same position once, e.g.  the
+     three ‘sorry’ warnings of a recursive function.
    • Add integration tests that run against a real Lean server (‘make
      integration’).
    • Add ‘make check’, which compiles all libraries without warnings and
@@ -767,17 +772,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration22029
-Node: Installation25786
-Node: Development26845
-Node: Changelog28525
-Node: Version 090 (unreleased)29021
-Node: Version 082 from 2026-02-2235957
-Node: Version 080 from 2026-12-1636350
-Node: Version 070 from 2025-12-1536995
-Node: Version 062 from 2025-11-3037594
-Node: Version 060 from 2025-11-3037947
-Node: License and Credits39045
+Node: Configuration22224
+Node: Installation25981
+Node: Development27040
+Node: Changelog28720
+Node: Version 090 (unreleased)29216
+Node: Version 082 from 2026-02-2236280
+Node: Version 080 from 2026-12-1636673
+Node: Version 070 from 2025-12-1537318
+Node: Version 062 from 2025-11-3037917
+Node: Version 060 from 2025-11-3038270
+Node: License and Credits39368
 
 End Tag Table
 
