@@ -1546,7 +1546,11 @@ def after := 1
   (require 'nael-infoview)
   (should (eq (keymap-lookup nael-mode-map "C-c C-g l") #'nael-infoview-history-back))
   (should (eq (keymap-lookup nael-mode-map "C-c C-g f i") #'nael-infoview-toggle-instances))
-  (should (eq (keymap-lookup nael-mode-map "C-c C-g P") #'nael-infoview-pin)))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g P") #'nael-infoview-pin))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g n") #'nael-step-forward))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g p") #'nael-step-backward))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g <") #'nael-step-first))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g >") #'nael-step-last)))
 
 (ert-deftest nael-test-browse-docs-from-source ()
   (skip-unless (require 'eglot nil t))

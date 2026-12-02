@@ -1100,6 +1100,10 @@ They show the infoview if it is hidden."
   "r" #'nael-infoview-history-forward
   "h" #'nael-infoview-history-choose
   "g" #'nael-infoview-refresh
+  "n" #'nael-step-forward
+  "p" #'nael-step-backward
+  "<" #'nael-step-first
+  ">" #'nael-step-last
   "P" #'nael-infoview-pin
   "o" #'nael-infoview-browse-docs
   "f i" #'nael-infoview-toggle-instances

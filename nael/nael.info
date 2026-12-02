@@ -180,10 +180,12 @@ Language server (via Eglot):
      the infoview's key runs its goal commands from there, showing the
      infoview if it is hidden.  ‘C-c C-g l’ / ‘r’ / ‘h’ go through the
      goal history (after ‘C-c C-g l’, plain ‘l’ and ‘r’ go on), ‘C-c C-g
-     g’ returns to the live state, ‘C-c C-g P’ pins, ‘C-c C-g o’ opens
-     the documentation of the sub-term selected in the infoview (or else
-     of the declaration at point, like ‘C-c C-f’), and ‘C-c C-g f i’
-     etc.  toggle the hypothesis filters.
+     g’ returns to the live state, ‘C-c C-g n’ / ‘p’ / ‘<’ / ‘>’ step
+     through the proof (forward, back, to its start or end; plain ‘n’,
+     ‘p’, ‘<’ and ‘>’ go on), ‘C-c C-g P’ pins, ‘C-c C-g o’ opens the
+     documentation of the sub-term selected in the infoview (or else of
+     the declaration at point, like ‘C-c C-f’), and ‘C-c C-g f i’ etc.
+     toggle the hypothesis filters.
    • In the infoview, resting the mouse on a sub-term of a goal or
      message highlights it and shows its type and documentation in a
      tooltip.
@@ -640,8 +642,8 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      finished proofs and unsolved goals are marked (the client announces
      ‘silentDiagnosticSupport’); “All messages” are sorted by proximity
      to point.
-   • ‘C-c C-g’ runs the infoview's goal commands (history, pin,
-     documentation, filters) from the Lean buffer.
+   • ‘C-c C-g’ runs the infoview's goal commands (history, stepping,
+     pin, documentation, filters) from the Lean buffer.
    • ‘TAB’ completes after plausibly indented code when
      ‘tab-always-indent’ is ‘complete’, cycles only with point in the
      indentation, and Tempel's ‘tempel-expand’ is tried before Eglot's
@@ -801,17 +803,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration23283
-Node: Installation27341
-Node: Development28400
-Node: Changelog30080
-Node: Version 090 (unreleased)30576
-Node: Version 082 from 2026-02-2238140
-Node: Version 080 from 2026-12-1638533
-Node: Version 070 from 2025-12-1539178
-Node: Version 062 from 2025-11-3039777
-Node: Version 060 from 2025-11-3040130
-Node: License and Credits41228
+Node: Configuration23450
+Node: Installation27508
+Node: Development28567
+Node: Changelog30247
+Node: Version 090 (unreleased)30743
+Node: Version 082 from 2026-02-2238317
+Node: Version 080 from 2026-12-1638710
+Node: Version 070 from 2025-12-1539355
+Node: Version 062 from 2025-11-3039954
+Node: Version 060 from 2025-11-3040307
+Node: License and Credits41405
 
 End Tag Table
 
