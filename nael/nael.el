@@ -683,8 +683,18 @@ Return nil if the line should be left alone, e.g. inside a comment."
               start-indent)
              (t prev-indent)))))))))
 
+(defvar-local nael--command-tick nil
+  "The buffer's modification tick when the current command started.")
+
+(defun nael--note-command-tick ()
+  "Remember the modification tick, for `nael-indent-line'.
+For `pre-command-hook'."
+  (setq nael--command-tick (buffer-chars-modified-tick)))
+
 (defvar-local nael--indent-cycle nil
-  "Candidate columns of the current run of indentation commands.")
+  "Candidate columns of the current run of indentation commands.
+A list (TICK LINE-START . COLUMNS): the buffer's modification tick and
+the line after the last indentation, and the candidate columns.")
 
 (defun nael--indentation-candidates (computed)
   "Return candidate columns for the current line, starting with COMPUTED.
@@ -706,25 +716,49 @@ up to the closest top-level line."
 
 (defun nael-indent-line ()
   "Indent the current line as Lean code.
-Repeated invocations cycle through plausible indentation columns."
+Repeated invocations on the same line cycle through plausible
+indentation columns.  Unless `tab-always-indent' is t, they cycle only
+with point in the indentation, and with point after the code of a line
+that is already indented plausibly, the line is left alone, so that
+TAB completes when `tab-always-indent' is `complete'."
   (interactive)
   (let ((computed (nael-calculate-indentation))
         (offset (- (current-column) (current-indentation))))
     (when computed
-      (let ((column
-             (if (and (memq last-command '(indent-for-tab-command
-                                           nael-indent-line))
-                      (eq this-command last-command)
-                      nael--indent-cycle)
-                 (let ((rest (cdr (member (current-indentation)
-                                          nael--indent-cycle))))
-                   (or (car rest) (car nael--indent-cycle)))
-               (setq nael--indent-cycle
-                     (nael--indentation-candidates computed))
-               computed)))
-        (indent-line-to column)
-        (when (> offset 0)
-          (forward-char offset))))))
+      (let* ((repeated (and (or (<= offset 0) (eq tab-always-indent t))
+                            (memq last-command '(indent-for-tab-command
+                                                  nael-indent-line))
+                            (eq this-command last-command)
+                            nael--indent-cycle
+                            ;; Nothing else changed since, e.g. a
+                            ;; template inserted by the previous TAB.
+                            (eql (car nael--indent-cycle)
+                                 (buffer-chars-modified-tick))
+                            (eql (cadr nael--indent-cycle)
+                                 (line-beginning-position))))
+             (candidates (if repeated
+                             (cddr nael--indent-cycle)
+                           (nael--indentation-candidates computed)))
+             (column
+              (cond
+               (repeated
+                (or (cadr (member (current-indentation) candidates))
+                    (car candidates)))
+               ((and (> offset 0)
+                     (not (eq tab-always-indent t))
+                     ;; Not after an edit of the same command, e.g. the
+                     ;; insertion of a template or a newline.
+                     (eql nael--command-tick (buffer-chars-modified-tick))
+                     (member (current-indentation) candidates))
+                (current-indentation))
+               (t computed))))
+        (unless (= column (current-indentation))
+          (indent-line-to column)
+          (when (> offset 0)
+            (forward-char offset)))
+        (setq nael--indent-cycle
+              (cons (buffer-chars-modified-tick)
+                    (cons (line-beginning-position) candidates)))))))
 
 (defun nael-indent-region (start end)
   "Indent the lines between START and END.
@@ -1202,6 +1236,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   ;; RET does not reindent the line it leaves, which may be ambiguous.
   (setq-local electric-indent-inhibit t)
   (add-hook 'post-self-insert-hook #'nael--electric-reindent nil t)
+  (add-hook 'pre-command-hook #'nael--note-command-tick nil t)
   ;; Navigation:
   (setq-local beginning-of-defun-function #'nael-beginning-of-defun)
   (setq-local end-of-defun-function #'nael-end-of-defun)

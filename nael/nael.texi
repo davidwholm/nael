@@ -106,9 +106,9 @@ Goals and documentation have one home each: the infoview (@samp{C-c C-i}@comma{}
 @item
 The mode line shows one compact indicator for Lean: the number of goals at point@comma{} e.g. @samp{(Lean 2 goals ✗1 ⚠2)}@comma{} or @samp{no goals} where a proof is complete@comma{} and the numbers of errors (✗) and warnings (⚠)@comma{} each only when there is something to show.  Hover over the goal count to see the goals@comma{} click it to toggle the infoview; click the counts to list the diagnostics.  Eglot's and Flymake's own indicators are hidden in Lean buffers.  See @code{nael-eglot-mode-line-goals} and @code{nael-eglot-compact-mode-line}.
 @item
-Warnings that a declaration uses @samp{sorry} stay in the background: the @samp{sorry} itself is highlighted@comma{} so Flymake marks the warning only with a dim sign in the fringe@comma{} without underline@comma{} and the mode line does not count it.  @samp{C-c C-w} lists all sorries.  See @code{nael-eglot-quiet-sorries}.
+Diagnostics are shown as Lean reports them@comma{} like in VS Code: e.g. a recursive function with one @samp{sorry} gets one warning per auxiliary definition.  To keep warnings about @samp{sorry} in the background (a dim fringe sign@comma{} not counted in the mode line)@comma{} set @code{nael-eglot-quiet-sorries}.  @samp{C-c C-w} lists all sorries.
 @item
-Identical messages at the same position are shown once.  Lean reports some several times@comma{} e.g. a @samp{sorry} in a recursive function once for each of its auxiliary definitions.
+Like VS Code@comma{} a check mark in the fringe marks a finished proof@comma{} where Lean reports “Goals accomplished”@comma{} and 🛠 follows the line where an “unsolved goals” error ends.  See @code{nael-eglot-goal-decorations}.
 @item
 When an imported file was changed and saved@comma{} or rebuilt@comma{} the server reports the imports as out of date.  The mode line then shows @samp{↻imports}; click it or type @samp{C-c C-d} to restart the file.  With @code{nael-eglot-restart-on-stale-dependency}@comma{} Nael restarts such files by itself@comma{} each as soon as it is displayed@comma{} so that switching to a file brings it up to date.
 @item
@@ -127,7 +127,7 @@ Infoview:
 
 @itemize
 @item
-@samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.  The section of all messages starts folded@comma{} its heading counting them@comma{} e.g. @samp{All messages (1 error@comma{} 2 warnings)}; @samp{TAB} on the heading unfolds it@comma{} and it stays unfolded.
+@samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.  The section of all messages starts folded@comma{} as in VS Code@comma{} its heading counting them@comma{} e.g. @samp{All messages (1 error@comma{} 2 warnings)}; @samp{TAB} on the heading unfolds it@comma{} and it stays unfolded.  Its messages are sorted with the nearest to point first@comma{} like VS Code; see @code{nael-infoview-message-order}.
 @item
 In the infoview@comma{} @samp{n} and @samp{p} move between sections@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{P} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
 @item
@@ -283,7 +283,7 @@ Navigation and editing:
 
 @itemize
 @item
-@samp{TAB} indents.  Repeat it to cycle through other plausible columns.  A new line continues the block above it@comma{} except after a blank line@comma{} where it starts at the top level@comma{} and below a comment@comma{} which it aligns with.
+@samp{TAB} indents.  Repeat it with point in the indentation to cycle through other plausible columns.  With @code{tab-always-indent} set to @code{complete}@comma{} @samp{TAB} after the code of a plausibly indented line completes instead@comma{} e.g. with Corfu@comma{} and expands Tempel templates by name: Nael tries @code{tempel-expand}@comma{} if you use it@comma{} before Eglot's completion.  A new line continues the block above it@comma{} except after a blank line@comma{} where it starts at the top level@comma{} and below a comment@comma{} which it aligns with.
 @item
 @samp{C-M-a} / @samp{C-M-e} move to the beginning or end of a declaration@comma{} including its doc comment and attributes.
 @item
@@ -319,11 +319,13 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @item
 @code{nael-eglot-restart-on-stale-dependency}: whether to restart files with outdated imports automatically@comma{} once they are displayed (default @code{nil}: show @samp{↻imports} in the mode line).
 @item
-@code{nael-eglot-compact-mode-line}: whether Lean buffers show one compact mode line indicator with the error and warning counts@comma{} hiding Eglot's and Flymake's (default @code{t})@comma{} and @code{nael-eglot-quiet-sorries}: whether warnings about @samp{sorry} stay in the background (default @code{t}).
+@code{nael-eglot-compact-mode-line}: whether Lean buffers show one compact mode line indicator with the error and warning counts@comma{} hiding Eglot's and Flymake's (default @code{t})@comma{} @code{nael-eglot-quiet-sorries}: whether warnings about @samp{sorry} stay in the background (default @code{nil})@comma{} and @code{nael-eglot-goal-decorations}: whether finished proofs and unsolved goals are marked (default @code{t}).
 @item
 @code{nael-eglot-eldoc-goals}: when ElDoc shows the goals and the expected type: @code{unless-infoview} (the default) only while the infoview is not displayed@comma{} @code{t} always@comma{} @code{nil} never.
 @item
 @code{nael-infoview-fold-all-messages}: whether the infoview's section of all messages starts folded (default @code{t}).
+@item
+@code{nael-infoview-message-order}: @code{proximity} (default) puts the messages nearest to point first in “All messages”@comma{} @code{location} sorts them by position.
 @item
 @code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
 @item
@@ -444,9 +446,11 @@ Indentation: after a blank line@comma{} a new line starts at the top level inste
 @item
 ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows the documentation and diagnostics at point (@code{nael-eglot-eldoc-goals}).
 @item
-Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake@comma{} @samp{sorry} warnings marked only in the fringe and not counted@comma{} and the infoview's “All messages” folded with a summary by severity.
+Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake@comma{} and the infoview's “All messages” folded with a summary by severity.  Warnings about @samp{sorry} can be kept in the background with @code{nael-eglot-quiet-sorries}.
 @item
-Show identical diagnostics at the same position once@comma{} e.g. the three @samp{sorry} warnings of a recursive function.
+Behave like VS Code: diagnostics are shown as Lean reports them; finished proofs and unsolved goals are marked (the client announces @samp{silentDiagnosticSupport}); “All messages” are sorted by proximity to point.
+@item
+@samp{TAB} completes after plausibly indented code when @code{tab-always-indent} is @code{complete}@comma{} cycles only with point in the indentation@comma{} and Tempel's @code{tempel-expand} is tried before Eglot's completion.
 @item
 Add integration tests that run against a real Lean server (@samp{make integration}).
 @item

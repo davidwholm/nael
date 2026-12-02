@@ -48,6 +48,10 @@ theorem unfinished : 1 + 1 = 2 := by
   sorry
 
 def broken : Nat := \"text\"
+
+theorem open_goal (p : Prop) (hp : p) : p ∧ p := by
+  constructor
+  exact hp
 "
   "The Lean file the tests work on.")
 
@@ -359,6 +363,36 @@ Return the infoview buffer."
                      '("200")))
       ;; The file itself is left alone.
       (should (equal (buffer-string) before)))))
+
+(ert-deftest nael-integration-goal-decorations ()
+  (let ((buffer (nael-integration--buffer))
+        (nael-eglot-goal-decorations t))
+    (with-current-buffer buffer
+      (nael-eglot--update-goal-decorations buffer)
+      (let ((checks (seq-filter (lambda (o) (overlay-get o 'before-string))
+                                nael-eglot--goal-overlays))
+            (tools (seq-filter (lambda (o) (overlay-get o 'after-string))
+                               nael-eglot--goal-overlays)))
+        ;; Finished proofs are marked, the unfinished one is not.
+        (should checks)
+        ;; The silent diagnostics behind the marks are not shown.
+        (should-not (seq-some (lambda (d)
+                                (string-match-p "accomplished"
+                                                (flymake-diagnostic-text d)))
+                              (flymake-diagnostics)))
+        (should (seq-some (lambda (o)
+                            (<= (1+ (nael-integration--line "theorem double_add"))
+                                (line-number-at-pos (overlay-start o))
+                                (1+ (nael-integration--line "  omega"))))
+                          checks))
+        (should-not (seq-some (lambda (o)
+                                (= (line-number-at-pos (overlay-start o))
+                                   (1+ (nael-integration--line "theorem unfinished"))))
+                              checks))
+        ;; The unsolved goals of `open_goal' end on its last line.
+        (should (= (length tools) 1))
+        (should (= (line-number-at-pos (overlay-start (car tools)))
+                   (1+ (nael-integration--line "  exact hp\n"))))))))
 
 (ert-deftest nael-integration-browse-docs ()
   (nael-integration--buffer)

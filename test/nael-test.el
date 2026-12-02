@@ -224,6 +224,44 @@ def f (n : Nat) : Nat :=
       (nael-indent-line)
       (should (= (current-indentation) 2)))))
 
+
+(ert-deftest nael-test-indent-tab-completes ()
+  ;; With point after plausibly indented code, TAB leaves the line alone,
+  ;; so that `tab-always-indent' `complete' completes.
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n  exa¦"
+    (let ((tab-always-indent 'complete)
+          (this-command 'indent-for-tab-command)
+          (last-command 'indent-for-tab-command))
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should (= (current-indentation) 2))
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should (= (current-indentation) 2))
+      (should (looking-back "exa" (line-beginning-position)))
+      ;; After an edit in the same command, it indents as computed.
+      (nael--note-command-tick)
+      (insert "c")
+      (nael-indent-line)
+      (should (= (current-indentation) 4))))
+  ;; Implausible indentation is still fixed.
+  (nael-test-with-buffer "theorem t : True := by\n     exa¦"
+    (let ((tab-always-indent 'complete)
+          (this-command 'indent-for-tab-command)
+          (last-command nil))
+      (nael-indent-line)
+      (should (= (current-indentation) 2))))
+  ;; A TAB after an edit, e.g. a template inserted by the previous TAB,
+  ;; indents afresh instead of cycling.
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n¦exact this"
+    (let ((this-command 'indent-for-tab-command)
+          (last-command nil))
+      (nael-indent-line)
+      (should (= (current-indentation) 4))
+      (setq last-command 'indent-for-tab-command)
+      (save-excursion (goto-char (point-min)) (insert "-- x\n"))
+      (nael-indent-line)
+      (should (= (current-indentation) 4)))))
 (ert-deftest nael-test-indent-after-blank-line ()
   ;; Right after a proof, the next line continues it.
   (nael-test-with-buffer "theorem t : True := by\n  trivial\n¦"
@@ -427,6 +465,21 @@ def c := 3"
                   :message message)
             (when silent (list :isSilent t)))))
 
+
+(ert-deftest nael-test-tempel-expand-first ()
+  (skip-unless (require 'tempel nil t))
+  (require 'nael-tempel)
+  (nael-test-with-buffer ""
+    (setq-local completion-at-point-functions
+                '(eglot-completion-at-point tempel-expand nael-input-capf t))
+    (nael-tempel--expand-first)
+    (should (equal completion-at-point-functions
+                   '(tempel-expand eglot-completion-at-point nael-input-capf t))))
+  ;; Without `tempel-expand', nothing changes.
+  (nael-test-with-buffer ""
+    (setq-local completion-at-point-functions '(eglot-completion-at-point t))
+    (nael-tempel--expand-first)
+    (should (equal completion-at-point-functions '(eglot-completion-at-point t)))))
 (ert-deftest nael-test-inline-messages ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-commands)
@@ -1529,33 +1582,6 @@ def after := 1
         (nael-infoview--render src 1 nil nil)
         (should (folded-p))))))
 
-(ert-deftest nael-test-unique-diagnostics ()
-  (skip-unless (require 'eglot nil t))
-  (require 'nael-eglot)
-  (let* ((range '(:start (:line 0 :character 4) :end (:line 0 :character 5)))
-         (d (list :range range :severity 2 :message "declaration uses `sorry`"))
-         (other (list :range range :severity 2 :message "unused variable `x`")))
-    (should (equal (nael-eglot-unique-diagnostics (vector d (copy-tree d) other (copy-tree d)))
-                   (list d other)))
-    (should-not (nael-eglot-unique-diagnostics []))
-    ;; The handler of the server's notification drops them, before
-    ;; Flymake and `nael-eglot-diagnostics' see them.
-    (let ((file (expand-file-name "nael-unique-test.lean" temporary-file-directory))
-          (server (cl-letf (((symbol-function 'initialize-instance) #'ignore))
-                    (make-instance 'nael-eglot-server))))
-      (with-temp-buffer
-        (setq buffer-file-name file
-              buffer-file-truename (abbreviate-file-name (file-truename file)))
-        (unwind-protect
-            (progn
-              (eglot-handle-notification
-               server 'textDocument/publishDiagnostics
-               :uri (eglot-path-to-uri file)
-               :diagnostics (vector d (copy-tree d) (copy-tree d) other))
-              (should (equal nael-eglot-diagnostics (list d other))))
-          (set-buffer-modified-p nil)
-          (setq buffer-file-name nil))))))
-
 (ert-deftest nael-test-quiet-sorries ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-eglot)
@@ -1777,22 +1803,52 @@ def after := 1
     (let ((last-command-event ?|)) (self-insert-command 1))
     (should (equal (buffer-substring (line-beginning-position) (point)) "  x |"))))
 
-(ert-deftest nael-test-unique-interactive-diagnostics ()
+(ert-deftest nael-test-infoview-message-order ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (let* ((d (lambda (line col end)
+              (nael-test--diagnostic line col end 2 (format "%d:%d" line col))))
+         (messages (list (funcall d 0 0 3) (funcall d 5 2 4) (funcall d 9 0 1)
+                         (funcall d 6 0 8)))
+         (names (lambda (ms) (mapcar (lambda (m) (plist-get m :message)) ms))))
+    (let ((nael-infoview-message-order 'location))
+      (should (equal (funcall names (nael-infoview--sort-messages
+                                     messages '(:line 6 :character 3)))
+                     '("0:0" "5:2" "6:0" "9:0"))))
+    ;; Nearest first: the one containing point, then by line distance.
+    (let ((nael-infoview-message-order 'proximity))
+      (should (equal (funcall names (nael-infoview--sort-messages
+                                     messages '(:line 6 :character 3)))
+                     '("6:0" "5:2" "9:0" "0:0"))))))
+
+(ert-deftest nael-test-goal-decorations ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-eglot)
-  (let* ((range '(:start (:line 16 :character 4) :end (:line 16 :character 8)))
-         (make (lambda (ref)
-                 (list :range range :severity 2
-                       :message `(:append [(:tag [(:expr (:text "declaration uses `"))
-                                                  (:text "")])
-                                           (:tag [(:expr (:tag [(:info (:p ,ref)
-                                                                       :subexprPos "/")
-                                                                (:text "sorry")]))
-                                                  (:text "")])])))))
-    ;; Copies that differ only in their server references are the same.
-    (should (= (length (nael-eglot-unique-diagnostics
-                        (vector (funcall make "1") (funcall make "2") (funcall make "3"))))
-               1))))
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n\ntheorem u : 1 = 2 := by\n  skip\n"
+    (let ((nael-eglot-goal-decorations t))
+      (setq nael-eglot-diagnostics
+            (list (append (nael-test--diagnostic 0 8 9 3 "Goals accomplished!" t)
+                          '(:leanTags [2]))
+                  (append (list :range '(:start (:line 3 :character 22)
+                                         :end (:line 3 :character 24))
+                                :fullRange '(:start (:line 3 :character 22)
+                                             :end (:line 5 :character 0))
+                                :severity 1 :message "unsolved goals")
+                          '(:leanTags [1]))))
+      (nael-eglot--update-goal-decorations (current-buffer))
+      (should (= (length nael-eglot--goal-overlays) 2))
+      (let ((check (seq-find (lambda (o) (overlay-get o 'before-string))
+                             nael-eglot--goal-overlays))
+            (tools (seq-find (lambda (o) (overlay-get o 'after-string))
+                             nael-eglot--goal-overlays)))
+        (should (= (line-number-at-pos (overlay-start check)) 1))
+        ;; After the last line of the error, whose end is exclusive.
+        (should (= (overlay-start tools)
+                   (save-excursion (goto-char (point-min)) (forward-line 4)
+                                   (line-end-position)))))
+      (let ((nael-eglot-goal-decorations nil))
+        (nael-eglot--update-goal-decorations (current-buffer))
+        (should-not nael-eglot--goal-overlays)))))
 
 (provide 'nael-test)
 

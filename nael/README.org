@@ -42,8 +42,8 @@ Language server (via Eglot):
 - Goals and documentation have one home each: the infoview (=C-c C-i=, below) for goals, ElDoc for the documentation of the name at point.  =C-h .= (~eldoc-doc-buffer~) displays that documentation and the diagnostics at point.  While the infoview is not displayed, ElDoc also shows the goals and the expected type, the echo area in a short form; see ~nael-eglot-eldoc-goals~.
 - =C-c C-d= (~nael-restart-file~) restarts the server's worker for the current file.  This rebuilds and reloads the file's imports; use it after editing an imported file.
 - The mode line shows one compact indicator for Lean: the number of goals at point, e.g. =(Lean 2 goals ✗1 ⚠2)=, or =no goals= where a proof is complete, and the numbers of errors (✗) and warnings (⚠), each only when there is something to show.  Hover over the goal count to see the goals, click it to toggle the infoview; click the counts to list the diagnostics.  Eglot's and Flymake's own indicators are hidden in Lean buffers.  See ~nael-eglot-mode-line-goals~ and ~nael-eglot-compact-mode-line~.
-- Warnings that a declaration uses =sorry= stay in the background: the =sorry= itself is highlighted, so Flymake marks the warning only with a dim sign in the fringe, without underline, and the mode line does not count it.  =C-c C-w= lists all sorries.  See ~nael-eglot-quiet-sorries~.
-- Identical messages at the same position are shown once.  Lean reports some several times, e.g. a =sorry= in a recursive function once for each of its auxiliary definitions.
+- Diagnostics are shown as Lean reports them, like in VS Code: e.g. a recursive function with one =sorry= gets one warning per auxiliary definition.  To keep warnings about =sorry= in the background (a dim fringe sign, not counted in the mode line), set ~nael-eglot-quiet-sorries~.  =C-c C-w= lists all sorries.
+- Like VS Code, a check mark in the fringe marks a finished proof, where Lean reports “Goals accomplished”, and 🛠 follows the line where an “unsolved goals” error ends.  See ~nael-eglot-goal-decorations~.
 - When an imported file was changed and saved, or rebuilt, the server reports the imports as out of date.  The mode line then shows =↻imports=; click it or type =C-c C-d= to restart the file.  With ~nael-eglot-restart-on-stale-dependency~, Nael restarts such files by itself, each as soon as it is displayed, so that switching to a file brings it up to date.
 - =C-c C-a= (~refactor~ or ~eglot-code-actions~) offers code actions, e.g. the suggestions of =exact?= and =apply?=, or updating a =#guard_msgs= expectation.
 - =C-c C-r= (~refactor-rename~ or ~eglot-rename~) renames the symbol at point.
@@ -53,7 +53,7 @@ Language server (via Eglot):
 
 Infoview:
 
-- =C-c C-i= (~nael-infoview~) toggles a side window that follows point.  It shows the tactic state with all goals and their case names, the expected type, the messages at point, and all messages of the file.  The section of all messages starts folded, its heading counting them, e.g. =All messages (1 error, 2 warnings)=; =TAB= on the heading unfolds it, and it stays unfolded.
+- =C-c C-i= (~nael-infoview~) toggles a side window that follows point.  It shows the tactic state with all goals and their case names, the expected type, the messages at point, and all messages of the file.  The section of all messages starts folded, as in VS Code, its heading counting them, e.g. =All messages (1 error, 2 warnings)=; =TAB= on the heading unfolds it, and it stays unfolded.  Its messages are sorted with the nearest to point first, like VS Code; see ~nael-infoview-message-order~.
 - In the infoview, =n= and =p= move between sections, =TAB= folds a section, =RET= visits the message at point, =P= (~nael-infoview-pin~) pins the view to the current position while you edit elsewhere, =g= refreshes, and =q= closes it.
 - In the infoview, resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 - Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type, its explicit form and its documentation.  =u= and =d= select the enclosing or enclosed term, =.= or =M-.= visits its definition, =t= visits the definition of its type, and =w= copies it.  =i= switches to plain goals and back.
@@ -138,7 +138,7 @@ Build:
 
 Navigation and editing:
 
-- =TAB= indents.  Repeat it to cycle through other plausible columns.  A new line continues the block above it, except after a blank line, where it starts at the top level, and below a comment, which it aligns with.
+- =TAB= indents.  Repeat it with point in the indentation to cycle through other plausible columns.  With ~tab-always-indent~ set to ~complete~, =TAB= after the code of a plausibly indented line completes instead, e.g. with Corfu, and expands Tempel templates by name: Nael tries ~tempel-expand~, if you use it, before Eglot's completion.  A new line continues the block above it, except after a blank line, where it starts at the top level, and below a comment, which it aligns with.
 - =C-M-a= / =C-M-e= move to the beginning or end of a declaration, including its doc comment and attributes.
 - =M-g i= (~imenu~) jumps to a declaration.
 - =M-;= (~comment-dwim~) comments with =--=; see ~nael-comment-use-block~.
@@ -157,9 +157,10 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-problems-show-warnings~: whether the problem list includes warnings (default ~t~), and ~nael-problems-ignored-directories~: directories not searched for sorries.
 - ~nael-eglot-mode-line-goals~: whether the mode line shows the number of goals at point (default ~t~), and ~nael-eglot-mode-line-goals-delay~: the idle time before it updates after an edit.
 - ~nael-eglot-restart-on-stale-dependency~: whether to restart files with outdated imports automatically, once they are displayed (default ~nil~: show =↻imports= in the mode line).
-- ~nael-eglot-compact-mode-line~: whether Lean buffers show one compact mode line indicator with the error and warning counts, hiding Eglot's and Flymake's (default ~t~), and ~nael-eglot-quiet-sorries~: whether warnings about =sorry= stay in the background (default ~t~).
+- ~nael-eglot-compact-mode-line~: whether Lean buffers show one compact mode line indicator with the error and warning counts, hiding Eglot's and Flymake's (default ~t~), ~nael-eglot-quiet-sorries~: whether warnings about =sorry= stay in the background (default ~nil~), and ~nael-eglot-goal-decorations~: whether finished proofs and unsolved goals are marked (default ~t~).
 - ~nael-eglot-eldoc-goals~: when ElDoc shows the goals and the expected type: ~unless-infoview~ (the default) only while the infoview is not displayed, ~t~ always, ~nil~ never.
 - ~nael-infoview-fold-all-messages~: whether the infoview's section of all messages starts folded (default ~t~).
+- ~nael-infoview-message-order~: ~proximity~ (default) puts the messages nearest to point first in “All messages”, ~location~ sorts them by position.
 - ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
 - ~nael-eglot-interactive-messages~: whether the server sends interactive messages with expandable traces (default ~t~; takes effect when the server starts).
 - ~nael-infoview-hide-instances~, ~nael-infoview-hide-types~, ~nael-infoview-hide-inaccessible~ and ~nael-infoview-hide-let-values~: the initial state of the hypothesis filters (all ~nil~).
@@ -241,8 +242,9 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - In the infoview, =p= moves to the previous section, like =n= to the next; pinning moves to =P=.
 - Indentation: after a blank line, a new line starts at the top level instead of continuing the declaration above; below a comment, it aligns with the comment.
 - ElDoc leaves the goals to the infoview while it is displayed, and shows the documentation and diagnostics at point (~nael-eglot-eldoc-goals~).
-- Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake, =sorry= warnings marked only in the fringe and not counted, and the infoview's “All messages” folded with a summary by severity.
-- Show identical diagnostics at the same position once, e.g. the three =sorry= warnings of a recursive function.
+- Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake, and the infoview's “All messages” folded with a summary by severity.  Warnings about =sorry= can be kept in the background with ~nael-eglot-quiet-sorries~.
+- Behave like VS Code: diagnostics are shown as Lean reports them; finished proofs and unsolved goals are marked (the client announces =silentDiagnosticSupport=); “All messages” are sorted by proximity to point.
+- =TAB= completes after plausibly indented code when ~tab-always-indent~ is ~complete~, cycles only with point in the indentation, and Tempel's ~tempel-expand~ is tried before Eglot's completion.
 - Add integration tests that run against a real Lean server (=make integration=).
 - Add =make check=, which compiles all libraries without warnings and runs the tests in batch mode (=test/nael-batch.el=).
 - Add =o= in the infoview to open the online documentation of the selected sub-term.

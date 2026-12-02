@@ -256,9 +256,10 @@ See the Commentary of `nael-commands' for how this works."
                     (with-current-buffer buffer
                       (seq-filter
                        (lambda (d)
-                         (>= (plist-get (plist-get (plist-get d :range) :start)
-                                        :line)
-                             line))
+                         (and (not (nael-eglot-diagnostic-silent-p d))
+                              (>= (plist-get (plist-get (plist-get d :range) :start)
+                                             :line)
+                                  line)))
                        nael-eglot-diagnostics))))
                (if callback
                    (funcall callback diagnostics)

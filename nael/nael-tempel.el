@@ -105,6 +105,23 @@ For `tempel-template-sources'."
 (with-eval-after-load 'tempel
   (add-to-list 'tempel-template-sources #'nael-tempel-templates t))
 
+(defun nael-tempel--expand-first ()
+  "Try `tempel-expand' before Eglot's completion in `nael-mode' buffers.
+Eglot adds its completion function in front of the others, so that
+TAB after a template's name would offer the server's completions
+instead of expanding it.  `tempel-expand' only applies to exact names
+of templates, so it can go first.  Only if it is used at all, i.e. in
+the buffer's `completion-at-point-functions'.  For
+`eglot-managed-mode-hook'."
+  (when (and (derived-mode-p 'nael-mode)
+             (local-variable-p 'completion-at-point-functions)
+             (memq 'tempel-expand completion-at-point-functions))
+    (setq-local completion-at-point-functions
+                (cons 'tempel-expand
+                      (remq 'tempel-expand completion-at-point-functions)))))
+
+(add-hook 'eglot-managed-mode-hook #'nael-tempel--expand-first)
+
 (provide 'nael-tempel)
 
 ;;; nael-tempel.el ends here

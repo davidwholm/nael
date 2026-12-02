@@ -144,6 +144,14 @@ that way."
 `default' means that the user did not fold or unfold it yet, so that
 `nael-infoview-fold-all-messages' decides.")
 
+(defcustom nael-infoview-message-order 'proximity
+  "Order of the messages in the infoview's \"All messages\" section.
+`proximity' puts the messages nearest to point first, like the VS Code
+infoview by default; `location' sorts them by their position."
+  :type '(choice (const :tag "Nearest to point first" proximity)
+                 (const :tag "By position" location))
+  :group 'nael-infoview)
+
 (defcustom nael-infoview-history-size 50
   "Number of goal states that the infoview's history keeps."
   :type 'natnum
@@ -795,9 +803,49 @@ with +."
       (let ((line (line-number-at-pos pos)))
         (seq-filter
          (lambda (d)
-           (pcase-let ((`(,beg . ,end) (nael-eglot-diagnostic-region d t)))
-             (<= (line-number-at-pos beg) line (line-number-at-pos end))))
+           (and (not (nael-eglot-diagnostic-silent-p d))
+                (pcase-let ((`(,beg . ,end) (nael-eglot-diagnostic-region d t)))
+                  (<= (line-number-at-pos beg) line (line-number-at-pos end)))))
          nael-eglot-diagnostics)))))
+
+(defun nael-infoview--compare-positions (a b)
+  "Compare the LSP positions A and B: negative, zero or positive."
+  (let ((lines (- (plist-get a :line) (plist-get b :line))))
+    (if (/= lines 0)
+        lines
+      (- (plist-get a :character) (plist-get b :character)))))
+
+(defun nael-infoview--proximity (range position)
+  "Return the proximity of RANGE to POSITION, as the VS Code infoview.
+A list (LINES RELATION OFFSET) that sorts lexicographically: RELATION is
+0 if RANGE contains POSITION, 1 if it is before, and 2 if after."
+  (let ((start (plist-get range :start))
+        (end (plist-get range :end)))
+    (cond
+     ((<= (nael-infoview--compare-positions end position) 0)
+      ;; Before: the closer its end to the cursor, the earlier.
+      (list (- (plist-get position :line) (plist-get end :line))
+            1 (- (plist-get end :character))))
+     ((< (nael-infoview--compare-positions position start) 0)
+      (list (- (plist-get start :line) (plist-get position :line))
+            2 (plist-get start :character)))
+     (t (list (- (plist-get position :line) (plist-get start :line))
+              0 (- (plist-get start :character)))))))
+
+(defun nael-infoview--sort-messages (messages position)
+  "Return MESSAGES sorted by `nael-infoview-message-order'.
+POSITION is the LSP position of point in the source."
+  (let ((key (lambda (d)
+               (let ((range (or (plist-get d :fullRange) (plist-get d :range))))
+                 (if (eq nael-infoview-message-order 'location)
+                     (let ((start (plist-get range :start)))
+                       (list (plist-get start :line) (plist-get start :character)))
+                   (nael-infoview--proximity (plist-get d :range) position))))))
+    (mapcar #'cdr
+            (sort (mapcar (lambda (d) (cons (funcall key d) d)) messages)
+                  (lambda (a b)
+                    (cl-loop for x in (car a) for y in (car b)
+                             unless (= x y) return (< x y)))))))
 
 (defun nael-infoview--render (buffer pos goals term-goal &optional messages all)
   "Render the infoview for POS in BUFFER, unless it shows the history.
@@ -831,11 +879,11 @@ nil or a vector of all interactive messages of BUFFER."
                        result)))
            (here (if messages
                      (seq-remove #'nael-eglot-diagnostic-silent-p
-                                 (nael-eglot-unique-diagnostics messages))
+                                 (append messages nil))
                    (nael-infoview--diagnostics-at buffer pos)))
            (all (seq-remove #'nael-eglot-diagnostic-silent-p
                             (if all
-                                (nael-eglot-unique-diagnostics all)
+                                (append all nil)
                               (buffer-local-value 'nael-eglot-diagnostics
                                                   buffer))))
            (line (with-current-buffer buffer
@@ -865,14 +913,11 @@ nil or a vector of all interactive messages of BUFFER."
       (when (and nael-infoview-show-all-messages all)
         (nael-infoview--heading "All messages"
                                 (nael-infoview--severity-summary all))
-        (dolist (d (sort (copy-sequence all)
-                         (lambda (a b)
-                           (let ((pa (plist-get (plist-get a :range) :start))
-                                 (pb (plist-get (plist-get b :range) :start)))
-                             (or (< (plist-get pa :line) (plist-get pb :line))
-                                 (and (= (plist-get pa :line) (plist-get pb :line))
-                                      (< (plist-get pa :character)
-                                         (plist-get pb :character))))))))
+        (dolist (d (nael-infoview--sort-messages
+                    all (with-current-buffer buffer
+                          (save-restriction
+                            (widen)
+                            (eglot--pos-to-lsp-position pos)))))
           (nael-infoview--insert-diagnostic buffer d)))
       (when (= (point-min) (point-max))
         (insert (propertize "No information at point" 'face 'shadow) "\n"))

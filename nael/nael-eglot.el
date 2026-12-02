@@ -89,6 +89,13 @@ Takes effect when the server starts."
   (list :editDelay nael-eglot-edit-delay
         :hasWidgets (if nael-eglot-interactive-messages t :json-false)))
 
+(cl-defmethod eglot-client-capabilities :around ((_server nael-eglot-server))
+  "Add Lean's extensions to the client capabilities, like VS Code.
+With `silentDiagnosticSupport', the server sends silent diagnostics,
+such as \"Goals accomplished\", for `nael-eglot-goal-decorations'."
+  (append (cl-call-next-method)
+          (list :lean (list :silentDiagnosticSupport t))))
+
 (setq eglot-server-programs
       (cons (cons '(nael-mode :language-id "lean4") #'nael-eglot-contact)
             (seq-remove (lambda (entry)
@@ -383,7 +390,7 @@ For the buffer-local `window-buffer-change-functions'."
 
 ;;;; Quiet sorries:
 
-(defcustom nael-eglot-quiet-sorries t
+(defcustom nael-eglot-quiet-sorries nil
   "Whether warnings about declarations that use `sorry' stay in the background.
 The `sorry' itself is highlighted already.  If non-nil, Flymake shows
 its warning about the declaration with a dim mark in the fringe instead
@@ -549,43 +556,6 @@ in plain messages by \"(trace)\"; the infoview shows them in full."
      "restart the file with \\<nael-mode-map>\\[nael-restart-file]")
     (string-replace "[apply] " "" message))))
 
-(defun nael-eglot--message-key (message)
-  "Return MESSAGE without the server references of interactive messages.
-Messages that differ only in those are the same to the user."
-  (cond
-   ((vectorp message) (vconcat (mapcar #'nael-eglot--message-key message)))
-   ((and (consp message) (keywordp (car message)))
-    (cl-loop for (key value) on message by #'cddr
-             unless (eq key :info)
-             append (list key (nael-eglot--message-key value))))
-   ((consp message) (mapcar #'nael-eglot--message-key message))
-   (t message)))
-
-(defun nael-eglot-unique-diagnostics (diagnostics)
-  "Return the sequence DIAGNOSTICS as a list without duplicates.
-Lean reports some messages several times, e.g. \"declaration uses
-`sorry'\" once for each auxiliary definition of a recursive function."
-  (seq-uniq (append diagnostics nil)
-            (lambda (a b)
-              (and (equal (plist-get a :range) (plist-get b :range))
-                   (equal (plist-get a :severity) (plist-get b :severity))
-                   (equal (nael-eglot--message-key (plist-get a :message))
-                          (nael-eglot--message-key (plist-get b :message)))))))
-
-(cl-defmethod eglot-handle-notification :around
-  ((server nael-eglot-server) (method (eql textDocument/publishDiagnostics))
-   &rest args &key diagnostics &allow-other-keys)
-  "Drop duplicates from DIAGNOSTICS before Flymake and Nael see them.
-SERVER, METHOD and ARGS are as for `eglot-handle-notification'."
-  (let ((unique (nael-eglot-unique-diagnostics diagnostics)))
-    (if (= (length unique) (length diagnostics))
-        (cl-call-next-method)
-      (apply #'cl-call-next-method server method
-             :diagnostics (vconcat unique)
-             (cl-loop for (key value) on args by #'cddr
-                      unless (eq key :diagnostics)
-                      append (list key value))))))
-
 (cl-defmethod eglot-handle-notification :before
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
    &key diagnostics &allow-other-keys)
@@ -596,13 +566,34 @@ Describe placeholders of traces and remove links of suggestions."
       (when (stringp message)
         (plist-put d :message (nael-eglot--clean-message message))))))
 
+(defvar nael-eglot--published nil
+  "All diagnostics of the notification being handled, or nil.
+Including the silent ones, which Flymake does not get.")
+
+(cl-defmethod eglot-handle-notification :around
+  ((server nael-eglot-server) (method (eql textDocument/publishDiagnostics))
+   &rest args &key diagnostics &allow-other-keys)
+  "Keep silent DIAGNOSTICS from Flymake, but not from Nael.
+SERVER, METHOD and ARGS are as for `eglot-handle-notification'."
+  (if (not (seq-some #'nael-eglot-diagnostic-silent-p diagnostics))
+      (cl-call-next-method)
+    (let ((nael-eglot--published diagnostics))
+      (apply #'cl-call-next-method server method
+             :diagnostics (vconcat (seq-remove #'nael-eglot-diagnostic-silent-p
+                                               diagnostics))
+             (cl-loop for (key value) on args by #'cddr
+                      unless (eq key :diagnostics)
+                      append (list key value))))))
+
 (cl-defmethod eglot-handle-notification :after
   ((_server nael-eglot-server) (_method (eql textDocument/publishDiagnostics))
    &key uri diagnostics &allow-other-keys)
-  "Remember the DIAGNOSTICS of URI and run `nael-eglot-diagnostics-functions'."
+  "Remember the DIAGNOSTICS of URI and run `nael-eglot-diagnostics-functions'.
+They include the silent ones, see `nael-eglot--published'."
   (when-let* ((buffer (find-buffer-visiting (eglot-uri-to-path uri))))
     (with-current-buffer buffer
-      (setq nael-eglot-diagnostics (append diagnostics nil)))
+      (setq nael-eglot-diagnostics
+            (append (or nael-eglot--published diagnostics) nil)))
     (nael-eglot--set-outdated
      buffer
      (seq-some (lambda (d)
@@ -612,6 +603,89 @@ Describe placeholders of traces and remove links of suggestions."
                         t)))
                diagnostics))
     (run-hook-with-args 'nael-eglot-diagnostics-functions buffer)))
+
+;;;; Goal decorations:
+
+(defcustom nael-eglot-goal-decorations t
+  "Whether to mark finished proofs and unsolved goals, like VS Code.
+If non-nil, a check mark in the fringe marks the line where the server
+reports \"Goals accomplished\", and 🛠 follows the line where an
+\"unsolved goals\" error ends."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defface nael-eglot-goals-accomplished
+  '((t :inherit success))
+  "Face of the fringe mark of a finished proof."
+  :group 'nael-eglot)
+
+(defface nael-eglot-unsolved-goals
+  '((t :inherit font-lock-keyword-face))
+  "Face of the mark after a line with unsolved goals."
+  :group 'nael-eglot)
+
+(when (fboundp 'define-fringe-bitmap)
+  (define-fringe-bitmap 'nael-eglot-goals-accomplished
+    [#b00000000
+     #b00000101
+     #b00000101
+     #b00001010
+     #b10001010
+     #b11010100
+     #b01110100
+     #b00101000
+     #b00001000
+     #b00000000]
+    nil nil 'center))
+
+(defvar-local nael-eglot--goal-overlays nil
+  "Overlays of the goal decorations.")
+
+(defun nael-eglot--tagged-p (diagnostic tag)
+  "Return non-nil if DIAGNOSTIC has the Lean TAG.
+TAG is 1 for unsolved goals and 2 for goals accomplished."
+  (seq-contains-p (or (plist-get diagnostic :leanTags) []) tag))
+
+(defun nael-eglot--update-goal-decorations (buffer)
+  "Redraw the goal decorations of BUFFER.
+For `nael-eglot-diagnostics-functions'."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (mapc #'delete-overlay nael-eglot--goal-overlays)
+      (setq nael-eglot--goal-overlays nil)
+      (when nael-eglot-goal-decorations
+        (save-restriction
+          (widen)
+          (dolist (d nael-eglot-diagnostics)
+            (cond
+             ((nael-eglot--tagged-p d 2)
+              (let* ((beg (car (nael-eglot-diagnostic-region d)))
+                     (ov (make-overlay (save-excursion (goto-char beg)
+                                                       (line-beginning-position))
+                                       (save-excursion (goto-char beg)
+                                                       (line-end-position)))))
+                (overlay-put ov 'before-string
+                             (propertize "✓" 'display
+                                         '(left-fringe nael-eglot-goals-accomplished
+                                                       nael-eglot-goals-accomplished)))
+                (overlay-put ov 'help-echo "Goals accomplished")
+                (push ov nael-eglot--goal-overlays)))
+             ((nael-eglot--tagged-p d 1)
+              (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d t))
+                           (eol (save-excursion
+                                  (goto-char end)
+                                  ;; An end at the start of a line is
+                                  ;; exclusive: it ends the line before.
+                                  (when (and (bolp) (> end beg))
+                                    (backward-char))
+                                  (line-end-position)))
+                     (ov (make-overlay eol eol)))
+                (overlay-put ov 'after-string
+                             (propertize " 🛠" 'face 'nael-eglot-unsolved-goals
+                                         'help-echo "Unsolved goals"))
+                (push ov nael-eglot--goal-overlays))))))))))
+
+(add-hook 'nael-eglot-diagnostics-functions #'nael-eglot--update-goal-decorations)
 
 (defun nael-eglot-diagnostic-region (diagnostic &optional full)
   "Return the region (BEG . END) of DIAGNOSTIC in the current buffer.
