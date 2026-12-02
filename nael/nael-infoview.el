@@ -47,6 +47,7 @@
 (require 'nael-hover)
 
 (defvar nael-loogle-history)
+(declare-function nael-loogle--read-query "nael-loogle" (prompt))
 (declare-function nael-loogle "nael-loogle" (query))
 (declare-function nael-apply-edits "nael-commands" (edits))
 (declare-function nael-browse-docs-at-location "nael-commands" (file range))
@@ -1727,21 +1728,34 @@ Lean buffer, like `nael-browse-docs'."
                     (plist-get location :targetRange)))
              (user-error (message "%s" (error-message-string err))))))))))
 
+(defun nael-infoview--subexpr-text ()
+  "Return the text of the selected sub-term at point, on one line, or nil."
+  (when-let* ((subexpr (nael-infoview--subexpr)))
+    (pcase-let ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr (point))))
+      (replace-regexp-in-string
+       "[ \t\n]+" " " (buffer-substring-no-properties beg end)))))
+
 (defun nael-infoview-loogle (query)
   "Search Loogle for QUERY, defaulting to the selected sub-term at point.
-Names found are inserted at the position the infoview shows."
+Names found are inserted at the position the infoview shows.  From a
+Lean buffer, the default is the sub-term at point in the infoview's
+window, e.g. one you selected there, or else as for `nael-loogle'."
   (interactive
-   (list (let* ((subexpr (nael-infoview--subexpr))
-                (default
-                 (and subexpr
-                      (pcase-let ((`(,beg . ,end)
-                                   (nael-rpc-subexpr-bounds subexpr (point))))
-                        (replace-regexp-in-string
-                         "[ \t\n]+" " " (buffer-substring-no-properties beg end))))))
-           (read-string (if default
-                            (format "Loogle (default %s): " default)
-                          "Loogle: ")
-                        nil 'nael-loogle-history default))))
+   (list (let ((default
+                (if (derived-mode-p 'nael-mode)
+                    (when-let* ((window (nael-infoview--visible-p)))
+                      (with-current-buffer (window-buffer window)
+                        (save-excursion
+                          (goto-char (window-point window))
+                          (nael-infoview--subexpr-text))))
+                  (nael-infoview--subexpr-text))))
+           (if (and (not default) (derived-mode-p 'nael-mode))
+               (progn (require 'nael-loogle)
+                      (nael-loogle--read-query "Loogle"))
+             (read-string (if default
+                              (format "Loogle (default %s): " default)
+                            "Loogle: ")
+                          nil 'nael-loogle-history default)))))
   (nael-loogle query))
 
 (defun nael-infoview-toggle-interactive ()

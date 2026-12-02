@@ -1575,6 +1575,27 @@ def after := 1
           (nael-infoview-browse-docs)))
       (should (equal (nreverse called) '(source infoview source))))))
 
+(ert-deftest nael-test-loogle-from-source ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g s") #'nael-infoview-loogle))
+  (nael-test-with-buffer "#check Nat.add_comm\n"
+    (let (prompts)
+      (cl-letf (((symbol-function 'nael-loogle) #'ignore)
+                ((symbol-function 'read-string)
+                 (lambda (prompt &rest _) (push prompt prompts) ""))
+                ((symbol-function 'nael-loogle--read-query)
+                 (lambda (prompt) (push (concat prompt " (source)") prompts) "")))
+        ;; With a sub-term at point in the infoview's window: it is the default.
+        (cl-letf (((symbol-function 'nael-infoview--visible-p) #'selected-window)
+                  ((symbol-function 'nael-infoview--subexpr-text) (lambda () "a + b")))
+          (call-interactively #'nael-infoview-loogle))
+        ;; Without one: as `nael-loogle' in the Lean buffer.
+        (cl-letf (((symbol-function 'nael-infoview--visible-p) #'ignore))
+          (call-interactively #'nael-infoview-loogle)))
+      (should (equal (nreverse prompts)
+                     '("Loogle (default a + b): " "Loogle (source)"))))))
+
 (ert-deftest nael-test-history-from-source ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)
