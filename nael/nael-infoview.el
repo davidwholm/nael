@@ -1690,8 +1690,26 @@ KIND is \"definition\" or \"type\"."
 (defun nael-infoview-browse-docs ()
   "Open the online documentation of the selected sub-term at point.
 That is the documentation of the constant at the head of the sub-term,
-e.g. of `Nat.add_comm' in `Nat.add_comm a b'; see `nael-browse-docs'."
+e.g. of `Nat.add_comm' in `Nat.add_comm a b'; see `nael-browse-docs'.
+From a Lean buffer, use the sub-term at point in the infoview's window,
+e.g. one you selected there, or else the declaration at point in the
+Lean buffer, like `nael-browse-docs'."
   (interactive)
+  (if (derived-mode-p 'nael-mode)
+      (let ((window (nael-infoview--visible-p)))
+        (if (and window
+                 (with-current-buffer (window-buffer window)
+                   (save-excursion
+                     (goto-char (window-point window))
+                     (nael-infoview--subexpr))))
+            (with-selected-window window
+              (nael-infoview--browse-docs-at-point))
+          (require 'nael-commands)
+          (call-interactively #'nael-browse-docs)))
+    (nael-infoview--browse-docs-at-point)))
+
+(defun nael-infoview--browse-docs-at-point ()
+  "Open the documentation of the selected sub-term at point in the infoview."
   (let ((subexpr (or (nael-infoview--subexpr) (user-error "No term at point"))))
     (require 'nael-commands)
     (nael-infoview--rpc-at-source

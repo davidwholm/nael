@@ -1548,6 +1548,29 @@ def after := 1
   (should (eq (keymap-lookup nael-mode-map "C-c C-g f i") #'nael-infoview-toggle-instances))
   (should (eq (keymap-lookup nael-mode-map "C-c C-g P") #'nael-infoview-pin)))
 
+(ert-deftest nael-test-browse-docs-from-source ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g o") #'nael-infoview-browse-docs))
+  (nael-test-with-buffer "#check Nat.add_comm\n"
+    (let (called)
+      (cl-letf (((symbol-function 'nael-browse-docs)
+                 (lambda () (interactive) (push 'source called)))
+                ((symbol-function 'nael-infoview--browse-docs-at-point)
+                 (lambda () (push 'infoview called))))
+        ;; Without a visible infoview: the declaration at point.
+        (cl-letf (((symbol-function 'nael-infoview--visible-p) #'ignore))
+          (nael-infoview-browse-docs))
+        ;; With a sub-term at point in the infoview's window: that one.
+        (cl-letf (((symbol-function 'nael-infoview--visible-p) #'selected-window)
+                  ((symbol-function 'nael-infoview--subexpr) (lambda () '(:info x))))
+          (nael-infoview-browse-docs))
+        ;; Without one: the declaration at point again.
+        (cl-letf (((symbol-function 'nael-infoview--visible-p) #'selected-window)
+                  ((symbol-function 'nael-infoview--subexpr) #'ignore))
+          (nael-infoview-browse-docs)))
+      (should (equal (nreverse called) '(source infoview source))))))
+
 (ert-deftest nael-test-history-from-source ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)
