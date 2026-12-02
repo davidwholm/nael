@@ -91,26 +91,41 @@
   "Return the URL that asks Loogle for QUERY."
   (concat nael-loogle-url "?q=" (url-hexify-string query)))
 
+(defun nael-loogle--retrieve (url parse callback)
+  "Fetch URL without waiting, then call CALLBACK with what PARSE returns.
+PARSE is called in the response buffer.  If fetching fails, or takes
+more than `nael-loogle-timeout' seconds, CALLBACK gets a plist with an
+:error instead.  CALLBACK is called exactly once, from a timer."
+  (let* (done timer
+         (finish (lambda (value)
+                   (unless done
+                     (setq done t)
+                     (when timer (cancel-timer timer))
+                     ;; Not from the process sentinel, where C-g
+                     ;; would not quit a prompt of CALLBACK.
+                     (run-at-time 0 nil callback value))))
+         (buffer (url-retrieve url
+                               (lambda (status)
+                                 (let ((value (if-let* ((err (plist-get status :error)))
+                                                  (list :error (format "%S" err))
+                                                (funcall parse))))
+                                   (kill-buffer (current-buffer))
+                                   (funcall finish value)))
+                               nil t t)))
+    (setq timer
+          (run-at-time nael-loogle-timeout nil
+                       (lambda ()
+                         (when (buffer-live-p buffer)
+                           (when-let* ((process (get-buffer-process buffer)))
+                             (delete-process process))
+                           (kill-buffer buffer))
+                         (funcall finish (list :error (format "No response from %s"
+                                                              (url-host (url-generic-parse-url url))))))))))
+
 (defun nael-loogle--request (query callback)
   "Ask Loogle for QUERY and call CALLBACK with the parsed response."
-  (url-retrieve (nael-loogle--request-url query)
-                (lambda (status)
-                  (let ((response (if-let* ((err (plist-get status :error)))
-                                      (list :error (format "%S" err))
-                                    (nael-loogle--parse-response))))
-                    (kill-buffer (current-buffer))
-                    (funcall callback response)))
-                nil t t))
-
-(defun nael-loogle--request-sync (query)
-  "Ask Loogle for QUERY and return the parsed response."
-  (let ((buffer (url-retrieve-synchronously (nael-loogle--request-url query)
-                                            t t nael-loogle-timeout)))
-    (if (not buffer)
-        (list :error "Loogle did not respond")
-      (unwind-protect
-          (with-current-buffer buffer (nael-loogle--parse-response))
-        (kill-buffer buffer)))))
+  (nael-loogle--retrieve (nael-loogle--request-url query)
+                         #'nael-loogle--parse-response callback))
 
 ;;;; Hits:
 
@@ -316,11 +331,30 @@ Commentary of `nael-loogle' for details."
 ;;;###autoload
 (defun nael-loogle-insert (query)
   "Search Loogle for QUERY and insert the name of the chosen declaration.
-The candidates are annotated with their types."
+The candidates are annotated with their types.  The name is inserted
+where point was when you started the search."
   (interactive (list (nael-loogle--read-query "Loogle insert")))
-  (let* ((response (progn (message "Searching Loogle…")
-                          (nael-loogle--request-sync query)))
-         (hits (plist-get response :hits))
+  (let ((origin (point-marker)))
+    (message "Searching Loogle…")
+    (nael-loogle--request
+     query
+     (lambda (response)
+       (when (buffer-live-p (marker-buffer origin))
+         (with-current-buffer (marker-buffer origin)
+           (condition-case err
+               (with-local-quit
+                 (when-let* ((name (nael-loogle--choose-hit query response)))
+                   (save-excursion
+                     (goto-char origin)
+                     (insert name))
+                   (when (eq (window-buffer) (current-buffer))
+                     (goto-char (+ origin (length name))))))
+             (user-error (message "%s" (error-message-string err))))))))))
+
+(defun nael-loogle--choose-hit (query response)
+  "Return the name of a declaration chosen among the hits of RESPONSE.
+QUERY is the query that RESPONSE answers."
+  (let* ((hits (plist-get response :hits))
          (table (mapcar (lambda (hit) (cons (plist-get hit :name) hit)) hits)))
     (cond
      ((plist-get response :error)
@@ -329,24 +363,23 @@ The candidates are annotated with their types."
                       (format " (did you mean %s?)" (string-join s ", "))
                     "")))
      ((null hits) (user-error "Loogle found nothing for %s" query)))
-    (let* ((completion-extra-properties
-            (list :annotation-function
-                  (lambda (name)
-                    (let ((hit (cdr (assoc name table))))
-                      (concat (propertize (plist-get hit :type)
-                                          'face 'completions-annotations)
-                              (propertize (concat "  " (plist-get hit :module))
-                                          'face 'shadow))))))
-           (name (completing-read
-                  (format "Declaration (%d of %d): "
-                          (length hits) (plist-get response :count))
-                  (lambda (string pred action)
-                    (if (eq action 'metadata)
-                        '(metadata (category . nael-loogle)
-                                   (display-sort-function . identity))
-                      (complete-with-action action table string pred)))
-                  nil t)))
-      (insert name))))
+    (let ((completion-extra-properties
+           (list :annotation-function
+                 (lambda (name)
+                   (let ((hit (cdr (assoc name table))))
+                     (concat (propertize (plist-get hit :type)
+                                         'face 'completions-annotations)
+                             (propertize (concat "  " (plist-get hit :module))
+                                         'face 'shadow)))))))
+      (completing-read
+       (format "Declaration (%d of %d): "
+               (length hits) (plist-get response :count))
+       (lambda (string pred action)
+         (if (eq action 'metadata)
+             '(metadata (category . nael-loogle)
+                        (display-sort-function . identity))
+           (complete-with-action action table string pred)))
+       nil t))))
 
 (provide 'nael-loogle)
 

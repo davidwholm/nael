@@ -71,7 +71,7 @@ Infoview:
 
 Documentation:
 
-- =C-c C-f= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  =C-u C-c C-f= reads a declaration's name and finds it with Loogle.
+- =C-c C-f= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  On a tactic such as =simp= or =rfl=, it opens the tactic's entry on the documentation's page of tactics, which it fetches once per session to know the tactics.  =C-u C-c C-f= reads the name of a declaration, found with Loogle, or of a tactic.
 
 Uses and dependencies:
 
@@ -119,7 +119,7 @@ Tests with =#guard_msgs=:
 Searching theorems (via [[https://loogle.lean-lang.org][Loogle]]):
 
 - =C-c C-l= (~nael-loogle~) searches Lean's libraries and Mathlib.  Queries can be a name (=Real.sin=), part of a name in quotes (="comm"=), a pattern in the type (=_ * (_ + _)=), a conclusion (=|- _ < _=), or several of these separated by commas.  Results appear in the =*Loogle*= buffer: =RET= inserts the name where you searched, =o= opens its documentation, =w= copies it, =n= / =p= move between results, and =s= searches again.
-- =C-c C-S-l= (~nael-loogle-insert~) offers the results for completion, annotated with their types, and inserts the chosen name.
+- =C-c C-S-l= (~nael-loogle-insert~) offers the results for completion, annotated with their types, and inserts the chosen name where you started the search.
 - In the infoview, =s= searches Loogle, by default for the selected sub-term.
 - In the infoview, =o= (~nael-infoview-browse-docs~) opens the online documentation of the selected sub-term's head constant, like =C-c C-f= does in Lean buffers.  For an operator such as =+= on a concrete type, that is its instance, e.g. =instAddNat=, which is also where =.= goes.
 - Loogle is a web service, so your query is sent to =loogle.lean-lang.org=.  It searches the current Mathlib, which may be newer than your project's.
@@ -258,7 +258,8 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Add a goal history to the infoview: it keeps the goal states that edits replaced; =l= and =r= go back and forward within the current declaration, =h= chooses any.
 - Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 - Bind the call hierarchy to =C-c C-j= and label the unnamed uses that Lean reports with their source line.
-- Add ~nael-browse-docs~ (=C-c C-f=): the Mathlib documentation of the declaration at point, of an import, or of a declaration named and found with Loogle.
+- Add ~nael-browse-docs~ (=C-c C-f=): the Mathlib documentation of the declaration or tactic at point, of an import, or of a declaration named and found with Loogle.
+- Commands that ask the server or Loogle (suggestions, =#guard_msgs=, imports, documentation, ~nael-loogle-insert~) no longer make Emacs wait: they finish when the answers arrive, and their prompts can be quit with =C-g=.
 - Add a list of the sorries and errors of the project (=nael-problems.el=, =C-c C-w=), navigable like compilation errors.
 - Show the number of goals at point in the mode line, with the goals on hover and the infoview on click.
 - Add proof stepping (=nael-step.el=): =C-c C-n= and then =n=, =p=, =<= and =>= move through the tactics of proofs while the infoview shows each state.

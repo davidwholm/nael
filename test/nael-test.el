@@ -881,8 +881,8 @@ def c := 3"
       (with-current-buffer source
         (should (string-suffix-p ":= Nat.add_comm" (buffer-string))))))
   (nael-test-with-buffer "example := ¦"
-    (cl-letf (((symbol-function 'nael-loogle--request-sync)
-               (lambda (_) nael-test--loogle-response))
+    (cl-letf (((symbol-function 'nael-loogle--request)
+               (lambda (_ callback) (funcall callback nael-test--loogle-response)))
               ((symbol-function 'completing-read)
                (lambda (_prompt table &rest _)
                  (should (equal (all-completions "" table)
@@ -1068,11 +1068,13 @@ def c := 3"
       (cl-letf* (((symbol-function 'eglot-managed-p) #'always)
                  ((symbol-function 'eglot-path-to-uri) (lambda (_) "file:///x.lean"))
                  ((symbol-function 'nael--quickfixes)
-                  (lambda (_beg _end)
-                    (list (list :title "Update #guard_msgs with generated message"
-                                :data '(:lazy t)))))
+                  (lambda (_beg _end callback)
+                    (funcall callback
+                             (list (list :title "Update #guard_msgs with generated message"
+                                         :data '(:lazy t))))))
                  ((symbol-function 'nael--resolve-action)
-                  (lambda (action)
+                  (lambda (action callback)
+                    (funcall callback
                     (append action
                             (list :edit
                                   (list :documentChanges
@@ -1082,7 +1084,7 @@ def c := 3"
                                                (vector
                                                 (list :range '(:start (:line 0 :character 0)
                                                                :end (:line 1 :character 0))
-                                                      :newText "/-- info: 4 -/\n")))))))))
+                                                      :newText "/-- info: 4 -/\n"))))))))))
                  ((symbol-function 'yes-or-no-p) #'always))
         (let ((buffer-file-name "/x.lean"))
           (nael-update-all-guard-msgs)))
@@ -1556,6 +1558,87 @@ def after := 1
       (should (equal (funcall at "| red") "Foo.Bar.Color.red"))
       (should (equal (funcall at "fst") "Foo.Bar.P.fst"))
       (should (equal (funcall at "after") "after")))))
+
+(ert-deftest nael-test-async-helpers ()
+  (require 'nael-commands)
+  ;; `nael--all' keeps the order of its starters, whenever they finish.
+  (let (pending result)
+    (nael--all (list (lambda (k) (push (lambda () (funcall k 1)) pending))
+                     (lambda (k) (push (lambda () (funcall k 2)) pending)))
+               (lambda (values) (setq result values)))
+    (should-not result)
+    (mapc #'funcall pending)            ; The second finishes first.
+    (should (equal result '(1 2))))
+  (let (result)
+    (nael--all nil (lambda (values) (setq result (list values))))
+    (should (equal result '(nil))))
+  ;; `nael--continue' runs in the buffer and reports user errors.
+  (let (seen reported)
+    (cl-letf (((symbol-function 'run-at-time)
+               (lambda (_time _repeat function &rest args) (apply function args)))
+              ((symbol-function 'message)
+               (lambda (format &rest args) (setq reported (apply #'format format args)))))
+      (with-temp-buffer
+        (rename-buffer "nael-continue-test" t)
+        (let ((buffer (current-buffer)))
+          (with-temp-buffer
+            (nael--continue buffer (lambda (x) (setq seen (list (buffer-name) x))) 1)
+            (nael--continue buffer (lambda () (user-error "Nothing here")))))))
+    (should (string-prefix-p "nael-continue-test" (car seen)))
+    (should (equal (cadr seen) 1))
+    (should (equal reported "Nothing here"))))
+
+(ert-deftest nael-test-tactic-docs ()
+  (require 'nael-commands)
+  (let ((nael-loogle-docs-url "https://docs/"))
+    (should (equal (nael-tactic-docs-url "simp") "https://docs/tactics.html#userName-simp"))
+    (should (equal (nael-tactic-docs-url "exact?")
+                   "https://docs/tactics.html#userName-exact%3F")))
+  ;; The page lists tactics by kind and by the name you type.
+  (with-temp-buffer
+    (insert "<div id=\"Lean.Parser.Tactic.tacticRfl\"><div id=\"userName-rfl\"><h2>rfl</h2>"
+            "<div id=\"userName-simp?\"></div><div id=\"userName-&lt;;&gt;\"></div>")
+    (let ((names (nael--parse-tactic-names)))
+      (should (gethash "rfl" names))
+      (should (gethash "<;>" names))
+      (should-not (gethash "Lean.Parser.Tactic.tacticRfl" names))
+      (should (equal (nael--documented-tactic "simp?" names) "simp?"))
+      (should (equal (nael--documented-tactic "rfl?!" names) "rfl"))
+      (should-not (nael--documented-tactic "frobnicate" names))))
+  (nael-test-with-buffer "  simp_all?¦ [foo]"
+    (should (equal (nael--tactic-word-at-point) "simp_all?")))
+  ;; A tactic has documentation but no declaration: open its entry.
+  (let ((names (make-hash-table :test #'equal))
+        (nael-loogle-docs-url "https://docs/")
+        url)
+    (puthash "rfl" t names)
+    (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+              ((symbol-function 'eglot--signal-textDocument/didChange) #'ignore)
+              ((symbol-function 'eglot--TextDocumentPositionParams) #'ignore)
+              ((symbol-function 'nael--request)
+               (lambda (method _params callback)
+                 (funcall callback
+                          (and (eq method :textDocument/hover)
+                               '(:contents (:kind "markdown"
+                                            :value "This tactic applies to a goal…"))))))
+              ((symbol-function 'nael--tactic-names)
+               (lambda (callback) (funcall callback names)))
+              ((symbol-function 'nael--loogle-modules)
+               (lambda (_name callback) (funcall callback '(("rfl" . "Init.Prelude")))))
+              ((symbol-function 'completing-read)
+               (lambda (_prompt table &rest _)
+                 (should (equal (all-completions "" table)
+                                '("rfl  (tactic)" "rfl  (Init.Prelude)")))
+                 "rfl  (Init.Prelude)"))
+              ((symbol-function 'browse-url) (lambda (u &rest _) (setq url u)))
+              ((symbol-function 'message) #'ignore))
+      (nael-test-with-buffer "example : 1 = 1 := by r¦fl"
+        (nael-browse-docs))
+      (should (equal url "https://docs/tactics.html#userName-rfl"))
+      ;; By name, choose between the tactic and the declaration.
+      (nael-test-with-buffer "example"
+        (nael-browse-docs "rfl"))
+      (should (equal url "https://docs/Init/Prelude.html#rfl")))))
 
 (ert-deftest nael-test-browse-docs-at-location ()
   (skip-unless (require 'eglot nil t))

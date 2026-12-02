@@ -32,7 +32,8 @@
 
 (declare-function eglot--signal-textDocument/didChange "eglot" ())
 (declare-function eglot--TextDocumentIdentifier "eglot" ())
-(declare-function nael-loogle--request-sync "nael-loogle" (query))
+(declare-function nael-loogle--request "nael-loogle" (query callback))
+(declare-function nael-loogle--retrieve "nael-loogle" (url parse callback))
 (defvar nael-loogle-docs-url)
 (defvar eglot--docver)
 
@@ -339,22 +340,85 @@ Default to the declaration at point.  A proof that depends on
   (nael-run-command (concat "#print axioms " name)))
 
 
+;;;; Asynchronous requests:
+
+;; Commands that ask the server or Loogle return at once and finish
+;; when the answers arrive, so that Emacs never waits for a server that
+;; is busy elaborating.  The rest of such a command runs from a timer,
+;; where quitting works, so that you can quit its prompts with C-g.
+
+(defcustom nael-request-timeout 60
+  "Seconds to wait for the server's answer to a request of a command."
+  :type 'number
+  :group 'nael-commands)
+
+(defun nael--continue (buffer function &rest args)
+  "Call FUNCTION with ARGS in BUFFER soon, outside any process filter.
+Report a `user-error' in the echo area, and do nothing if BUFFER is gone."
+  (run-at-time 0 nil
+               (lambda ()
+                 (when (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (condition-case err
+                         (with-local-quit (apply function args))
+                       (user-error (message "%s" (error-message-string err)))))))))
+
+(defun nael--request (method params callback)
+  "Send METHOD with PARAMS to the current buffer's server, asynchronously.
+Call CALLBACK in the current buffer with the result, or with nil if the
+request fails, which is reported, see `nael--continue'."
+  (let ((buffer (current-buffer)))
+    (jsonrpc-async-request
+     (eglot-current-server) method params
+     :timeout nael-request-timeout
+     :success-fn (lambda (result) (nael--continue buffer callback result))
+     :error-fn (lambda (err)
+                 (message "Lean: %s failed: %s" method
+                          (or (plist-get err :message) err))
+                 (nael--continue buffer callback nil))
+     :timeout-fn (lambda ()
+                   (message "Lean: %s timed out" method)
+                   (nael--continue buffer callback nil)))))
+
+(defun nael--all (starters callback)
+  "Run the asynchronous STARTERS and call CALLBACK with all their values.
+Each starter is a function of one argument, a continuation, which it
+calls with its value.  CALLBACK gets the values in the order of STARTERS."
+  (if (null starters)
+      (funcall callback nil)
+    (let* ((values (make-vector (length starters) nil))
+           (left (length starters)))
+      (seq-do-indexed
+       (lambda (start i)
+         (funcall start (lambda (value)
+                          (aset values i value)
+                          (when (zerop (cl-decf left))
+                            (funcall callback (append values nil))))))
+       starters))))
+
+(defun nael--unchanged-p (tick)
+  "Signal a `user-error' unless the buffer's modification TICK is current."
+  (unless (eql tick (buffer-chars-modified-tick))
+    (user-error "The buffer changed meanwhile; try again")))
+
 ;;;; Suggestions:
 
 ;; Tactics such as exact?, apply?, simp? and rw? suggest what to write
 ;; instead ("Try this: exact Nat.add_comm a b").  The server offers each
 ;; suggestion as a code action, which these commands apply.
 
-(defun nael--quickfixes (beg end)
-  "Return the quick fixes that the server offers between BEG and END."
+(defun nael--quickfixes (beg end callback)
+  "Call CALLBACK with the quick fixes the server offers between BEG and END."
   (eglot--signal-textDocument/didChange)
-  (let ((actions (jsonrpc-request
-                  (eglot-current-server) :textDocument/codeAction
-                  (list :textDocument (eglot--TextDocumentIdentifier)
-                        :range (eglot-region-range beg end)
-                        :context (list :diagnostics [])))))
-    (seq-filter (lambda (a) (equal (plist-get a :kind) "quickfix"))
-                (append actions nil))))
+  (nael--request :textDocument/codeAction
+                 (list :textDocument (eglot--TextDocumentIdentifier)
+                       :range (eglot-region-range beg end)
+                       :context (list :diagnostics []))
+                 (lambda (actions)
+                   (funcall callback
+                            (seq-filter (lambda (a)
+                                          (equal (plist-get a :kind) "quickfix"))
+                                        (append actions nil))))))
 
 (defun nael--suggestion-title (action)
   "Return the title of ACTION without a \"Try this: \" prefix."
@@ -368,28 +432,29 @@ declaration.  If there are several, choose one with completion."
   (interactive)
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Suggestions need Eglot; start it with M-x eglot"))
-  (let* ((actions (or (nael--quickfixes (line-beginning-position)
-                                        (line-end-position))
-                      (save-excursion
+  (let ((line-beg (line-beginning-position))
+        (line-end (line-end-position))
+        (defun-region (save-excursion
                         (let ((end (progn (nael-end-of-defun) (point)))
                               (beg (progn (nael-beginning-of-defun) (point))))
-                          (nael--quickfixes beg end)))))
-         (action (cond
-                  ((null actions) (user-error "No suggestions here"))
-                  ((null (cdr actions)) (car actions))
-                  (t (let* ((table (mapcar (lambda (a)
-                                             (cons (nael--suggestion-title a) a))
-                                           actions))
-                            (choice (completing-read
-                                     "Apply suggestion: "
-                                     (lambda (string pred action)
-                                       (if (eq action 'metadata)
-                                           '(metadata (display-sort-function
-                                                       . identity))
-                                         (complete-with-action
-                                          action table string pred)))
-                                     nil t)))
-                       (cdr (assoc choice table)))))))
+                          (cons beg end)))))
+    (nael--quickfixes
+     line-beg line-end
+     (lambda (actions)
+       (if actions
+           (nael--apply-suggestion-among actions)
+         (nael--quickfixes (car defun-region) (cdr defun-region)
+                           #'nael--apply-suggestion-among))))))
+
+(defun nael--apply-suggestion-among (actions)
+  "Apply one of the code ACTIONS, chosen with completion if several."
+  (let ((action
+         (cond
+          ((null actions) (user-error "No suggestions here"))
+          ((null (cdr actions)) (car actions))
+          (t (nael--choose "Apply suggestion: "
+                           (mapcar (lambda (a) (cons (nael--suggestion-title a) a))
+                                   actions))))))
     (eglot-execute (eglot-current-server) action)
     (message "Applied %s" (nael--suggestion-title action))))
 
@@ -433,23 +498,38 @@ Suggestions with several choices (\"Try these\") are left alone."
   (interactive)
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Suggestions need Eglot; start it with M-x eglot"))
-  (let (edits)
-    (dolist (d nael-eglot-diagnostics)
-      (when (string-prefix-p "Try this:" (plist-get d :message))
-        (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d))
-                     (actions (seq-filter
-                               (lambda (a)
-                                 (string-prefix-p "Try this"
-                                                  (plist-get a :title)))
-                               (nael--quickfixes beg end))))
-          (when (= (length actions) 1)
-            (setq edits (append (nael--edits-of (car actions)) edits))))))
-    (cond
-     ((null edits) (message "No suggestions to apply"))
-     ((yes-or-no-p (format "Apply %d suggestion%s? " (length edits)
-                           (if (cdr edits) "s" "")))
-      (message "Applied %d suggestion%s" (nael-apply-edits edits)
-               (if (cdr edits) "s" ""))))))
+  (let ((tick (buffer-chars-modified-tick))
+        (regions (seq-keep (lambda (d)
+                             (and (string-prefix-p "Try this:" (plist-get d :message))
+                                  (nael-eglot-diagnostic-region d)))
+                           nael-eglot-diagnostics)))
+    (if (null regions)
+        (message "No suggestions to apply")
+      (message "Asking Lean for %d suggestion%s…" (length regions)
+               (if (cdr regions) "s" ""))
+      (nael--all
+       (mapcar (lambda (r)
+                 (lambda (k)
+                   (nael--quickfixes
+                    (car r) (cdr r)
+                    (lambda (actions)
+                      (let ((tries (seq-filter
+                                    (lambda (a)
+                                      (string-prefix-p "Try this" (plist-get a :title)))
+                                    actions)))
+                        (funcall k (and (= (length tries) 1)
+                                        (nael--edits-of (car tries)))))))))
+               regions)
+       (lambda (edit-lists)
+         (nael--unchanged-p tick)
+         (let ((edits (apply #'append edit-lists)))
+           (cond
+            ((null edits) (message "No suggestions to apply"))
+            ((yes-or-no-p (format "Apply %d suggestion%s? " (length edits)
+                                  (if (cdr edits) "s" "")))
+             (nael--unchanged-p tick)
+             (message "Applied %d suggestion%s" (nael-apply-edits edits)
+                      (if (cdr edits) "s" ""))))))))))
 
 ;;;; #guard_msgs:
 
@@ -469,11 +549,11 @@ Suggestions with several choices (\"Try these\") are left alone."
        (string-match-p nael--guard-msgs-failure-rx
                        (plist-get diagnostic :message))))
 
-(defun nael--resolve-action (action)
-  "Return ACTION with its edit, resolving it with the server if needed."
+(defun nael--resolve-action (action callback)
+  "Call CALLBACK with ACTION and its edit, resolving it if needed."
   (if (or (plist-get action :edit) (not (plist-get action :data)))
-      action
-    (jsonrpc-request (eglot-current-server) :codeAction/resolve action)))
+      (funcall callback action)
+    (nael--request :codeAction/resolve action callback)))
 
 ;;;###autoload
 (defun nael-update-all-guard-msgs ()
@@ -484,24 +564,38 @@ current output as correct."
   (interactive)
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Updating #guard_msgs needs Eglot; start it with M-x eglot"))
-  (let ((failures (seq-filter #'nael-guard-msgs-failure-p
-                              nael-eglot-diagnostics))
-        edits)
-    (dolist (d failures)
-      (pcase-let ((`(,beg . ,end) (nael-eglot-diagnostic-region d)))
-        (when-let* ((action (seq-find
-                             (lambda (a)
-                               (string-prefix-p "Update #guard_msgs"
-                                                (plist-get a :title)))
-                             (nael--quickfixes beg end))))
-          (setq edits (append (nael--edits-of (nael--resolve-action action))
-                              edits)))))
-    (cond
-     ((null failures) (message "All #guard_msgs pass"))
-     ((null edits) (message "The server offered no updates"))
-     ((yes-or-no-p (format "Replace the expected output of %d #guard_msgs? "
-                           (length edits)))
-      (message "Updated %d #guard_msgs" (nael-apply-edits edits))))))
+  (let ((tick (buffer-chars-modified-tick))
+        (failures (seq-filter #'nael-guard-msgs-failure-p
+                              nael-eglot-diagnostics)))
+    (if (null failures)
+        (message "All #guard_msgs pass")
+      (nael--all
+       (mapcar
+        (lambda (d)
+          (lambda (k)
+            (pcase-let ((`(,beg . ,end) (nael-eglot-diagnostic-region d)))
+              (nael--quickfixes
+               beg end
+               (lambda (actions)
+                 (if-let* ((action (seq-find
+                                    (lambda (a)
+                                      (string-prefix-p "Update #guard_msgs"
+                                                       (plist-get a :title)))
+                                    actions)))
+                     (nael--resolve-action
+                      action (lambda (resolved)
+                               (funcall k (and resolved (nael--edits-of resolved)))))
+                   (funcall k nil)))))))
+        failures)
+       (lambda (edit-lists)
+         (nael--unchanged-p tick)
+         (let ((edits (apply #'append edit-lists)))
+           (cond
+            ((null edits) (message "The server offered no updates"))
+            ((yes-or-no-p (format "Replace the expected output of %d #guard_msgs? "
+                                  (length edits)))
+             (nael--unchanged-p tick)
+             (message "Updated %d #guard_msgs" (nael-apply-edits edits))))))))))
 
 ;;;; Imports:
 
@@ -623,52 +717,71 @@ Return non-nil if it was not imported yet."
             (insert keyword " " module "\n\n")))))
     t))
 
-(defun nael--symbol-modules (name)
-  "Return the alist of (FULL-NAME . MODULE) of declarations matching NAME.
-Ask the server's index of declarations, see `nael-name-matches-p'."
-  (let ((symbols (jsonrpc-request (eglot-current-server) :workspace/symbol
-                                  (list :query name)))
-        result)
-    (seq-doseq (symbol symbols)
-      (let* ((full (plist-get symbol :name))
-             (uri (plist-get (plist-get symbol :location) :uri))
-             (module (and uri (nael-module-of-file (eglot-uri-to-path uri)))))
-        (when (and module (nael-name-matches-p name full)
-                   (not (string-prefix-p "Init." module))
-                   (not (equal module "Init")))
-          (cl-pushnew (cons full module) result :test #'equal))))
-    (nreverse result)))
+(defun nael--symbol-modules (name callback)
+  "Call CALLBACK with the declarations matching NAME in the server's index.
+They are an alist of (FULL-NAME . MODULE), see `nael-name-matches-p'."
+  (nael--request
+   :workspace/symbol (list :query name)
+   (lambda (symbols)
+     (let (result)
+       (seq-doseq (symbol symbols)
+         (let* ((full (plist-get symbol :name))
+                (uri (plist-get (plist-get symbol :location) :uri))
+                (module (and uri (nael-module-of-file (eglot-uri-to-path uri)))))
+           (when (and module (nael-name-matches-p name full)
+                      (not (string-prefix-p "Init." module))
+                      (not (equal module "Init")))
+             (cl-pushnew (cons full module) result :test #'equal))))
+       (funcall callback (nreverse result))))))
 
-(defun nael--loogle-modules (name)
-  "Return the alist of (FULL-NAME . MODULE) for NAME found by Loogle."
+(defun nael--loogle-modules (name callback)
+  "Call CALLBACK with the alist of (FULL-NAME . MODULE) that Loogle finds.
+Search for the declaration NAME, and else for its last component."
   (require 'nael-loogle)
-  (let ((last (car (last (split-string name "\\."))))
-        result)
-    (dolist (query (list name (format "%S" last)))
-      (unless result
-        (let ((response (nael-loogle--request-sync query)))
-          (seq-doseq (hit (plist-get response :hits))
-            (let ((full (plist-get hit :name)))
-              (when (nael-name-matches-p name full)
-                (cl-pushnew (cons full (plist-get hit :module)) result
-                            :test #'equal)))))))
-    (nreverse result)))
+  (let ((buffer (current-buffer))
+        (queries (list name (format "%S" (car (last (split-string name "\\.")))))))
+    (cl-labels
+        ((next ()
+           (if (null queries)
+               (nael--continue buffer callback nil)
+             (nael-loogle--request
+              (pop queries)
+              (lambda (response)
+                (let (result)
+                  (seq-doseq (hit (plist-get response :hits))
+                    (let ((full (plist-get hit :name)))
+                      (when (nael-name-matches-p name full)
+                        (cl-pushnew (cons full (plist-get hit :module)) result
+                                    :test #'equal))))
+                  (if result
+                      (nael--continue buffer callback (nreverse result))
+                    (next))))))))
+      (next))))
 
 (defun nael--import-for-name (name)
   "Insert an import for the declaration NAME, found by the server or Loogle."
-  (let* ((local (nael--symbol-modules name))
-         (found (or local
-                    (progn (message "Asking Loogle for %s..." name)
-                           (nael--loogle-modules name))))
-         (choice (cond
-                  ((null found)
-                   (user-error "No declaration named %s found" name))
-                  ((null (cdr found)) (car found))
-                  (t (nael--choose
-                      (format "Import %s from: " name)
-                      (mapcar (lambda (c)
-                                (cons (format "%s  (%s)" (cdr c) (car c)) c))
-                              found))))))
+  (nael--symbol-modules
+   name
+   (lambda (local)
+     (if local
+         (nael--import-chosen name local t)
+       (message "Asking Loogle for %s…" name)
+       (nael--loogle-modules
+        name (lambda (found) (nael--import-chosen name found nil)))))))
+
+(defun nael--import-chosen (name found local)
+  "Import one of the modules in FOUND that declare NAME.
+FOUND is an alist of (FULL-NAME . MODULE).  LOCAL is non-nil if the
+server's index found them, nil if Loogle did."
+  (let ((choice (cond
+                 ((null found)
+                  (user-error "No declaration named %s found" name))
+                 ((null (cdr found)) (car found))
+                 (t (nael--choose
+                     (format "Import %s from: " name)
+                     (mapcar (lambda (c)
+                               (cons (format "%s  (%s)" (cdr c) (car c)) c))
+                             found))))))
     (if (nael-insert-import (cdr choice))
         (message "Imported %s for %s%s" (cdr choice) (car choice)
                  (if local "" " (found by Loogle)"))
@@ -699,28 +812,29 @@ Loogle.  With a prefix argument, read NAME, the declaration to import."
           (if-let* ((symbol (thing-at-point 'symbol t)))
               (nael--import-for-name symbol)
             (user-error "No unknown identifier here"))
-        (pcase-let* ((`(,ident ,beg ,end) here)
-                     (actions (seq-filter #'nael--import-title-parts
-                                          (nael--quickfixes beg end)))
-                     (exact (seq-filter
-                             (lambda (a)
-                               (nael-name-matches-p
-                                ident (car (nael--import-title-parts a))))
-                             actions)))
-          (cond
-           ((null actions) (nael--import-for-name ident))
-           (t
-            (let ((action
-                   (if (and exact (null (cdr exact)))
-                       (car exact)
-                     (nael--choose
-                      (format "Import for %s: " ident)
-                      (mapcar (lambda (a)
-                                (pcase-let ((`(,n . ,m) (nael--import-title-parts a)))
-                                  (cons (format "%s  (%s)" m n) a)))
-                              (append exact (seq-difference actions exact)))))))
-              (eglot-execute (eglot-current-server) action)
-              (message "%s" (plist-get action :title))))))))))
+        (pcase-let ((`(,ident ,beg ,end) here))
+          (nael--quickfixes
+           beg end
+           (lambda (quickfixes)
+             (let* ((actions (seq-filter #'nael--import-title-parts quickfixes))
+                    (exact (seq-filter
+                            (lambda (a)
+                              (nael-name-matches-p
+                               ident (car (nael--import-title-parts a))))
+                            actions)))
+               (if (null actions)
+                   (nael--import-for-name ident)
+                 (let ((action
+                        (if (and exact (null (cdr exact)))
+                            (car exact)
+                          (nael--choose
+                           (format "Import for %s: " ident)
+                           (mapcar (lambda (a)
+                                     (pcase-let ((`(,n . ,m) (nael--import-title-parts a)))
+                                       (cons (format "%s  (%s)" m n) a)))
+                                   (append exact (seq-difference actions exact)))))))
+                   (eglot-execute (eglot-current-server) action)
+                   (message "%s" (plist-get action :title))))))))))))
 
 ;;;###autoload
 (defun nael-add-all-imports ()
@@ -734,34 +848,46 @@ declares."
     (user-error "Adding imports needs Eglot; start it with M-x eglot"))
   (let* ((unknown (or (nael-unknown-identifiers)
                       (user-error "No unknown identifiers")))
-         (action (seq-some
-                  (lambda (u)
-                    (seq-find (lambda (a)
-                                (string-prefix-p "Import all "
-                                                 (plist-get a :title)))
-                              (nael--quickfixes (nth 1 u) (nth 2 u))))
-                  unknown))
          ;; Lean has no quick fix for fields, e.g. `e.fold'.
-         (modules (delete-dups
-                   (seq-keep
-                    (lambda (u)
-                      (and (string-match-p "does not contain"
-                                           (or (nael--diagnostic-text-at (nth 1 u))
-                                               ""))
-                           (let ((found (seq-filter
-                                         (lambda (c) (equal (car c) (car u)))
-                                         (nael--symbol-modules (car u)))))
-                             (and found (null (cdr found)) (cdar found)))))
-                    unknown)))
-         (added (seq-filter #'nael-insert-import modules)))
-    (when action
-      (eglot-execute (eglot-current-server) action))
-    (cond
-     ((or action added)
-      (message "Imported the modules of all unambiguous unknown identifiers%s"
-               (if added (format " (%s)" (string-join added ", ")) "")))
-     (t (user-error "Lean has no imports for the %d unknown identifier(s)"
-                    (length unknown))))))
+         (fields (seq-filter (lambda (u)
+                               (string-match-p "does not contain"
+                                               (or (nael--diagnostic-text-at (nth 1 u))
+                                                   "")))
+                             unknown)))
+    (nael--all
+     (list
+      (lambda (k)
+        (nael--all (mapcar (lambda (u)
+                             (lambda (k2) (nael--quickfixes (nth 1 u) (nth 2 u) k2)))
+                           unknown)
+                   (lambda (lists)
+                     (funcall k (seq-find (lambda (a)
+                                            (string-prefix-p "Import all "
+                                                             (plist-get a :title)))
+                                          (apply #'append lists))))))
+      (lambda (k)
+        (nael--all (mapcar (lambda (u)
+                             (lambda (k2)
+                               (nael--symbol-modules
+                                (car u)
+                                (lambda (found)
+                                  (let ((exact (seq-filter
+                                                (lambda (c) (equal (car c) (car u)))
+                                                found)))
+                                    (funcall k2 (and exact (null (cdr exact))
+                                                     (cdar exact))))))))
+                           fields)
+                   (lambda (modules) (funcall k (delete-dups (delq nil modules)))))))
+     (lambda (results)
+       (pcase-let* ((`(,action ,modules) results)
+                    (added (seq-filter #'nael-insert-import modules)))
+         (when action
+           (eglot-execute (eglot-current-server) action))
+         (if (or action added)
+             (message "Imported the modules of all unambiguous unknown identifiers%s"
+                      (if added (format " (%s)" (string-join added ", ")) ""))
+           (user-error "Lean has no imports for the %d unknown identifier(s)"
+                       (length unknown))))))))
 
 (defun nael--diagnostic-text-at (pos)
   "Return the text of the first diagnostic starting at POS, or nil."
@@ -810,29 +936,114 @@ NAME is the full name from the signature, MODULE the module from the
   (browse-url url)
   (message "Opened %s" url))
 
+(defvar url-http-response-status)
+(declare-function xml-substitute-special "xml" (string))
+
+(defvar nael--tactic-names nil
+  "Cache of the documented tactics, (URL . NAMES).
+URL is that of the page of tactics, NAMES a hash table of the names you
+type, such as \"simp\" or \"exact?\".")
+
+(defun nael-tactic-docs-url (&optional name)
+  "Return the URL of the documentation of tactics, at the tactic NAME."
+  (require 'nael-loogle)
+  (concat nael-loogle-docs-url "tactics.html"
+          (if name (concat "#" (url-hexify-string (concat "userName-" name))) "")))
+
+(defun nael--parse-tactic-names ()
+  "Return a hash table of the tactic names on the page in this buffer."
+  (require 'xml)
+  (let ((names (make-hash-table :test #'equal)))
+    (goto-char (point-min))
+    (while (re-search-forward "id=\"userName-\\([^\"]+\\)\"" nil t)
+      (puthash (xml-substitute-special
+                (decode-coding-string (match-string-no-properties 1) 'utf-8))
+               t names))
+    names))
+
+(defun nael--tactic-names (callback)
+  "Call CALLBACK with a hash table of the documented tactics, or nil.
+Fetch the page of tactics of the documentation once per session."
+  (require 'nael-loogle)
+  (let ((url (nael-tactic-docs-url)))
+    (if (equal (car nael--tactic-names) url)
+        (funcall callback (cdr nael--tactic-names))
+      (let ((buffer (current-buffer)))
+        (message "Fetching the list of tactics…")
+        (nael-loogle--retrieve
+         url
+         (lambda ()
+           (if (and (boundp 'url-http-response-status)
+                    (eql url-http-response-status 200))
+               (nael--parse-tactic-names)
+             (list :error "No list of tactics")))
+         (lambda (names)
+           (if (hash-table-p names)
+               (progn (setq nael--tactic-names (cons url names))
+                      (nael--continue buffer callback names))
+             (message "Could not fetch %s: %s" url (plist-get names :error))
+             (nael--continue buffer callback nil))))))))
+
+(defun nael--tactic-word-at-point ()
+  "Return the word at point as a tactic might be named, e.g. simp_all?."
+  (save-excursion
+    (skip-chars-backward "[:alnum:]_'?!")
+    (when (looking-at "[[:alpha:]_][[:alnum:]_'?!]*")
+      (match-string-no-properties 0))))
+
+(defun nael--documented-tactic (word names)
+  "Return the tactic in NAMES that WORD names, or nil.
+Try WORD without its trailing ? and !, as in `simp?!', too."
+  (when (and word names)
+    (let ((candidate word) found)
+      (while (and (not found) (not (string-empty-p candidate)))
+        (if (gethash candidate names)
+            (setq found candidate)
+          (setq candidate (if (string-match-p "[?!]\\'" candidate)
+                              (substring candidate 0 -1)
+                            ""))))
+      found)))
+
 (defun nael--browse-docs-by-name (name)
-  "Open the documentation of the declaration NAME, found with Loogle."
-  (let* ((found (or (nael--loogle-modules name)
-                    (user-error "Loogle knows no declaration named %s" name)))
-         (exact (or (seq-filter (lambda (c) (equal (car c) name)) found) found))
-         (choice (if (null (cdr exact))
-                     (car exact)
-                   (nael--choose (format "Documentation of: ")
-                                 (mapcar (lambda (c)
-                                           (cons (format "%s  (%s)" (car c) (cdr c)) c))
-                                         exact)))))
-    (nael--browse (nael-docs-url (cdr choice) (car choice)))))
+  "Open the documentation of the declaration or tactic NAME.
+Look declarations up with Loogle."
+  (message "Looking up %s…" name)
+  (nael--all
+   (list (lambda (k) (nael--loogle-modules name k))
+         (lambda (k) (nael--tactic-names k)))
+   (lambda (results)
+     (pcase-let* ((`(,found ,names) results)
+                  (tactic (and (not (string-search "." name))
+                               (gethash name (or names (make-hash-table)))
+                               name))
+                  (exact (or (seq-filter (lambda (c) (equal (car c) name)) found)
+                             found))
+                  (choices (append
+                            (and tactic
+                                 (list (cons (format "%s  (tactic)" tactic)
+                                             (nael-tactic-docs-url tactic))))
+                            (mapcar (lambda (c)
+                                      (cons (format "%s  (%s)" (car c) (cdr c))
+                                            (nael-docs-url (cdr c) (car c))))
+                                    exact))))
+       (cond
+        ((null choices)
+         (user-error "Neither Loogle nor the list of tactics knows %s" name))
+        ((null (cdr choices)) (nael--browse (cdar choices)))
+        (t (nael--browse (nael--choose "Documentation of: " choices))))))))
 
 ;;;###autoload
 (defun nael-browse-docs (&optional name)
-  "Open the online documentation of the declaration at point.
+  "Open the online documentation of the declaration or tactic at point.
 On an import, open the documentation of the imported module.  The
 documentation is that of Mathlib, which includes Lean's core library,
 Batteries and Mathlib's other dependencies; see `nael-loogle-docs-url'.
-With a prefix argument, read NAME, a declaration to look up with Loogle."
+Tactics such as `simp' or `rfl' are documented on its page of tactics.
+With a prefix argument, read NAME, a declaration to look up with Loogle
+or a tactic."
   (interactive
    (list (and current-prefix-arg
-              (read-string "Documentation of declaration: "
+              (read-string "Documentation of declaration or tactic: "
                            (thing-at-point 'symbol t)))))
   (cond
    (name (nael--browse-docs-by-name name))
@@ -844,28 +1055,43 @@ With a prefix argument, read NAME, a declaration to look up with Loogle."
     (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
       (user-error "Looking up declarations needs Eglot; start it with M-x eglot"))
     (eglot--signal-textDocument/didChange)
-    (let* ((server (eglot-current-server))
-           (params (eglot--TextDocumentPositionParams))
-           (declaration (nael-hover-declaration
-                         (jsonrpc-request server :textDocument/hover params)))
-           (definition (jsonrpc-request server :textDocument/definition params))
-           (location (if (vectorp definition)
-                         (and (> (length definition) 0) (aref definition 0))
-                       definition))
-           (uri (or (plist-get location :targetUri) (plist-get location :uri)))
-           (file (and uri (eglot-uri-to-path uri))))
-      (cond
-       ((not (and declaration file))
-        (user-error "No declaration at point"))
-       ((not (nael--library-file-p file))
-        (user-error "%s is not from a library, so it has no online documentation; %s visits it"
-                    (car declaration)
-                    (substitute-command-keys "\\[xref-find-definitions]")))
-       (t
-        (let ((module (or (cdr declaration) (nael-module-of-file file)
-                          (user-error "Cannot tell the module of %s"
-                                      (car declaration)))))
-          (nael--browse (nael-docs-url module (car declaration))))))))))
+    (let ((params (eglot--TextDocumentPositionParams))
+          (word (nael--tactic-word-at-point)))
+      (nael--all
+       (list (lambda (k) (nael--request :textDocument/hover params k))
+             (lambda (k) (nael--request :textDocument/definition params k)))
+       (lambda (results)
+         (pcase-let ((`(,hover ,definition) results))
+           (nael--browse-docs-for hover definition word))))))))
+
+(defun nael--browse-docs-for (hover definition word)
+  "Open the documentation for the server's HOVER and DEFINITION at point.
+WORD is the word at point, which may name a tactic."
+  (let* ((declaration (and hover (nael-hover-declaration hover)))
+         (location (if (vectorp definition)
+                       (and (> (length definition) 0) (aref definition 0))
+                     definition))
+         (uri (or (plist-get location :targetUri) (plist-get location :uri)))
+         (file (and uri (eglot-uri-to-path uri))))
+    (cond
+     ((not (and declaration file))
+      (if (and hover word)
+          ;; Tactics have documentation but no declaration.
+          (nael--tactic-names
+           (lambda (names)
+             (if-let* ((tactic (nael--documented-tactic word names)))
+                 (nael--browse (nael-tactic-docs-url tactic))
+               (user-error "No declaration or tactic at point"))))
+        (user-error "No declaration at point")))
+     ((not (nael--library-file-p file))
+      (user-error "%s is not from a library, so it has no online documentation; %s visits it"
+                  (car declaration)
+                  (substitute-command-keys "\\[xref-find-definitions]")))
+     (t
+      (let ((module (or (cdr declaration) (nael-module-of-file file)
+                        (user-error "Cannot tell the module of %s"
+                                    (car declaration)))))
+        (nael--browse (nael-docs-url module (car declaration))))))))
 
 ;;;; Names of declarations in files:
 

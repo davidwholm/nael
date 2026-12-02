@@ -154,7 +154,7 @@ Documentation:
 
 @itemize
 @item
-@samp{C-c C-f} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  @samp{C-u C-c C-f} reads a declaration's name and finds it with Loogle.
+@samp{C-c C-f} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  On a tactic such as @samp{simp} or @samp{rfl}@comma{} it opens the tactic's entry on the documentation's page of tactics@comma{} which it fetches once per session to know the tactics.  @samp{C-u C-c C-f} reads the name of a declaration@comma{} found with Loogle@comma{} or of a tactic.
 @end itemize
 
 Uses and dependencies:
@@ -242,7 +242,7 @@ Searching theorems (via @uref{https://loogle.lean-lang.org, Loogle}):
 @item
 @samp{C-c C-l} (@code{nael-loogle}) searches Lean's libraries and Mathlib.  Queries can be a name (@samp{Real.sin})@comma{} part of a name in quotes (@samp{"comm"})@comma{} a pattern in the type (@samp{_ * (_ + _)})@comma{} a conclusion (@samp{|- _ < _})@comma{} or several of these separated by commas.  Results appear in the @samp{*Loogle*} buffer: @samp{RET} inserts the name where you searched@comma{} @samp{o} opens its documentation@comma{} @samp{w} copies it@comma{} @samp{n} / @samp{p} move between results@comma{} and @samp{s} searches again.
 @item
-@samp{C-c C-S-l} (@code{nael-loogle-insert}) offers the results for completion@comma{} annotated with their types@comma{} and inserts the chosen name.
+@samp{C-c C-S-l} (@code{nael-loogle-insert}) offers the results for completion@comma{} annotated with their types@comma{} and inserts the chosen name where you started the search.
 @item
 In the infoview@comma{} @samp{s} searches Loogle@comma{} by default for the selected sub-term.
 @item
@@ -470,7 +470,9 @@ Make the infoview's “All messages” interactive like the messages at point: t
 @item
 Bind the call hierarchy to @samp{C-c C-j} and label the unnamed uses that Lean reports with their source line.
 @item
-Add @code{nael-browse-docs} (@samp{C-c C-f}): the Mathlib documentation of the declaration at point@comma{} of an import@comma{} or of a declaration named and found with Loogle.
+Add @code{nael-browse-docs} (@samp{C-c C-f}): the Mathlib documentation of the declaration or tactic at point@comma{} of an import@comma{} or of a declaration named and found with Loogle.
+@item
+Commands that ask the server or Loogle (suggestions@comma{} @samp{#guard_msgs}@comma{} imports@comma{} documentation@comma{} @code{nael-loogle-insert}) no longer make Emacs wait: they finish when the answers arrive@comma{} and their prompts can be quit with @samp{C-g}.
 @item
 Add a list of the sorries and errors of the project (@samp{nael-problems.el}@comma{} @samp{C-c C-w})@comma{} navigable like compilation errors.
 @item
