@@ -1085,14 +1085,16 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
 ;; Commands of other Nael libraries, loaded on first use:
 (autoload 'nael-infoview "nael-infoview"
   "Toggle the Lean infoview, which shows goals and messages at point." t)
-(dolist (command '(nael-infoview-history-back nael-infoview-history-forward
-                   nael-infoview-history-choose nael-infoview-refresh
-                   nael-infoview-pin nael-infoview-toggle-instances
-                   nael-infoview-toggle-types nael-infoview-toggle-inaccessible
-                   nael-infoview-toggle-let-values nael-infoview-clear-filters
-                   nael-infoview-browse-docs nael-infoview-loogle
-                   nael-insert-case-skeleton))
-  (autoload command "nael-infoview" nil t))
+;; At compile time too, so that the compiler knows them for the keymap.
+(eval-and-compile
+  (dolist (command '(nael-infoview-history-back nael-infoview-history-forward
+                     nael-infoview-history-choose nael-infoview-refresh
+                     nael-infoview-pin nael-infoview-toggle-instances
+                     nael-infoview-toggle-types nael-infoview-toggle-inaccessible
+                     nael-infoview-toggle-let-values nael-infoview-clear-filters
+                     nael-infoview-browse-docs nael-infoview-loogle
+                     nael-insert-case-skeleton))
+    (autoload command "nael-infoview" nil t)))
 
 (defvar-keymap nael-goals-map
   :doc "Keymap for the infoview's goal commands, from a Lean buffer.
