@@ -549,6 +549,47 @@ def c := 3"
       (should (cl-every (lambda (pos) (>= pos 18)) changes))
       (should-not (buffer-modified-p)))))
 
+(ert-deftest nael-test-command-queue ()
+  "Hash commands share the scratch buffer, so they run one at a time."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-commands)
+  (let ((scratch (generate-new-buffer " *nael-test-scratch*"))
+        requests outputs)
+    (unwind-protect
+        (with-temp-buffer
+          (nael-mode)
+          (insert "def x := 1\n")
+          (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t))
+                    ((symbol-function 'nael--scratch-buffer) (lambda () scratch))
+                    ((symbol-function 'eglot--signal-textDocument/didChange) #'ignore)
+                    ((symbol-function 'eglot-current-server) #'ignore)
+                    ((symbol-function 'eglot-path-to-uri) #'identity)
+                    ((symbol-function 'jsonrpc-async-request)
+                     (lambda (_server _method _params &rest args)
+                       (push (plist-get args :success-fn) requests))))
+            (dolist (command '("#eval 1" "#eval 2"))
+              (nael-run-command command
+                                (lambda (ds) (push (mapcar (lambda (d) (plist-get d :message)) ds)
+                                                   outputs))))
+            ;; The second command waits for the first.
+            (should (= (length requests) 1))
+            (should (string-suffix-p "#eval 1\n" (with-current-buffer scratch (buffer-string))))
+            (let ((done (pop requests)))
+              (with-current-buffer scratch
+                (setq-local nael-eglot-diagnostics
+                            (list (list :message "1" :range '(:start (:line 2 :character 0))))))
+              (funcall done nil))
+            (should (equal outputs '(("1"))))
+            (should (= (length requests) 1))
+            (should (string-suffix-p "#eval 2\n" (with-current-buffer scratch (buffer-string))))
+            (with-current-buffer scratch
+              (setq-local nael-eglot-diagnostics
+                          (list (list :message "2" :range '(:start (:line 2 :character 0))))))
+            (funcall (pop requests) nil)
+            (should (equal outputs '(("2") ("1"))))
+            (should-not (buffer-local-value 'nael--command-running scratch))))
+      (kill-buffer scratch))))
+
 (ert-deftest nael-test-command-context ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-commands)
@@ -980,6 +1021,16 @@ def c := 3"
           (should (equal (nael-lake-targets 'exe) '("tool"))))
       (delete-directory root t))))
 
+(ert-deftest nael-test-lake-exe-arguments ()
+  "Arguments of `nael-lake-exe' are split like a shell's, not expanded."
+  (require 'nael-lake)
+  (let (args)
+    (cl-letf (((symbol-function 'nael-lake-run) (lambda (a &rest _) (setq args a))))
+      (nael-lake-exe "lab" "+ * 2 \"x y\"")
+      (should (equal args "exe lab \\+ \\* 2 x\\ y"))
+      (nael-lake-exe "lab" "")
+      (should (equal args "exe lab")))))
+
 (ert-deftest nael-test-lake-restart-prompt ()
   (require 'nael-lake)
   (let ((asked nil) (restarted nil))
@@ -1181,7 +1232,9 @@ def c := 3"
   (dolist (case '(("Unknown identifier `HashMap.insertMany`" . "HashMap.insertMany")
                   ("unknown identifier 'foo'" . "foo")
                   ("Unknown constant `Nat.foo`" . "Nat.foo")
-                  ("Hint: The identifier `HashMap` is unknown, and" . "HashMap")))
+                  ("Hint: The identifier `HashMap` is unknown, and" . "HashMap")
+                  ("Invalid field `fold`: The environment does not contain `Lab.Expr.fold`, so"
+                   . "Lab.Expr.fold")))
     (should (string-match nael--unknown-identifier-rx (car case)))
     (should (equal (match-string 1 (car case)) (cdr case))))
   (should-not (string-match-p nael--unknown-identifier-rx "unknown universe level `u`"))
@@ -1390,6 +1443,23 @@ theorem short : 1 + 1 = 2 := by decide
         (should-not (nael-eglot--goals-mode-line))))))
 
 ;;;; Problem lists:
+
+(ert-deftest nael-test-problems-files ()
+  "The problems list skips dependencies and dotfiles such as lock files."
+  (require 'nael-problems)
+  (let ((root (make-temp-file "nael-problems" t)))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "A" root))
+          (make-directory (expand-file-name ".lake/packages/b" root) t)
+          (dolist (f '("Main.lean" "A/B.lean" ".lake/packages/b/C.lean"))
+            (write-region "" nil (expand-file-name f root)))
+          ;; An Emacs lock file: a dangling symbolic link.
+          (make-symbolic-link "user@host.1:2" (expand-file-name "A/.#B.lean" root))
+          (should (equal (mapcar (lambda (f) (file-relative-name f root))
+                                 (nael-problems--files root))
+                         '("A/B.lean" "Main.lean"))))
+      (delete-directory root t))))
 
 (ert-deftest nael-test-problems ()
   (require 'nael-problems)

@@ -159,13 +159,17 @@ TARGET is a library, an executable or a module such as Foo.Bar."
 ;;;###autoload
 (defun nael-lake-exe (exe args)
   "Build the executable EXE and run it with ARGS, a string.
+ARGS is split into words like a shell command line, so quotes group
+words, but nothing in it is expanded: `*' reaches the program as is.
 The compilation buffer accepts input for the program."
   (interactive
    (let ((exes (nael-lake-targets 'exe)))
      (list (completing-read "Run executable: " exes nil nil nil nil (car exes))
            (read-string "Arguments: "))))
-  (nael-lake-run (concat "exe " (shell-quote-argument exe)
-                         (if (string-blank-p args) "" (concat " " args)))
+  (nael-lake-run (concat "exe "
+                         (mapconcat #'shell-quote-argument
+                                    (cons exe (split-string-shell-command args))
+                                    " "))
                  t))
 
 ;;;###autoload

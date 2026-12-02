@@ -218,6 +218,14 @@ Keeping the unchanged beginning lets Lean reuse its elaboration."
         (message "%s ⇒ %s" command output)
       (display-buffer buffer))))
 
+(defvar-local nael--command-queue nil
+  "Hash commands waiting for the scratch buffer, as (COMMAND TEXT LINE CALLBACK).")
+
+(defvar-local nael--command-running nil
+  "Non-nil while a hash command runs in this scratch buffer.
+The scratch buffer holds one command at a time, so further commands
+wait in `nael--command-queue'.")
+
 (defun nael-run-command (command &optional callback)
   "Run the hash COMMAND, e.g. \"#eval 1 + 1\", in the context of point.
 Display the output, or call CALLBACK with the output's diagnostics.
@@ -239,37 +247,56 @@ See the Commentary of `nael-commands' for how this works."
     (with-current-buffer buffer
       (unless (eglot-managed-p)
         (error "Eglot does not manage the scratch file %s" buffer-file-name))
-      (nael--scratch-set-text text)
-      (eglot--signal-textDocument/didChange)
-      (let ((server (eglot-current-server))
-            (uri (eglot-path-to-uri buffer-file-name))
-            (version eglot--docver))
-        (message "Running %s…" command)
-        (jsonrpc-async-request
-         server :textDocument/waitForDiagnostics
-         (list :uri uri :version version)
-         :timeout nael-command-timeout
-         :success-fn
-         (lambda (_)
-           (when (buffer-live-p buffer)
-             (let ((diagnostics
-                    (with-current-buffer buffer
-                      (seq-filter
-                       (lambda (d)
-                         (and (not (nael-eglot-diagnostic-silent-p d))
-                              (>= (plist-get (plist-get (plist-get d :range) :start)
-                                             :line)
-                                  line)))
-                       nael-eglot-diagnostics))))
-               (if callback
-                   (funcall callback diagnostics)
-                 (nael--display-output
-                  command (nael--format-output command diagnostics))))))
-         :error-fn (lambda (err)
-                     (message "%s failed: %s" command
-                              (or (plist-get err :message) err)))
-         :timeout-fn (lambda ()
-                       (message "%s timed out" command)))))))
+      (setq nael--command-queue
+            (append nael--command-queue (list (list command text line callback))))
+      (if nael--command-running
+          (message "Queued %s" command)
+        (nael--run-next-command buffer)))))
+
+(defun nael--run-next-command (buffer)
+  "Run the next queued hash command in the scratch BUFFER, if any."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq nael--command-running nil)
+      (when-let* ((job (pop nael--command-queue)))
+        (pcase-let ((`(,command ,text ,line ,callback) job))
+          (setq nael--command-running t)
+          (nael--scratch-set-text text)
+          (eglot--signal-textDocument/didChange)
+          (let ((server (eglot-current-server))
+                (uri (eglot-path-to-uri buffer-file-name))
+                (version eglot--docver))
+            (message "Running %s…" command)
+            (jsonrpc-async-request
+             server :textDocument/waitForDiagnostics
+             (list :uri uri :version version)
+             :timeout nael-command-timeout
+             :success-fn
+             (lambda (_)
+               (when (buffer-live-p buffer)
+                 (let ((diagnostics
+                        (with-current-buffer buffer
+                          (seq-filter
+                           (lambda (d)
+                             (and (not (nael-eglot-diagnostic-silent-p d))
+                                  (>= (plist-get (plist-get (plist-get d :range)
+                                                            :start)
+                                                 :line)
+                                      line)))
+                           nael-eglot-diagnostics))))
+                   (unwind-protect
+                       (if callback
+                           (funcall callback diagnostics)
+                         (nael--display-output
+                          command (nael--format-output command diagnostics)))
+                     (nael--run-next-command buffer)))))
+             :error-fn (lambda (err)
+                         (message "%s failed: %s" command
+                                  (or (plist-get err :message) err))
+                         (nael--run-next-command buffer))
+             :timeout-fn (lambda ()
+                           (message "%s timed out" command)
+                           (nael--run-next-command buffer)))))))))
 
 (defun nael--read-expression (prompt &optional default)
   "Read an expression with PROMPT, defaulting to the region or DEFAULT."
@@ -480,9 +507,12 @@ current output as correct."
 
 (defconst nael--unknown-identifier-rx
   (rx (or (seq (any "Uu") "nknown " (or "identifier" "constant") " ")
-          "The identifier ")
+          "The identifier "
+          "The environment does not contain ")
       (any "`'‘") (group (+ (not (any "`'’\n")))) (any "`'’"))
-  "Regexp for an error about an unknown identifier, which is group 1.")
+  "Regexp for an error about an unknown identifier, which is group 1.
+This includes field notation such as `e.fold' when no imported module
+declares the field, as Lean then names the missing declaration.")
 
 (defconst nael--import-rx
   (rx line-start
@@ -696,7 +726,9 @@ Loogle.  With a prefix argument, read NAME, the declaration to import."
 (defun nael-add-all-imports ()
   "Import the modules of all unambiguous unknown identifiers in the buffer.
 This applies Lean's quick fix \"Import all unambiguous unknown
-identifiers\"."
+identifiers\", and imports the module of each missing field, such as
+`e.fold', that a single module of the project or its dependencies
+declares."
   (interactive)
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Adding imports needs Eglot; start it with M-x eglot"))
@@ -708,12 +740,34 @@ identifiers\"."
                                 (string-prefix-p "Import all "
                                                  (plist-get a :title)))
                               (nael--quickfixes (nth 1 u) (nth 2 u))))
-                  unknown)))
-    (unless action
-      (user-error "Lean has no imports for the %d unknown identifier(s)"
-                  (length unknown)))
-    (eglot-execute (eglot-current-server) action)
-    (message "Imported the modules of all unambiguous unknown identifiers")))
+                  unknown))
+         ;; Lean has no quick fix for fields, e.g. `e.fold'.
+         (modules (delete-dups
+                   (seq-keep
+                    (lambda (u)
+                      (and (string-match-p "does not contain"
+                                           (or (nael--diagnostic-text-at (nth 1 u))
+                                               ""))
+                           (let ((found (seq-filter
+                                         (lambda (c) (equal (car c) (car u)))
+                                         (nael--symbol-modules (car u)))))
+                             (and found (null (cdr found)) (cdar found)))))
+                    unknown)))
+         (added (seq-filter #'nael-insert-import modules)))
+    (when action
+      (eglot-execute (eglot-current-server) action))
+    (cond
+     ((or action added)
+      (message "Imported the modules of all unambiguous unknown identifiers%s"
+               (if added (format " (%s)" (string-join added ", ")) "")))
+     (t (user-error "Lean has no imports for the %d unknown identifier(s)"
+                    (length unknown))))))
+
+(defun nael--diagnostic-text-at (pos)
+  "Return the text of the first diagnostic starting at POS, or nil."
+  (seq-some (lambda (d) (and (= (flymake-diagnostic-beg d) pos)
+                             (flymake-diagnostic-text d)))
+            (flymake-diagnostics pos)))
 
 ;;;; Documentation:
 

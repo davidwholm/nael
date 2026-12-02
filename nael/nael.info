@@ -309,7 +309,8 @@ Language server (via Eglot):
      ‘open’, namespaces and the declarations above.  Lean only
      re-elaborates the changed end of the scratch file, so repeated
      commands are fast.  Short output goes to the echo area, longer
-     output to the ‘*Lean Output*’ buffer.
+     output to the ‘*Lean Output*’ buffer.  Commands you start while one
+     runs wait their turn, since they share the scratch file.
 
    Suggestions (“Try this”):
 
@@ -338,7 +339,9 @@ Language server (via Eglot):
    • ‘C-u C-c C-m’ imports the module of a declaration you name, e.g.
      before you use it.
    • ‘M-x nael-add-all-imports’ imports the modules of all unambiguous
-     unknown identifiers in the buffer at once.
+     unknown identifiers in the buffer at once.  Both commands also
+     handle field notation such as ‘e.fold’ when no imported module
+     declares the field, for which Lean offers no quick fix.
    • The server notices the changed imports and elaborates the file
      again.
 
@@ -814,17 +817,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration24080
-Node: Installation28138
-Node: Development29197
-Node: Changelog30877
-Node: Version 090 (unreleased)31373
-Node: Version 082 from 2026-02-2239051
-Node: Version 080 from 2026-12-1639444
-Node: Version 070 from 2025-12-1540089
-Node: Version 062 from 2025-11-3040688
-Node: Version 060 from 2025-11-3041041
-Node: License and Credits42139
+Node: Configuration24325
+Node: Installation28383
+Node: Development29442
+Node: Changelog31122
+Node: Version 090 (unreleased)31618
+Node: Version 082 from 2026-02-2239296
+Node: Version 080 from 2026-12-1639689
+Node: Version 070 from 2025-12-1540334
+Node: Version 062 from 2025-11-3040933
+Node: Version 060 from 2025-11-3041286
+Node: License and Credits42384
 
 End Tag Table
 

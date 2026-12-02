@@ -90,7 +90,7 @@ Hash commands:
 
 - Commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output is displayed at the end of their line, e.g. =#eval 6 * 7  ⇒ 42=.  =M-x nael-toggle-inline-messages= turns that off; see also ~nael-inline-severities~.
 - =C-c C-v= (~nael-eval~) evaluates an expression, =C-c C-t= (~nael-check~) shows the type of an expression (default: the symbol at point), and =M-x nael-reduce= reduces one.  =C-c C-p= (~nael-print-axioms~) shows the axioms the current declaration depends on; =sorryAx= means it is unfinished.  =M-x nael-run-command= runs any hash command.
-- These commands do not edit your file.  They copy it, up to the end of the current declaration, into a hidden scratch file =.lake/nael/Scratch.lean= of the same project and append the command.  So everything in scope at point is available: imports, =open=, namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file, so repeated commands are fast.  Short output goes to the echo area, longer output to the =*Lean Output*= buffer.
+- These commands do not edit your file.  They copy it, up to the end of the current declaration, into a hidden scratch file =.lake/nael/Scratch.lean= of the same project and append the command.  So everything in scope at point is available: imports, =open=, namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file, so repeated commands are fast.  Short output goes to the echo area, longer output to the =*Lean Output*= buffer.  Commands you start while one runs wait their turn, since they share the scratch file.
 
 Suggestions (“Try this”):
 
@@ -103,7 +103,7 @@ Imports:
 
 - =C-c C-m= (~nael-add-import~) imports the module that declares the unknown identifier on the current line.  It uses Lean's own quick fixes: if exactly one of them is for a declaration of that name, it is applied right away; otherwise you choose, with exact matches first.  Lean also adjusts the identifier to open namespaces.  If Lean has no suggestion, Nael looks the name up in the server's index of the project and its dependencies, and then with Loogle.
 - =C-u C-c C-m= imports the module of a declaration you name, e.g. before you use it.
-- =M-x nael-add-all-imports= imports the modules of all unambiguous unknown identifiers in the buffer at once.
+- =M-x nael-add-all-imports= imports the modules of all unambiguous unknown identifiers in the buffer at once.  Both commands also handle field notation such as =e.fold= when no imported module declares the field, for which Lean offers no quick fix.
 - The server notices the changed imports and elaborates the file again.
 
 Tests with =#guard_msgs=:

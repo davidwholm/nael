@@ -58,10 +58,12 @@
 ;;;; Collecting:
 
 (defun nael-problems--files (root)
-  "Return the Lean files of the project at ROOT, without dependencies."
+  "Return the Lean files of the project at ROOT, without dependencies.
+Skip files whose names start with a dot, such as Emacs's lock files
+.#Foo.lean, which are no Lean modules."
   (let ((ignored nael-problems-ignored-directories))
     (sort (directory-files-recursively
-           root "\\.lean\\'" nil
+           root "\\`[^.].*\\.lean\\'" nil
            (lambda (dir)
              (not (member (file-name-nondirectory (directory-file-name dir))
                           ignored))))

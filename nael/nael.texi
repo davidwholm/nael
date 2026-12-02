@@ -196,7 +196,7 @@ Commands such as @samp{#check}@comma{} @samp{#eval}@comma{} @samp{#print}@comma{
 @item
 @samp{C-c C-v} (@code{nael-eval}) evaluates an expression@comma{} @samp{C-c C-t} (@code{nael-check}) shows the type of an expression (default: the symbol at point)@comma{} and @samp{M-x nael-reduce} reduces one.  @samp{C-c C-p} (@code{nael-print-axioms}) shows the axioms the current declaration depends on; @samp{sorryAx} means it is unfinished.  @samp{M-x nael-run-command} runs any hash command.
 @item
-These commands do not edit your file.  They copy it@comma{} up to the end of the current declaration@comma{} into a hidden scratch file @samp{.lake/nael/Scratch.lean} of the same project and append the command.  So everything in scope at point is available: imports@comma{} @samp{open}@comma{} namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file@comma{} so repeated commands are fast.  Short output goes to the echo area@comma{} longer output to the @samp{*Lean Output*} buffer.
+These commands do not edit your file.  They copy it@comma{} up to the end of the current declaration@comma{} into a hidden scratch file @samp{.lake/nael/Scratch.lean} of the same project and append the command.  So everything in scope at point is available: imports@comma{} @samp{open}@comma{} namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file@comma{} so repeated commands are fast.  Short output goes to the echo area@comma{} longer output to the @samp{*Lean Output*} buffer.  Commands you start while one runs wait their turn@comma{} since they share the scratch file.
 @end itemize
 
 Suggestions (“Try this”):
@@ -220,7 +220,7 @@ Imports:
 @item
 @samp{C-u C-c C-m} imports the module of a declaration you name@comma{} e.g. before you use it.
 @item
-@samp{M-x nael-add-all-imports} imports the modules of all unambiguous unknown identifiers in the buffer at once.
+@samp{M-x nael-add-all-imports} imports the modules of all unambiguous unknown identifiers in the buffer at once.  Both commands also handle field notation such as @samp{e.fold} when no imported module declares the field@comma{} for which Lean offers no quick fix.
 @item
 The server notices the changed imports and elaborates the file again.
 @end itemize
