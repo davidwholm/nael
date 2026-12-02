@@ -131,6 +131,8 @@ Infoview:
 @item
 In the infoview@comma{} @samp{n} and @samp{p} move between sections@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{P} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
 @item
+You need not leave the Lean buffer for these: @samp{C-c C-g} followed by the infoview's key runs its goal commands from there@comma{} showing the infoview if it is hidden.  @samp{C-c C-g l} / @samp{r} / @samp{h} go through the goal history (after @samp{C-c C-g l}@comma{} plain @samp{l} and @samp{r} go on)@comma{} @samp{C-c C-g g} returns to the live state@comma{} @samp{C-c C-g P} pins@comma{} and @samp{C-c C-g f i} etc. toggle the hypothesis filters.
+@item
 In the infoview@comma{} resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 @item
 Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type@comma{} its explicit form and its documentation.  @samp{u} and @samp{d} select the enclosing or enclosed term@comma{} @samp{.} or @samp{M-.} visits its definition@comma{} @samp{t} visits the definition of its type@comma{} and @samp{w} copies it.  @samp{i} switches to plain goals and back.
@@ -449,6 +451,8 @@ ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows t
 Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake@comma{} and the infoview's “All messages” folded with a summary by severity.  Warnings about @samp{sorry} can be kept in the background with @code{nael-eglot-quiet-sorries}.
 @item
 Behave like VS Code: diagnostics are shown as Lean reports them; finished proofs and unsolved goals are marked (the client announces @samp{silentDiagnosticSupport}); “All messages” are sorted by proximity to point.
+@item
+@samp{C-c C-g} runs the infoview's goal commands (history@comma{} pin@comma{} filters) from the Lean buffer.
 @item
 @samp{TAB} completes after plausibly indented code when @code{tab-always-indent} is @code{complete}@comma{} cycles only with point in the indentation@comma{} and Tempel's @code{tempel-expand} is tried before Eglot's completion.
 @item

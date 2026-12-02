@@ -1542,6 +1542,42 @@ def after := 1
   (should (eq (keymap-lookup nael-infoview-mode-map "p") #'outline-previous-heading))
   (should (eq (keymap-lookup nael-infoview-mode-map "P") #'nael-infoview-pin)))
 
+(ert-deftest nael-test-goals-map ()
+  (require 'nael-infoview)
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g l") #'nael-infoview-history-back))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g f i") #'nael-infoview-toggle-instances))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g P") #'nael-infoview-pin)))
+
+(ert-deftest nael-test-history-from-source ()
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-infoview)
+  (nael-test-with-buffer "theorem t1 : A := by\n  sorry\n"
+    (setq nael-eglot-diagnostics nil)
+    (let* ((src (current-buffer))
+           (nael-infoview--history nil)
+           (nael-infoview--pending nil)
+           (nael-infoview--history-index nil)
+           (nael-infoview--history-key nil)
+           (nael-infoview--solved 0)
+           (nael-infoview--last-key '(a))
+           (nael-infoview-history-min-time 0)
+           (transient nil))
+      (nael-infoview--render src 22 ["⊢ A"] nil)
+      (save-excursion (goto-char (point-max)) (insert " "))
+      (nael-infoview--render src 22 ["⊢ B"] nil)
+      (cl-letf (((symbol-function 'nael-infoview--visible-p) #'always)
+                ((symbol-function 'set-transient-map)
+                 (lambda (map &rest _) (setq transient map))))
+        ;; From the Lean buffer: back in the history, with the keys to
+        ;; go on active.
+        (nael-infoview-history-back)
+        (should (= nael-infoview--history-index 0))
+        (should (eq transient nael-infoview-history-repeat-map))
+        (with-current-buffer nael-infoview-buffer-name
+          (should (string-search "⊢ A" (buffer-string))))
+        (nael-infoview-history-forward)
+        (should-not nael-infoview--history-index)))))
+
 ;;;; Quieter defaults:
 
 (ert-deftest nael-test-infoview-fold-all-messages ()
@@ -1728,6 +1764,8 @@ def after := 1
            (text (lambda ()
                    (with-current-buffer nael-infoview-buffer-name
                      (string-trim (buffer-substring-no-properties (point-min) (point-max)))))))
+      (cl-letf (((symbol-function 'nael-infoview--visible-p) #'always)
+                ((symbol-function 'set-transient-map) #'ignore))
       ;; Moving point records nothing.
       (nael-infoview--render src p1 ["⊢ A"] nil)
       (nael-infoview--render src p2 ["⊢ X"] nil)
@@ -1787,7 +1825,7 @@ def after := 1
       ;; Kept states have no references to the server.
       (should-not (text-property-not-all
                    0 (length (plist-get (car nael-infoview--history) :text))
-                   'nael-subexprs nil (plist-get (car nael-infoview--history) :text))))))
+                   'nael-subexprs nil (plist-get (car nael-infoview--history) :text)))))))
 
 (ert-deftest nael-test-electric-alternative ()
   (with-temp-buffer

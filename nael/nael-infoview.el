@@ -1076,6 +1076,35 @@ of the state shown."
     (setq nael-infoview--history-index nil
           nael-infoview--history-key nil)))
 
+(defvar-keymap nael-infoview-history-repeat-map
+  :doc "Keymap for moving on in the history after a history command."
+  "l" #'nael-infoview-history-back
+  "r" #'nael-infoview-history-forward
+  "h" #'nael-infoview-history-choose
+  "g" #'nael-infoview-refresh)
+
+(defun nael-infoview--from-source ()
+  "Prepare a command of the infoview called from a Lean buffer.
+Show the infoview if it is hidden.  Return non-nil if called from a
+Lean buffer."
+  (when (derived-mode-p 'nael-mode)
+    (unless (nael-infoview--visible-p)
+      (unless (eglot-managed-p)
+        (user-error "The infoview needs Eglot; start it with M-x eglot"))
+      (display-buffer (nael-infoview--buffer) nael-infoview-display-action)
+      (setq nael-infoview--last-key nil)
+      (nael-infoview-refresh))
+    t))
+
+(defun nael-infoview--history-repeat ()
+  "Keep the history keys active after a history command from a Lean buffer."
+  (unless (memq last-command '(nael-infoview-history-back
+                               nael-infoview-history-forward))
+    (message "%s"
+             (substitute-command-keys
+              "\\<nael-infoview-history-repeat-map>Go on with \\[nael-infoview-history-back] (back) and \\[nael-infoview-history-forward] (forward), \\[nael-infoview-refresh] for live")))
+  (set-transient-map nael-infoview-history-repeat-map t))
+
 (defun nael-infoview-history-back (&optional n)
   "Show the goal state N (default 1) steps back in the history.
 The history keeps the goal states that edits replaced, so that this
@@ -1083,6 +1112,8 @@ shows the goals before the last edit.  Only the states of the current
 declaration are visited; `nael-infoview-history-choose' offers all.
 Moving point or editing in the Lean buffer shows the live state again."
   (interactive "p")
+  (when (nael-infoview--from-source)
+    (nael-infoview--history-repeat))
   (let* ((indices (nael-infoview--history-indices))
          (current (and nael-infoview--history-index
                        (cl-position nael-infoview--history-index indices)))
@@ -1099,6 +1130,8 @@ Moving point or editing in the Lean buffer shows the live state again."
   "Show the goal state N (default 1) steps forward in the history.
 Forward from the newest state is the live state."
   (interactive "p")
+  (when (nael-infoview--from-source)
+    (nael-infoview--history-repeat))
   (unless nael-infoview--history-index
     (user-error "This is the live goal state"))
   (let* ((indices (nael-infoview--history-indices))
@@ -1111,6 +1144,7 @@ Forward from the newest state is the live state."
 (defun nael-infoview-history-choose ()
   "Choose a goal state of the history to show."
   (interactive)
+  (nael-infoview--from-source)
   (unless nael-infoview--history
     (user-error "No goal states yet"))
   (let* ((table (cl-loop for state in nael-infoview--history
@@ -1343,10 +1377,13 @@ Call CALLBACK with the marked goals and the number of solved goals."
 
 (defun nael-infoview-refresh (&optional source)
   "Refresh the infoview for SOURCE, a marker; default to point.
-Interactively, also stop showing the history."
+Interactively, also stop showing the history, and show the infoview
+if it is hidden."
   (interactive)
-  (when (and (called-interactively-p 'any) nael-infoview--history-index)
-    (nael-infoview--leave-history))
+  (when (called-interactively-p 'any)
+    (nael-infoview--from-source)
+    (when nael-infoview--history-index
+      (nael-infoview--leave-history)))
   (let ((source (or source (nael-infoview--current-source))))
     (when (and (markerp source) (buffer-live-p (marker-buffer source)))
       (setq nael-infoview--source source
@@ -1429,6 +1466,7 @@ Interactively, also stop showing the history."
 While pinned, the infoview keeps showing that position, even as you
 edit elsewhere, and updates when the server's results change."
   (interactive)
+  (nael-infoview--from-source)
   (setq nael-infoview--pinned (not nael-infoview--pinned))
   (when (and nael-infoview--pinned
              (derived-mode-p 'nael-mode))
@@ -1703,6 +1741,7 @@ Names found are inserted at the position the infoview shows."
      ,(format "Toggle hiding %s in the goals of the infoview.\nSee `%s'."
               description variable)
      (interactive)
+     (nael-infoview--from-source)
      (setq ,variable (not ,variable))
      (message "%s %s" ,(capitalize description)
               (if ,variable "hidden" "shown"))
@@ -1720,6 +1759,7 @@ Names found are inserted at the position the infoview shows."
 (defun nael-infoview-clear-filters ()
   "Show all hypotheses and let values in the infoview."
   (interactive)
+  (nael-infoview--from-source)
   (setq nael-infoview-hide-instances nil
         nael-infoview-hide-types nil
         nael-infoview-hide-inaccessible nil

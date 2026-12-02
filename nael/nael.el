@@ -1085,6 +1085,26 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
 ;; Commands of other Nael libraries, loaded on first use:
 (autoload 'nael-infoview "nael-infoview"
   "Toggle the Lean infoview, which shows goals and messages at point." t)
+(dolist (command '(nael-infoview-history-back nael-infoview-history-forward
+                   nael-infoview-history-choose nael-infoview-refresh
+                   nael-infoview-pin nael-infoview-toggle-instances
+                   nael-infoview-toggle-types nael-infoview-toggle-inaccessible
+                   nael-infoview-toggle-let-values nael-infoview-clear-filters))
+  (autoload command "nael-infoview" nil t))
+
+(defvar-keymap nael-goals-map
+  :doc "Keymap for the infoview's goal commands, from a Lean buffer.
+They show the infoview if it is hidden."
+  "l" #'nael-infoview-history-back
+  "r" #'nael-infoview-history-forward
+  "h" #'nael-infoview-history-choose
+  "g" #'nael-infoview-refresh
+  "P" #'nael-infoview-pin
+  "f i" #'nael-infoview-toggle-instances
+  "f t" #'nael-infoview-toggle-types
+  "f a" #'nael-infoview-toggle-inaccessible
+  "f l" #'nael-infoview-toggle-let-values
+  "f c" #'nael-infoview-clear-filters)
 (autoload 'nael-eval "nael-commands"
   "Evaluate an expression with #eval in the context of point." t)
 (autoload 'nael-check "nael-commands"
@@ -1141,6 +1161,7 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   "C-c C-d" #'nael-restart-file
   "C-c C-e" #'eglot
   "C-c C-i" #'nael-infoview
+  "C-c C-g" nael-goals-map
   "C-c C-k" #'nael-describe-input-at-point
   "C-c C-l" #'nael-loogle
   "C-c C-m" #'nael-add-import
