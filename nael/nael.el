@@ -1076,11 +1076,13 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
   (require 'nael-eglot)
   (nael-eglot-restart-file))
 
-(defun nael-describe-input-at-point ()
-  "Show how to type the character at point with the Lean input method."
-  (interactive)
+(defun nael-describe-input-at-point (&optional insert)
+  "Show how to type the character at point with the Lean input method.
+With a prefix argument INSERT, insert a symbol chosen by name instead,
+see `nael-input-insert'."
+  (interactive "P")
   (require 'nael-input)
-  (call-interactively #'nael-input-describe-at-point))
+  (call-interactively (if insert #'nael-input-insert #'nael-input-describe-at-point)))
 
 ;; Commands of other Nael libraries, loaded on first use:
 (autoload 'nael-infoview "nael-infoview"
@@ -1164,31 +1166,38 @@ They show the infoview if it is hidden."
   "Insert a Lean symbol chosen with completion." t)
 
 (defvar-keymap nael-mode-map
-  :doc "Keymap for `nael-mode'."
+  :doc "Keymap for `nael-mode'.
+With a prefix argument, several of these commands act by name or on
+the whole buffer: \\[universal-argument] \\[nael-browse-docs] reads a declaration or tactic,
+\\[universal-argument] \\[nael-add-import] a declaration to import, \\[universal-argument] \\[nael-loogle] inserts a name
+found by Loogle, \\[universal-argument] \\[nael-describe-input-at-point] inserts a symbol by name, and
+\\[universal-argument] \\[nael-apply-suggestion] applies all suggestions of the buffer."
   "<remap> <display-local-help>" #'eldoc-doc-buffer
-  "C-c C-a" (if (fboundp 'refactor) #'refactor 'eglot-code-actions)
-  "C-c C-b" #'nael-lake-build
-  "C-c C-c" #'project-compile
-  "C-c C-d" #'nael-restart-file
+  ;; Server and project.
   "C-c C-e" #'eglot
-  "C-c C-i" #'nael-infoview
-  "C-c C-g" nael-goals-map
-  "C-c C-k" #'nael-describe-input-at-point
-  "C-c C-l" #'nael-loogle
-  "C-c C-m" #'nael-add-import
-  "C-c C-n" #'nael-step-forward
+  "C-c C-d" #'nael-restart-file
+  "C-c C-c" #'nael-lake-build
+  "C-c C-b" #'nael-lake
+  "C-c C-x" #'nael-compile-file
   "C-c C-w" #'nael-list-problems
-  "C-c C-f" #'nael-browse-docs
-  "C-c C-j" 'eglot-show-call-hierarchy
-  "C-c C-S-n" #'nael-step-backward
-  "C-c C-S-l" #'nael-loogle-insert
-  "C-c C-o" #'nael-lake
-  "C-c C-p" #'nael-print-axioms
-  "C-c C-t" #'nael-check
+  ;; Goals.
+  "C-c C-i" #'nael-infoview
+  "C-c C-n" #'nael-step-forward
+  "C-c C-g" nael-goals-map
+  ;; Hash commands.
   "C-c C-v" #'nael-eval
+  "C-c C-t" #'nael-check
+  "C-c C-p" #'nael-print-axioms
+  ;; Changing code.
   "C-c C-s" #'nael-apply-suggestion
+  "C-c C-m" #'nael-add-import
+  "C-c C-a" (if (fboundp 'refactor) #'refactor 'eglot-code-actions)
   "C-c C-r" (if (fboundp 'refactor-rename) #'refactor-rename 'eglot-rename)
-  "C-c C-x" #'nael-compile-file)
+  ;; Finding things.
+  "C-c C-o" #'nael-browse-docs
+  "C-c C-l" #'nael-loogle
+  "C-c C-j" 'eglot-show-call-hierarchy
+  "C-c C-k" #'nael-describe-input-at-point)
 
 (easy-menu-define nael-mode-menu nael-mode-map
   "Menu for `nael-mode'."

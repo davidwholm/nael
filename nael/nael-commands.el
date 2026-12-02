@@ -425,13 +425,21 @@ calls with its value.  CALLBACK gets the values in the order of STARTERS."
   (string-remove-prefix "Try this: " (plist-get action :title)))
 
 ;;;###autoload
-(defun nael-apply-suggestion ()
+(defun nael-apply-suggestion (&optional all)
   "Apply a suggestion of the server, such as one of \"Try this\".
 Offer the quick fixes on the current line, or else in the current
-declaration.  If there are several, choose one with completion."
-  (interactive)
+declaration.  If there are several, choose one with completion.
+With a prefix argument ALL, apply all suggestions of the buffer, see
+`nael-apply-all-suggestions'."
+  (interactive "P")
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Suggestions need Eglot; start it with M-x eglot"))
+  (if all
+      (nael-apply-all-suggestions)
+    (nael--apply-suggestion-here)))
+
+(defun nael--apply-suggestion-here ()
+  "Apply a quick fix of the current line or else declaration."
   (let ((line-beg (line-beginning-position))
         (line-end (line-end-position))
         (defun-region (save-excursion

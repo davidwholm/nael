@@ -263,8 +263,12 @@ A plist like the states of `nael-infoview--history', or nil.")
   :parent special-mode-map
   "g" #'nael-infoview-refresh
   "P" #'nael-infoview-pin
-  "n" #'outline-next-heading
-  "p" #'outline-previous-heading
+  "n" #'nael-infoview-step-forward
+  "p" #'nael-infoview-step-backward
+  "<" #'nael-infoview-step-first
+  ">" #'nael-infoview-step-last
+  "M-n" #'outline-next-heading
+  "M-p" #'outline-previous-heading
   "TAB" #'outline-cycle
   "<backtab>" #'outline-cycle-buffer
   "RET" #'nael-infoview-visit
@@ -1084,6 +1088,55 @@ of the state shown."
   "r" #'nael-infoview-history-forward
   "h" #'nael-infoview-history-choose
   "g" #'nael-infoview-refresh)
+
+(defvar nael-step--repeat)
+(declare-function nael-step-forward "nael-step" (&optional n))
+(declare-function nael-step-backward "nael-step" (&optional n))
+(declare-function nael-step-first "nael-step" ())
+(declare-function nael-step-last "nael-step" ())
+
+(defun nael-infoview--step (command)
+  "Call the stepping COMMAND in the Lean buffer the infoview shows.
+Start at the position shown, and show the goals at the new one."
+  (require 'nael-step)
+  (let* ((source (if (and (markerp nael-infoview--source)
+                          (buffer-live-p (marker-buffer nael-infoview--source)))
+                     nael-infoview--source
+                   (user-error "The infoview shows no Lean buffer")))
+         (buffer (marker-buffer source))
+         (window (get-buffer-window buffer))
+         (nael-step--repeat nil))
+    (when nael-infoview--history-index
+      (nael-infoview--leave-history))
+    (if window
+        (with-selected-window window
+          (goto-char source)
+          (funcall command)
+          (nael-infoview-refresh (point-marker)))
+      (with-current-buffer buffer
+        (goto-char source)
+        (funcall command)
+        (nael-infoview-refresh (point-marker))))))
+
+(defun nael-infoview-step-forward ()
+  "Show the goals after the next tactic of the Lean buffer."
+  (interactive)
+  (nael-infoview--step #'nael-step-forward))
+
+(defun nael-infoview-step-backward ()
+  "Show the goals after the previous tactic of the Lean buffer."
+  (interactive)
+  (nael-infoview--step #'nael-step-backward))
+
+(defun nael-infoview-step-first ()
+  "Show the goals at the start of the current proof."
+  (interactive)
+  (nael-infoview--step #'nael-step-first))
+
+(defun nael-infoview-step-last ()
+  "Show the goals after the last tactic of the current proof."
+  (interactive)
+  (nael-infoview--step #'nael-step-last))
 
 (defun nael-infoview--from-source ()
   "Prepare a command of the infoview called from a Lean buffer.

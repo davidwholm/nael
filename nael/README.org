@@ -54,9 +54,9 @@ Language server (via Eglot):
 Infoview:
 
 - =C-c C-i= (~nael-infoview~) toggles a side window that follows point.  It shows the tactic state with all goals and their case names, the expected type, the messages at point, and all messages of the file.  The section of all messages starts folded, as in VS Code, its heading counting them, e.g. =All messages (1 error, 2 warnings)=; =TAB= on the heading unfolds it, and it stays unfolded.  Its messages are sorted with the nearest to point first, like VS Code; see ~nael-infoview-message-order~.
-- In the infoview, =n= and =p= move between sections, =TAB= folds a section, =RET= visits the message at point, =P= (~nael-infoview-pin~) pins the view to the current position while you edit elsewhere, =g= refreshes, and =q= closes it.
+- In the infoview, =n= and =p= step through the proof like =C-c C-n= (=<= and =>= go to its start and end), =M-n= and =M-p= move between sections, =TAB= folds a section, =RET= visits the message at point, =P= (~nael-infoview-pin~) pins the view to the current position while you edit elsewhere, =g= refreshes, and =q= closes it.
 - Case skeletons: with point on a tactic that splits the goal, such as =split=, =cases h=, =induction n= or =constructor=, =C-c C-g c= (~nael-insert-case-skeleton~) inserts a case for each goal it leaves, below the line: =next b n h => sorry= naming the hypotheses that the tactic introduced as inaccessible (=b✝ n✝ heq✝=), or =· sorry= if there are none.  This is the closest Lean comes to a case split.
-- You need not leave the Lean buffer for these: =C-c C-g= followed by the infoview's key runs its goal commands from there, showing the infoview if it is hidden.  =C-c C-g l= / =r= / =h= go through the goal history (after =C-c C-g l=, plain =l= and =r= go on), =C-c C-g g= returns to the live state, =C-c C-g n= / =p= / =<= / =>= step through the proof (forward, back, to its start or end; plain =n=, =p=, =<= and =>= go on), =C-c C-g P= pins, =C-c C-g o= opens the documentation of the sub-term selected in the infoview (or else of the declaration at point, like =C-c C-f=), =C-c C-g s= searches Loogle for that sub-term (or else as =C-c C-l= does), =C-c C-g c= inserts a case skeleton (see below), and =C-c C-g f i= etc. toggle the hypothesis filters.
+- You need not leave the Lean buffer for these: =C-c C-g= followed by the infoview's key runs its goal commands from there, showing the infoview if it is hidden.  =C-c C-g l= / =r= / =h= go through the goal history (after =C-c C-g l=, plain =l= and =r= go on), =C-c C-g g= returns to the live state, =C-c C-g n= / =p= / =<= / =>= step through the proof (forward, back, to its start or end; plain =n=, =p=, =<= and =>= go on), =C-c C-g P= pins, =C-c C-g o= opens the documentation of the sub-term selected in the infoview (or else of the declaration at point, like =C-c C-o=), =C-c C-g s= searches Loogle for that sub-term (or else as =C-c C-l= does), =C-c C-g c= inserts a case skeleton (see below), and =C-c C-g f i= etc. toggle the hypothesis filters.
 - In the infoview, resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 - Goals in the infoview are interactive.  Move point onto a sub-term of a goal (or click it) and ElDoc shows its type, its explicit form and its documentation.  =u= and =d= select the enclosing or enclosed term, =.= or =M-.= visits its definition, =t= visits the definition of its type, and =w= copies it.  =i= switches to plain goals and back.
 - Hypothesis filters: =f i= toggles instance hypotheses (=inst✝ : Ring R=), =f t= type hypotheses (=α : Type u=), =f a= inaccessible hypotheses (names with =✝=), =f l= the values of let-bound hypotheses, and =f c= shows everything.  Each goal then says how many hypotheses are hidden, and the header line lists the active filters.
@@ -67,7 +67,7 @@ Infoview:
 
 Documentation:
 
-- =C-c C-f= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  On a tactic such as =simp= or =rfl=, it opens the tactic's entry on the documentation's page of tactics, which it fetches once per session to know the tactics.  =C-u C-c C-f= reads the name of a declaration, found with Loogle, or of a tactic.
+- =C-c C-o= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  On a tactic such as =simp= or =rfl=, it opens the tactic's entry on the documentation's page of tactics, which it fetches once per session to know the tactics.  =C-u C-c C-o= reads the name of a declaration, found with Loogle, or of a tactic.
 
 Uses and dependencies:
 
@@ -81,7 +81,7 @@ Sorries and errors:
 
 Stepping through proofs:
 
-- =C-c C-n= (~nael-step-forward~) moves point to the end of the next tactic, so the infoview shows the goals after it: what it changed, which goals are new and how many it solved.  Then =n= and =p= step on forward and backward, and =<= and =>= go to the start and end of the proof, until you type another key.  =C-c C-S-n= (~nael-step-backward~) starts backward.
+- =C-c C-n= (~nael-step-forward~) moves point to the end of the next tactic, so the infoview shows the goals after it: what it changed, which goals are new and how many it solved.  Then =n= and =p= step on forward and backward, and =<= and =>= go to the start and end of the proof, until you type another key.  =C-c C-g p= (~nael-step-backward~) starts backward.
 - The first step of each proof is the end of its =by=, which shows the goal to prove.  Stepping continues into the next or previous proof.
 - Steps follow the layout of the proof: each tactic line is a step, including focusing dots, =case= and match alternatives and nested =by= blocks, and lines that continue a tactic (like a long =rw [...]=) belong to it.  Several tactics on one line make one step.
 - Stepping displays the infoview if needed; see ~nael-step-show-infoview~.
@@ -97,7 +97,7 @@ Suggestions (“Try this”):
 - Tactics such as =exact?=, =apply?=, =simp?= and =rw?= suggest what to write instead, e.g. “Try this: exact Nat.add_comm a b”.  The suggestion is shown inline at the end of the line.
 - =C-c C-s= (~nael-apply-suggestion~) applies the suggestion on the current line, or else in the current declaration; with several (“Try these”), choose one with completion.  It also applies Lean's other quick fixes.
 - In the infoview, =RET= or a click on =[apply]= applies that suggestion.
-- =M-x nael-apply-all-suggestions= applies every single-choice suggestion in the buffer at once, e.g. turning all =simp?= into =simp only [...]=, as one undoable change.
+- =C-u C-c C-s= (~nael-apply-all-suggestions~) applies every single-choice suggestion in the buffer at once, e.g. turning all =simp?= into =simp only [...]=, as one undoable change.
 
 Imports:
 
@@ -115,16 +115,16 @@ Tests with =#guard_msgs=:
 Searching theorems (via [[https://loogle.lean-lang.org][Loogle]]):
 
 - =C-c C-l= (~nael-loogle~) searches Lean's libraries and Mathlib.  Queries can be a name (=Real.sin=), part of a name in quotes (="comm"=), a pattern in the type (=_ * (_ + _)=), a conclusion (=|- _ < _=), or several of these separated by commas.  Results appear in the =*Loogle*= buffer: =RET= inserts the name where you searched, =o= opens its documentation, =w= copies it, =n= / =p= move between results, and =s= searches again.
-- =C-c C-S-l= (~nael-loogle-insert~) offers the results for completion, annotated with their types, and inserts the chosen name where you started the search.
+- =C-u C-c C-l= (~nael-loogle-insert~) offers the results for completion, annotated with their types, and inserts the chosen name where you started the search.
 - In the infoview, =s= searches Loogle, by default for the selected sub-term.
-- In the infoview, =o= (~nael-infoview-browse-docs~) opens the online documentation of the selected sub-term's head constant, like =C-c C-f= does in Lean buffers.  For an operator such as =+= on a concrete type, that is its instance, e.g. =instAddNat=, which is also where =.= goes.
+- In the infoview, =o= (~nael-infoview-browse-docs~) opens the online documentation of the selected sub-term's head constant, like =C-c C-o= does in Lean buffers.  For an operator such as =+= on a concrete type, that is its instance, e.g. =instAddNat=, which is also where =.= goes.
 - Loogle is a web service, so your query is sent to =loogle.lean-lang.org=.  It searches the current Mathlib, which may be newer than your project's.
 
 Unicode input (via Quail):
 
 - Type =\= followed by an abbreviation, e.g. =\a= for α, =\to= for →, =\N= for ℕ or =\<>= for ⟨⟩.  The input method is active by default; =C-\= (~toggle-input-method~) toggles it.
 - =C-c C-k= (~nael-describe-input-at-point~) tells how to type the character at point.
-- =M-x nael-input-insert= searches all symbols with completion.
+- =C-u C-c C-k= (~nael-input-insert~) searches all symbols with completion and inserts one.
 - When the input method is off, ~nael-input-capf~ completes =\=-abbreviations at point, e.g. with Corfu.
 
 Templates (via Tempel): With Tempel installed, =M-x tempel-insert= or =tempel-complete= offers templates like =thm=, =def=, =str=, =ind=, =inst=, =match=, =induct=, =cases=, =calc=, =have=, =constr=, =ns=, =check=, =eval= and =axioms=.  See ~nael-tempel-templates~ for the full list.
@@ -132,9 +132,8 @@ Templates (via Tempel): With Tempel installed, =M-x tempel-insert= or =tempel-co
 Build:
 
 - =C-c C-x= (~nael-compile-file~) elaborates the current file with =lake env lean=, which also prints the output of =#eval= and friends.
-- =C-c C-b= (~nael-lake-build~) runs =lake build= in the project root.
-- =C-c C-c= (~project-compile~) prompts for a build command, defaulting to =lake build=.
-- =C-c C-o= (~nael-lake~) opens a menu of Lake commands: build, build a target, elaborate this file, clean, run an executable (with input), update the dependencies (=C-u= for one), get Mathlib's build cache, test, lint, find unused imports (=lake shake=), and restart the Lean server or file.  Each also works with =M-x=, e.g. ~nael-lake-update~.
+- =C-c C-c= (~nael-lake-build~) runs =lake build= in the project root.  For another build command, use =M-x project-compile=.
+- =C-c C-b= (~nael-lake~) opens a menu of Lake commands: build, build a target, elaborate this file, clean, run an executable (with input), update the dependencies (=C-u= for one), get Mathlib's build cache, test, lint, find unused imports (=lake shake=), and restart the Lean server or file.  Each also works with =M-x=, e.g. ~nael-lake-update~.
 - After =lake update= or the cache download succeeds, and when you save =lakefile.lean=, =lakefile.toml=, =lean-toolchain= or =lake-manifest.json=, Nael offers to restart the Lean server, which otherwise keeps using the old configuration; see ~nael-lake-restart-on-config-change~.  For packages with Lake's own cache, set ~nael-lake-cache-command~ to ="cache get"=.
 - In the output of all of these, errors, warnings and infos of Lake and Lean link to their file, line and column: =RET= or a click visits one, and =M-g n= / =M-g p= in the compilation buffer move between them, skipping infos such as =#eval= output.  Lean counts columns from 0, so ~nael-mode~ sets ~compilation-first-column~ to 0 in Lean buffers.
 
@@ -241,7 +240,7 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Add an ERT test suite.
 - Add the infoview (=nael-infoview.el=): a window following point with all goals, the expected type, messages at point and all messages, foldable sections, visiting messages and pinning.
 - Add interactive goals (=nael-rpc.el=), through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc, selecting enclosing terms, visiting definitions, and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
-- In the infoview, =p= moves to the previous section, like =n= to the next; pinning moves to =P=.
+- In the infoview, =p= moves to the previous section, like =n= to the next; pinning moves to =P=.  (Later, =n= and =p= step through the proof, and =M-n= and =M-p= move between sections.)
 - Indentation: after a blank line, a new line starts at the top level instead of continuing the declaration above; below a comment, it aligns with the comment.
 - ElDoc leaves the goals to the infoview while it is displayed, and shows the documentation and diagnostics at point (~nael-eglot-eldoc-goals~).
 - Quieter defaults: one compact mode line indicator with error and warning counts instead of those of Eglot and Flymake, and the infoview's “All messages” folded with a summary by severity.  Warnings about =sorry= can be kept in the background with ~nael-eglot-quiet-sorries~.
@@ -254,7 +253,8 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Add a goal history to the infoview: it keeps the goal states that edits replaced; =l= and =r= go back and forward within the current declaration, =h= chooses any.
 - Make the infoview's “All messages” interactive like the messages at point: terms show their types and traces are expandable trees.  They are cached until the file or its diagnostics change.
 - Bind the call hierarchy to =C-c C-j= and label the unnamed uses that Lean reports with their source line.
-- Add ~nael-browse-docs~ (=C-c C-f=): the Mathlib documentation of the declaration or tactic at point, of an import, or of a declaration named and found with Loogle.
+- Add ~nael-browse-docs~ (=C-c C-o=): the Mathlib documentation of the declaration or tactic at point, of an import, or of a declaration named and found with Loogle.
+- Keys: =C-c C-c= builds, =C-c C-b= opens the Lake menu, =C-c C-o= opens documentation (like =o= in the infoview and Loogle buffers), and =C-u= gives the by-name or whole-buffer variant: =C-u C-c C-l= inserts from Loogle, =C-u C-c C-s= applies all suggestions, =C-u C-c C-k= inserts a symbol by name.  The shifted =C-c C-S-n= and =C-c C-S-l= are gone; =n= and =p= step through the proof in the infoview too.
 - Commands that ask the server or Loogle (suggestions, =#guard_msgs=, imports, documentation, ~nael-loogle-insert~) no longer make Emacs wait: they finish when the answers arrive, and their prompts can be quit with =C-g=.
 - Add a list of the sorries and errors of the project (=nael-problems.el=, =C-c C-w=), navigable like compilation errors.
 - Show the number of goals at point in the mode line, with the goals on hover and the infoview on click.
@@ -265,7 +265,7 @@ Optional packages come from your package directory (~package-user-dir~), e.g. Te
 - Mark the goals that the tactic on the current line creates, solves or splits, and count the goals it solves.
 - Add hypothesis filters to the infoview: hide instances, types, inaccessible hypotheses or let values.
 - Support =#guard_msgs=: a coloured diff in the infoview, =C-c C-s= to update one doc comment and ~nael-update-all-guard-msgs~ to update all.
-- Add Lake commands (=nael-lake.el=): a menu on =C-c C-o= with build, target, clean, exe, update, cache, test, lint and shake, and restarting the Lean server after dependency or configuration changes.
+- Add Lake commands (=nael-lake.el=): a menu on =C-c C-b= with build, target, clean, exe, update, cache, test, lint and shake, and restarting the Lean server after dependency or configuration changes.
 - Link the errors, warnings and infos of =lake build= and =lean= in compilation buffers to their exact position, with their severity.
 - Add “Try this” support: =C-c C-s= applies the suggestion at point, =[apply]= links in the infoview apply theirs, ~nael-apply-all-suggestions~ applies all of them, and suggestions show cleanly inline and in Flymake.
 - Add Loogle search (=nael-loogle.el=): a results buffer that inserts names, opens documentation and copies, and completion that inserts the chosen name.

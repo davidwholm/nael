@@ -205,6 +205,10 @@ The step includes the deeper lines below it that are not steps."
   "<" #'nael-step-first
   ">" #'nael-step-last)
 
+(defvar nael-step--repeat t
+  "Whether stepping commands keep the stepping keys active afterwards.
+The infoview binds this to nil, as its own keys step already.")
+
 (defun nael-step--go (pos)
   "Move to the step at POS and keep the stepping keys active."
   (unless pos (user-error "No more tactic steps"))
@@ -215,12 +219,13 @@ The step includes the deeper lines below it that are not steps."
     (require 'nael-infoview)
     (unless (nael-infoview--visible-p)
       (nael-infoview)))
-  (unless (memq last-command '(nael-step-forward nael-step-backward
-                               nael-step-first nael-step-last))
-    (message "%s"
-             (substitute-command-keys
-              "\\<nael-step-repeat-map>Step on with \\[nael-step-forward] and \\[nael-step-backward], go to the start or end of the proof with \\[nael-step-first] and \\[nael-step-last]")))
-  (set-transient-map nael-step-repeat-map t))
+  (when nael-step--repeat
+    (unless (memq last-command '(nael-step-forward nael-step-backward
+                                 nael-step-first nael-step-last))
+      (message "%s"
+               (substitute-command-keys
+                "\\<nael-step-repeat-map>Step on with \\[nael-step-forward] and \\[nael-step-backward], go to the start or end of the proof with \\[nael-step-first] and \\[nael-step-last]")))
+    (set-transient-map nael-step-repeat-map t)))
 
 ;;;###autoload
 (defun nael-step-forward (&optional n)

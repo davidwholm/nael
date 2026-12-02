@@ -22,7 +22,7 @@
 ;; RET visits one, `M-g n' and `M-g p' step through them from the list
 ;; and other buffers (in Lean buffers, they follow Flymake), and `g'
 ;; refreshes the list.  Errors of files that are not open appear
-;; when you build the project with `nael-lake-build' (C-c C-b).
+;; when you build the project with `nael-lake-build' (C-c C-c).
 
 ;;; Code:
 

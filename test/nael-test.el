@@ -1361,6 +1361,65 @@ theorem short : 1 + 1 = 2 := by decide
                        (buffer-substring-no-properties (line-beginning-position) p)))))
           positions))
 
+(ert-deftest nael-test-keybindings ()
+  "The keys of Lean buffers and of the infoview, and prefix arguments."
+  (require 'nael-infoview)
+  (require 'nael-commands)
+  (require 'nael-loogle)
+  (dolist (binding '(("C-c C-c" . nael-lake-build) ("C-c C-b" . nael-lake)
+                     ("C-c C-o" . nael-browse-docs) ("C-c C-l" . nael-loogle)
+                     ("C-c C-n" . nael-step-forward) ("C-c C-s" . nael-apply-suggestion)
+                     ("C-c C-k" . nael-describe-input-at-point)))
+    (should (eq (keymap-lookup nael-mode-map (car binding)) (cdr binding))))
+  ;; No shifted keys, and no second key for the same command.
+  (dolist (key '("C-c C-f" "C-c C-S-n" "C-c C-S-l"))
+    (should-not (keymap-lookup nael-mode-map key)))
+  ;; In the infoview, n and p step through the proof, like C-c C-g n and p.
+  (dolist (binding '(("n" . nael-infoview-step-forward) ("p" . nael-infoview-step-backward)
+                     ("<" . nael-infoview-step-first) (">" . nael-infoview-step-last)
+                     ("M-n" . outline-next-heading)))
+    (should (eq (keymap-lookup nael-infoview-mode-map (car binding)) (cdr binding))))
+  ;; C-u: all suggestions, insert from Loogle, insert a symbol by name.
+  (let (called)
+    (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+              ((symbol-function 'nael-apply-all-suggestions) (lambda () (push 'all called)))
+              ((symbol-function 'nael-loogle-insert) (lambda (q) (push (list 'insert q) called)))
+              ((symbol-function 'nael-input-insert)
+               (lambda (&rest _) (interactive) (push 'input called))))
+      (nael-test-with-buffer "example"
+        (nael-apply-suggestion t)
+        (nael-loogle "Nat.add_comm" t)
+        (let ((current-prefix-arg '(4)))
+          (call-interactively #'nael-describe-input-at-point))))
+    (should (equal called '(input (insert "Nat.add_comm") all)))))
+
+(ert-deftest nael-test-infoview-step ()
+  "Stepping from the infoview moves in the Lean buffer and shows its goals."
+  (require 'nael-infoview)
+  (require 'nael-step)
+  (nael-test-with-buffer nael-test--steps-source
+    (let ((source (current-buffer))
+          (nael-step-show-infoview nil)
+          shown)
+      (goto-char (point-min))
+      (search-forward "unfold double")
+      (cl-letf (((symbol-function 'set-transient-map)
+                 (lambda (&rest _) (error "No repeat keys from the infoview")))
+                ((symbol-function 'message) #'ignore)
+                ((symbol-function 'nael-infoview-refresh)
+                 (lambda (marker) (setq shown (marker-position marker)))))
+        (with-temp-buffer
+          (let ((nael-infoview--source (with-current-buffer source (point-marker)))
+                (nael-infoview--history-index nil))
+            (nael-infoview-step-forward)
+            (should (equal (with-current-buffer source
+                             (nael-test--step-lines (list shown)))
+                           '("6:omega")))
+            (nael-infoview-step-first)
+            (should (equal (with-current-buffer source
+                             (nael-test--step-lines (list shown)))
+                           '("4:theorem double_add (a b : Nat) : double (a + b) = double a + double b := by")))))))))
+
 (ert-deftest nael-test-step-positions ()
   (require 'nael-step)
   (nael-test-with-buffer nael-test--steps-source
@@ -1691,8 +1750,8 @@ def after := 1
 
 (ert-deftest nael-test-infoview-keys ()
   (require 'nael-infoview)
-  (should (eq (keymap-lookup nael-infoview-mode-map "n") #'outline-next-heading))
-  (should (eq (keymap-lookup nael-infoview-mode-map "p") #'outline-previous-heading))
+  (should (eq (keymap-lookup nael-infoview-mode-map "M-n") #'outline-next-heading))
+  (should (eq (keymap-lookup nael-infoview-mode-map "M-p") #'outline-previous-heading))
   (should (eq (keymap-lookup nael-infoview-mode-map "P") #'nael-infoview-pin)))
 
 (ert-deftest nael-test-goals-map ()

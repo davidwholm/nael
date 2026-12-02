@@ -11,7 +11,7 @@
 
 ;; Commands for Lake, Lean's build tool, in the current Lean project:
 ;;
-;; - `nael-lake' (C-c C-o in `nael-mode') is a menu of all of them.
+;; - `nael-lake' (C-c C-b in `nael-mode') is a menu of all of them.
 ;; - `nael-lake-build-target', `nael-lake-clean', `nael-lake-exe',
 ;;   `nael-lake-test', `nael-lake-lint' and `nael-lake-shake' run the
 ;;   respective Lake commands in a compilation buffer, whose errors link

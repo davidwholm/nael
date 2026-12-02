@@ -231,15 +231,25 @@ more than `nael-loogle-timeout' seconds, CALLBACK gets a plist with an
       (nael-loogle-next))))
 
 ;;;###autoload
-(defun nael-loogle (query)
+(defun nael-loogle (query &optional insert)
   "Search Lean declarations with Loogle for QUERY.
 QUERY is a name such as Real.sin, a part of a name in quotes such as
 \"comm\", a pattern such as _ * (_ + _), a conclusion such as
 |- _ < _ → _, or several of these separated by commas.  See the
-Commentary of `nael-loogle' for details."
-  (interactive (list (nael-loogle--read-query "Loogle")))
+Commentary of `nael-loogle' for details.
+With a prefix argument INSERT, offer the results for completion and
+insert the chosen name instead, see `nael-loogle-insert'."
+  (interactive (list (nael-loogle--read-query
+                      (if current-prefix-arg "Loogle insert" "Loogle"))
+                     current-prefix-arg))
   (when (string-blank-p query)
     (user-error "Empty query"))
+  (if (and insert (not (derived-mode-p 'nael-loogle-mode)))
+      (nael-loogle-insert query)
+    (nael-loogle--search query)))
+
+(defun nael-loogle--search (query)
+  "Search Loogle for QUERY and show the results in the *Loogle* buffer."
   (let ((origin (cond ((derived-mode-p 'nael-loogle-mode) nael-loogle--origin)
                       ((derived-mode-p 'nael-mode) (point-marker))
                       ((markerp (bound-and-true-p nael-infoview--source))
@@ -269,7 +279,7 @@ Commentary of `nael-loogle' for details."
   "Search Loogle again for the query of the current buffer."
   (interactive)
   (when nael-loogle--query
-    (nael-loogle nael-loogle--query)))
+    (nael-loogle--search nael-loogle--query)))
 
 (defun nael-loogle--hit ()
   "Return the hit at point, or signal an error."

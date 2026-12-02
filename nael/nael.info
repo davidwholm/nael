@@ -172,10 +172,11 @@ Language server (via Eglot):
      warnings)’; ‘TAB’ on the heading unfolds it, and it stays unfolded.
      Its messages are sorted with the nearest to point first, like VS
      Code; see ‘nael-infoview-message-order’.
-   • In the infoview, ‘n’ and ‘p’ move between sections, ‘TAB’ folds a
-     section, ‘RET’ visits the message at point, ‘P’
-     (‘nael-infoview-pin’) pins the view to the current position while
-     you edit elsewhere, ‘g’ refreshes, and ‘q’ closes it.
+   • In the infoview, ‘n’ and ‘p’ step through the proof like ‘C-c C-n’
+     (‘<’ and ‘>’ go to its start and end), ‘M-n’ and ‘M-p’ move between
+     sections, ‘TAB’ folds a section, ‘RET’ visits the message at point,
+     ‘P’ (‘nael-infoview-pin’) pins the view to the current position
+     while you edit elsewhere, ‘g’ refreshes, and ‘q’ closes it.
    • Case skeletons: with point on a tactic that splits the goal, such
      as ‘split’, ‘cases h’, ‘induction n’ or ‘constructor’, ‘C-c C-g c’
      (‘nael-insert-case-skeleton’) inserts a case for each goal it
@@ -191,7 +192,7 @@ Language server (via Eglot):
      through the proof (forward, back, to its start or end; plain ‘n’,
      ‘p’, ‘<’ and ‘>’ go on), ‘C-c C-g P’ pins, ‘C-c C-g o’ opens the
      documentation of the sub-term selected in the infoview (or else of
-     the declaration at point, like ‘C-c C-f’), ‘C-c C-g s’ searches
+     the declaration at point, like ‘C-c C-o’), ‘C-c C-g s’ searches
      Loogle for that sub-term (or else as ‘C-c C-l’ does), ‘C-c C-g c’
      inserts a case skeleton (see below), and ‘C-c C-g f i’ etc.  toggle
      the hypothesis filters.
@@ -241,14 +242,14 @@ Language server (via Eglot):
 
    Documentation:
 
-   • ‘C-c C-f’ (‘nael-browse-docs’) opens the online documentation of
+   • ‘C-c C-o’ (‘nael-browse-docs’) opens the online documentation of
      the declaration at point, e.g.  of ‘Nat.add_comm’ or a Mathlib
      lemma; on an import, of the imported module.  The documentation is
      Mathlib's, which covers Lean's core library, Batteries and
      Mathlib's other dependencies; see ‘nael-loogle-docs-url’.  On a
      tactic such as ‘simp’ or ‘rfl’, it opens the tactic's entry on the
      documentation's page of tactics, which it fetches once per session
-     to know the tactics.  ‘C-u C-c C-f’ reads the name of a
+     to know the tactics.  ‘C-u C-c C-o’ reads the name of a
      declaration, found with Loogle, or of a tactic.
 
    Uses and dependencies:
@@ -280,7 +281,7 @@ Language server (via Eglot):
      tactic, so the infoview shows the goals after it: what it changed,
      which goals are new and how many it solved.  Then ‘n’ and ‘p’ step
      on forward and backward, and ‘<’ and ‘>’ go to the start and end of
-     the proof, until you type another key.  ‘C-c C-S-n’
+     the proof, until you type another key.  ‘C-c C-g p’
      (‘nael-step-backward’) starts backward.
    • The first step of each proof is the end of its ‘by’, which shows
      the goal to prove.  Stepping continues into the next or previous
@@ -326,9 +327,9 @@ Language server (via Eglot):
      other quick fixes.
    • In the infoview, ‘RET’ or a click on ‘[apply]’ applies that
      suggestion.
-   • ‘M-x nael-apply-all-suggestions’ applies every single-choice
-     suggestion in the buffer at once, e.g.  turning all ‘simp?’ into
-     ‘simp only [...]’, as one undoable change.
+   • ‘C-u C-c C-s’ (‘nael-apply-all-suggestions’) applies every
+     single-choice suggestion in the buffer at once, e.g.  turning all
+     ‘simp?’ into ‘simp only [...]’, as one undoable change.
 
    Imports:
 
@@ -368,14 +369,14 @@ Language server (via Eglot):
      appear in the ‘*Loogle*’ buffer: ‘RET’ inserts the name where you
      searched, ‘o’ opens its documentation, ‘w’ copies it, ‘n’ / ‘p’
      move between results, and ‘s’ searches again.
-   • ‘C-c C-S-l’ (‘nael-loogle-insert’) offers the results for
+   • ‘C-u C-c C-l’ (‘nael-loogle-insert’) offers the results for
      completion, annotated with their types, and inserts the chosen name
      where you started the search.
    • In the infoview, ‘s’ searches Loogle, by default for the selected
      sub-term.
    • In the infoview, ‘o’ (‘nael-infoview-browse-docs’) opens the online
      documentation of the selected sub-term's head constant, like ‘C-c
-     C-f’ does in Lean buffers.  For an operator such as ‘+’ on a
+     C-o’ does in Lean buffers.  For an operator such as ‘+’ on a
      concrete type, that is its instance, e.g.  ‘instAddNat’, which is
      also where ‘.’ goes.
    • Loogle is a web service, so your query is sent to
@@ -389,7 +390,8 @@ Language server (via Eglot):
      default; ‘C-\’ (‘toggle-input-method’) toggles it.
    • ‘C-c C-k’ (‘nael-describe-input-at-point’) tells how to type the
      character at point.
-   • ‘M-x nael-input-insert’ searches all symbols with completion.
+   • ‘C-u C-c C-k’ (‘nael-input-insert’) searches all symbols with
+     completion and inserts one.
    • When the input method is off, ‘nael-input-capf’ completes
      ‘\’-abbreviations at point, e.g.  with Corfu.
 
@@ -404,11 +406,9 @@ list.
    • ‘C-c C-x’ (‘nael-compile-file’) elaborates the current file with
      ‘lake env lean’, which also prints the output of ‘#eval’ and
      friends.
-   • ‘C-c C-b’ (‘nael-lake-build’) runs ‘lake build’ in the project
-     root.
-   • ‘C-c C-c’ (‘project-compile’) prompts for a build command,
-     defaulting to ‘lake build’.
-   • ‘C-c C-o’ (‘nael-lake’) opens a menu of Lake commands: build, build
+   • ‘C-c C-c’ (‘nael-lake-build’) runs ‘lake build’ in the project
+     root.  For another build command, use ‘M-x project-compile’.
+   • ‘C-c C-b’ (‘nael-lake’) opens a menu of Lake commands: build, build
      a target, elaborate this file, clean, run an executable (with
      input), update the dependencies (‘C-u’ for one), get Mathlib's
      build cache, test, lint, find unused imports (‘lake shake’), and
@@ -641,7 +641,8 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      that highlight what each tactic changes.  The RPC session is kept
      alive and reconnected after the server restarts the file.
    • In the infoview, ‘p’ moves to the previous section, like ‘n’ to the
-     next; pinning moves to ‘P’.
+     next; pinning moves to ‘P’.  (Later, ‘n’ and ‘p’ step through the
+     proof, and ‘M-n’ and ‘M-p’ move between sections.)
    • Indentation: after a blank line, a new line starts at the top level
      instead of continuing the declaration above; below a comment, it
      aligns with the comment.
@@ -679,9 +680,16 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      They are cached until the file or its diagnostics change.
    • Bind the call hierarchy to ‘C-c C-j’ and label the unnamed uses
      that Lean reports with their source line.
-   • Add ‘nael-browse-docs’ (‘C-c C-f’): the Mathlib documentation of
+   • Add ‘nael-browse-docs’ (‘C-c C-o’): the Mathlib documentation of
      the declaration or tactic at point, of an import, or of a
      declaration named and found with Loogle.
+   • Keys: ‘C-c C-c’ builds, ‘C-c C-b’ opens the Lake menu, ‘C-c C-o’
+     opens documentation (like ‘o’ in the infoview and Loogle buffers),
+     and ‘C-u’ gives the by-name or whole-buffer variant: ‘C-u C-c C-l’
+     inserts from Loogle, ‘C-u C-c C-s’ applies all suggestions, ‘C-u
+     C-c C-k’ inserts a symbol by name.  The shifted ‘C-c C-S-n’ and
+     ‘C-c C-S-l’ are gone; ‘n’ and ‘p’ step through the proof in the
+     infoview too.
    • Commands that ask the server or Loogle (suggestions, ‘#guard_msgs’,
      imports, documentation, ‘nael-loogle-insert’) no longer make Emacs
      wait: they finish when the answers arrive, and their prompts can be
@@ -711,7 +719,7 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
    • Support ‘#guard_msgs’: a coloured diff in the infoview, ‘C-c C-s’
      to update one doc comment and ‘nael-update-all-guard-msgs’ to
      update all.
-   • Add Lake commands (‘nael-lake.el’): a menu on ‘C-c C-o’ with build,
+   • Add Lake commands (‘nael-lake.el’): a menu on ‘C-c C-b’ with build,
      target, clean, exe, update, cache, test, lint and shake, and
      restarting the Lean server after dependency or configuration
      changes.
@@ -824,17 +832,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration24553
-Node: Installation28611
-Node: Development29670
-Node: Changelog31350
-Node: Version 090 (unreleased)31846
-Node: Version 082 from 2026-02-2239788
-Node: Version 080 from 2026-12-1640181
-Node: Version 070 from 2025-12-1540826
-Node: Version 062 from 2025-11-3041425
-Node: Version 060 from 2025-11-3041778
-Node: License and Credits42876
+Node: Configuration24674
+Node: Installation28732
+Node: Development29791
+Node: Changelog31471
+Node: Version 090 (unreleased)31967
+Node: Version 082 from 2026-02-2240510
+Node: Version 080 from 2026-12-1640903
+Node: Version 070 from 2025-12-1541548
+Node: Version 062 from 2025-11-3042147
+Node: Version 060 from 2025-11-3042500
+Node: License and Credits43598
 
 End Tag Table
 

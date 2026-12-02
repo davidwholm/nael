@@ -129,11 +129,11 @@ Infoview:
 @item
 @samp{C-c C-i} (@code{nael-infoview}) toggles a side window that follows point.  It shows the tactic state with all goals and their case names@comma{} the expected type@comma{} the messages at point@comma{} and all messages of the file.  The section of all messages starts folded@comma{} as in VS Code@comma{} its heading counting them@comma{} e.g. @samp{All messages (1 error@comma{} 2 warnings)}; @samp{TAB} on the heading unfolds it@comma{} and it stays unfolded.  Its messages are sorted with the nearest to point first@comma{} like VS Code; see @code{nael-infoview-message-order}.
 @item
-In the infoview@comma{} @samp{n} and @samp{p} move between sections@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{P} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
+In the infoview@comma{} @samp{n} and @samp{p} step through the proof like @samp{C-c C-n} (@samp{<} and @samp{>} go to its start and end)@comma{} @samp{M-n} and @samp{M-p} move between sections@comma{} @samp{TAB} folds a section@comma{} @samp{RET} visits the message at point@comma{} @samp{P} (@code{nael-infoview-pin}) pins the view to the current position while you edit elsewhere@comma{} @samp{g} refreshes@comma{} and @samp{q} closes it.
 @item
 Case skeletons: with point on a tactic that splits the goal@comma{} such as @samp{split}@comma{} @samp{cases h}@comma{} @samp{induction n} or @samp{constructor}@comma{} @samp{C-c C-g c} (@code{nael-insert-case-skeleton}) inserts a case for each goal it leaves@comma{} below the line: @samp{next b n h => sorry} naming the hypotheses that the tactic introduced as inaccessible (@samp{b✝ n✝ heq✝})@comma{} or @samp{· sorry} if there are none.  This is the closest Lean comes to a case split.
 @item
-You need not leave the Lean buffer for these: @samp{C-c C-g} followed by the infoview's key runs its goal commands from there@comma{} showing the infoview if it is hidden.  @samp{C-c C-g l} / @samp{r} / @samp{h} go through the goal history (after @samp{C-c C-g l}@comma{} plain @samp{l} and @samp{r} go on)@comma{} @samp{C-c C-g g} returns to the live state@comma{} @samp{C-c C-g n} / @samp{p} / @samp{<} / @samp{>} step through the proof (forward@comma{} back@comma{} to its start or end; plain @samp{n}@comma{} @samp{p}@comma{} @samp{<} and @samp{>} go on)@comma{} @samp{C-c C-g P} pins@comma{} @samp{C-c C-g o} opens the documentation of the sub-term selected in the infoview (or else of the declaration at point@comma{} like @samp{C-c C-f})@comma{} @samp{C-c C-g s} searches Loogle for that sub-term (or else as @samp{C-c C-l} does)@comma{} @samp{C-c C-g c} inserts a case skeleton (see below)@comma{} and @samp{C-c C-g f i} etc. toggle the hypothesis filters.
+You need not leave the Lean buffer for these: @samp{C-c C-g} followed by the infoview's key runs its goal commands from there@comma{} showing the infoview if it is hidden.  @samp{C-c C-g l} / @samp{r} / @samp{h} go through the goal history (after @samp{C-c C-g l}@comma{} plain @samp{l} and @samp{r} go on)@comma{} @samp{C-c C-g g} returns to the live state@comma{} @samp{C-c C-g n} / @samp{p} / @samp{<} / @samp{>} step through the proof (forward@comma{} back@comma{} to its start or end; plain @samp{n}@comma{} @samp{p}@comma{} @samp{<} and @samp{>} go on)@comma{} @samp{C-c C-g P} pins@comma{} @samp{C-c C-g o} opens the documentation of the sub-term selected in the infoview (or else of the declaration at point@comma{} like @samp{C-c C-o})@comma{} @samp{C-c C-g s} searches Loogle for that sub-term (or else as @samp{C-c C-l} does)@comma{} @samp{C-c C-g c} inserts a case skeleton (see below)@comma{} and @samp{C-c C-g f i} etc. toggle the hypothesis filters.
 @item
 In the infoview@comma{} resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 @item
@@ -154,7 +154,7 @@ Documentation:
 
 @itemize
 @item
-@samp{C-c C-f} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  On a tactic such as @samp{simp} or @samp{rfl}@comma{} it opens the tactic's entry on the documentation's page of tactics@comma{} which it fetches once per session to know the tactics.  @samp{C-u C-c C-f} reads the name of a declaration@comma{} found with Loogle@comma{} or of a tactic.
+@samp{C-c C-o} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  On a tactic such as @samp{simp} or @samp{rfl}@comma{} it opens the tactic's entry on the documentation's page of tactics@comma{} which it fetches once per session to know the tactics.  @samp{C-u C-c C-o} reads the name of a declaration@comma{} found with Loogle@comma{} or of a tactic.
 @end itemize
 
 Uses and dependencies:
@@ -179,7 +179,7 @@ Stepping through proofs:
 
 @itemize
 @item
-@samp{C-c C-n} (@code{nael-step-forward}) moves point to the end of the next tactic@comma{} so the infoview shows the goals after it: what it changed@comma{} which goals are new and how many it solved.  Then @samp{n} and @samp{p} step on forward and backward@comma{} and @samp{<} and @samp{>} go to the start and end of the proof@comma{} until you type another key.  @samp{C-c C-S-n} (@code{nael-step-backward}) starts backward.
+@samp{C-c C-n} (@code{nael-step-forward}) moves point to the end of the next tactic@comma{} so the infoview shows the goals after it: what it changed@comma{} which goals are new and how many it solved.  Then @samp{n} and @samp{p} step on forward and backward@comma{} and @samp{<} and @samp{>} go to the start and end of the proof@comma{} until you type another key.  @samp{C-c C-g p} (@code{nael-step-backward}) starts backward.
 @item
 The first step of each proof is the end of its @samp{by}@comma{} which shows the goal to prove.  Stepping continues into the next or previous proof.
 @item
@@ -209,7 +209,7 @@ Tactics such as @samp{exact?}@comma{} @samp{apply?}@comma{} @samp{simp?} and @sa
 @item
 In the infoview@comma{} @samp{RET} or a click on @samp{[apply]} applies that suggestion.
 @item
-@samp{M-x nael-apply-all-suggestions} applies every single-choice suggestion in the buffer at once@comma{} e.g. turning all @samp{simp?} into @samp{simp only [...]}@comma{} as one undoable change.
+@samp{C-u C-c C-s} (@code{nael-apply-all-suggestions}) applies every single-choice suggestion in the buffer at once@comma{} e.g. turning all @samp{simp?} into @samp{simp only [...]}@comma{} as one undoable change.
 @end itemize
 
 Imports:
@@ -242,11 +242,11 @@ Searching theorems (via @uref{https://loogle.lean-lang.org, Loogle}):
 @item
 @samp{C-c C-l} (@code{nael-loogle}) searches Lean's libraries and Mathlib.  Queries can be a name (@samp{Real.sin})@comma{} part of a name in quotes (@samp{"comm"})@comma{} a pattern in the type (@samp{_ * (_ + _)})@comma{} a conclusion (@samp{|- _ < _})@comma{} or several of these separated by commas.  Results appear in the @samp{*Loogle*} buffer: @samp{RET} inserts the name where you searched@comma{} @samp{o} opens its documentation@comma{} @samp{w} copies it@comma{} @samp{n} / @samp{p} move between results@comma{} and @samp{s} searches again.
 @item
-@samp{C-c C-S-l} (@code{nael-loogle-insert}) offers the results for completion@comma{} annotated with their types@comma{} and inserts the chosen name where you started the search.
+@samp{C-u C-c C-l} (@code{nael-loogle-insert}) offers the results for completion@comma{} annotated with their types@comma{} and inserts the chosen name where you started the search.
 @item
 In the infoview@comma{} @samp{s} searches Loogle@comma{} by default for the selected sub-term.
 @item
-In the infoview@comma{} @samp{o} (@code{nael-infoview-browse-docs}) opens the online documentation of the selected sub-term's head constant@comma{} like @samp{C-c C-f} does in Lean buffers.  For an operator such as @samp{+} on a concrete type@comma{} that is its instance@comma{} e.g. @samp{instAddNat}@comma{} which is also where @samp{.} goes.
+In the infoview@comma{} @samp{o} (@code{nael-infoview-browse-docs}) opens the online documentation of the selected sub-term's head constant@comma{} like @samp{C-c C-o} does in Lean buffers.  For an operator such as @samp{+} on a concrete type@comma{} that is its instance@comma{} e.g. @samp{instAddNat}@comma{} which is also where @samp{.} goes.
 @item
 Loogle is a web service@comma{} so your query is sent to @samp{loogle.lean-lang.org}.  It searches the current Mathlib@comma{} which may be newer than your project's.
 @end itemize
@@ -259,7 +259,7 @@ Type @samp{\} followed by an abbreviation@comma{} e.g. @samp{\a} for α@comma{} 
 @item
 @samp{C-c C-k} (@code{nael-describe-input-at-point}) tells how to type the character at point.
 @item
-@samp{M-x nael-input-insert} searches all symbols with completion.
+@samp{C-u C-c C-k} (@code{nael-input-insert}) searches all symbols with completion and inserts one.
 @item
 When the input method is off@comma{} @code{nael-input-capf} completes @samp{\}-abbreviations at point@comma{} e.g. with Corfu.
 @end itemize
@@ -272,11 +272,9 @@ Build:
 @item
 @samp{C-c C-x} (@code{nael-compile-file}) elaborates the current file with @samp{lake env lean}@comma{} which also prints the output of @samp{#eval} and friends.
 @item
-@samp{C-c C-b} (@code{nael-lake-build}) runs @samp{lake build} in the project root.
+@samp{C-c C-c} (@code{nael-lake-build}) runs @samp{lake build} in the project root.  For another build command@comma{} use @samp{M-x project-compile}.
 @item
-@samp{C-c C-c} (@code{project-compile}) prompts for a build command@comma{} defaulting to @samp{lake build}.
-@item
-@samp{C-c C-o} (@code{nael-lake}) opens a menu of Lake commands: build@comma{} build a target@comma{} elaborate this file@comma{} clean@comma{} run an executable (with input)@comma{} update the dependencies (@samp{C-u} for one)@comma{} get Mathlib's build cache@comma{} test@comma{} lint@comma{} find unused imports (@samp{lake shake})@comma{} and restart the Lean server or file.  Each also works with @samp{M-x}@comma{} e.g. @code{nael-lake-update}.
+@samp{C-c C-b} (@code{nael-lake}) opens a menu of Lake commands: build@comma{} build a target@comma{} elaborate this file@comma{} clean@comma{} run an executable (with input)@comma{} update the dependencies (@samp{C-u} for one)@comma{} get Mathlib's build cache@comma{} test@comma{} lint@comma{} find unused imports (@samp{lake shake})@comma{} and restart the Lean server or file.  Each also works with @samp{M-x}@comma{} e.g. @code{nael-lake-update}.
 @item
 After @samp{lake update} or the cache download succeeds@comma{} and when you save @samp{lakefile.lean}@comma{} @samp{lakefile.toml}@comma{} @samp{lean-toolchain} or @samp{lake-manifest.json}@comma{} Nael offers to restart the Lean server@comma{} which otherwise keeps using the old configuration; see @code{nael-lake-restart-on-config-change}.  For packages with Lake's own cache@comma{} set @code{nael-lake-cache-command} to @samp{"cache get"}.
 @item
@@ -444,7 +442,7 @@ Add the infoview (@samp{nael-infoview.el}): a window following point with all go
 @item
 Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol like VS Code: types and documentation of sub-terms through ElDoc@comma{} selecting enclosing terms@comma{} visiting definitions@comma{} and goal diffs that highlight what each tactic changes.  The RPC session is kept alive and reconnected after the server restarts the file.
 @item
-In the infoview@comma{} @samp{p} moves to the previous section@comma{} like @samp{n} to the next; pinning moves to @samp{P}.
+In the infoview@comma{} @samp{p} moves to the previous section@comma{} like @samp{n} to the next; pinning moves to @samp{P}.  (Later@comma{} @samp{n} and @samp{p} step through the proof@comma{} and @samp{M-n} and @samp{M-p} move between sections.)
 @item
 Indentation: after a blank line@comma{} a new line starts at the top level instead of continuing the declaration above; below a comment@comma{} it aligns with the comment.
 @item
@@ -470,7 +468,9 @@ Make the infoview's “All messages” interactive like the messages at point: t
 @item
 Bind the call hierarchy to @samp{C-c C-j} and label the unnamed uses that Lean reports with their source line.
 @item
-Add @code{nael-browse-docs} (@samp{C-c C-f}): the Mathlib documentation of the declaration or tactic at point@comma{} of an import@comma{} or of a declaration named and found with Loogle.
+Add @code{nael-browse-docs} (@samp{C-c C-o}): the Mathlib documentation of the declaration or tactic at point@comma{} of an import@comma{} or of a declaration named and found with Loogle.
+@item
+Keys: @samp{C-c C-c} builds@comma{} @samp{C-c C-b} opens the Lake menu@comma{} @samp{C-c C-o} opens documentation (like @samp{o} in the infoview and Loogle buffers)@comma{} and @samp{C-u} gives the by-name or whole-buffer variant: @samp{C-u C-c C-l} inserts from Loogle@comma{} @samp{C-u C-c C-s} applies all suggestions@comma{} @samp{C-u C-c C-k} inserts a symbol by name.  The shifted @samp{C-c C-S-n} and @samp{C-c C-S-l} are gone; @samp{n} and @samp{p} step through the proof in the infoview too.
 @item
 Commands that ask the server or Loogle (suggestions@comma{} @samp{#guard_msgs}@comma{} imports@comma{} documentation@comma{} @code{nael-loogle-insert}) no longer make Emacs wait: they finish when the answers arrive@comma{} and their prompts can be quit with @samp{C-g}.
 @item
@@ -492,7 +492,7 @@ Add hypothesis filters to the infoview: hide instances@comma{} types@comma{} ina
 @item
 Support @samp{#guard_msgs}: a coloured diff in the infoview@comma{} @samp{C-c C-s} to update one doc comment and @code{nael-update-all-guard-msgs} to update all.
 @item
-Add Lake commands (@samp{nael-lake.el}): a menu on @samp{C-c C-o} with build@comma{} target@comma{} clean@comma{} exe@comma{} update@comma{} cache@comma{} test@comma{} lint and shake@comma{} and restarting the Lean server after dependency or configuration changes.
+Add Lake commands (@samp{nael-lake.el}): a menu on @samp{C-c C-b} with build@comma{} target@comma{} clean@comma{} exe@comma{} update@comma{} cache@comma{} test@comma{} lint and shake@comma{} and restarting the Lean server after dependency or configuration changes.
 @item
 Link the errors@comma{} warnings and infos of @samp{lake build} and @samp{lean} in compilation buffers to their exact position@comma{} with their severity.
 @item
