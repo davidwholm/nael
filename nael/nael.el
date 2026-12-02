@@ -1090,7 +1090,8 @@ This rebuilds and reloads the file's imports.  Requires Eglot."
                    nael-infoview-pin nael-infoview-toggle-instances
                    nael-infoview-toggle-types nael-infoview-toggle-inaccessible
                    nael-infoview-toggle-let-values nael-infoview-clear-filters
-                   nael-infoview-browse-docs nael-infoview-loogle))
+                   nael-infoview-browse-docs nael-infoview-loogle
+                   nael-insert-case-skeleton))
   (autoload command "nael-infoview" nil t))
 
 (defvar-keymap nael-goals-map
@@ -1107,6 +1108,7 @@ They show the infoview if it is hidden."
   "P" #'nael-infoview-pin
   "o" #'nael-infoview-browse-docs
   "s" #'nael-infoview-loogle
+  "c" #'nael-insert-case-skeleton
   "f i" #'nael-infoview-toggle-instances
   "f t" #'nael-infoview-toggle-types
   "f a" #'nael-infoview-toggle-inaccessible

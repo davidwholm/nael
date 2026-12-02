@@ -1579,6 +1579,7 @@ def after := 1
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)
   (should (eq (keymap-lookup nael-mode-map "C-c C-g s") #'nael-infoview-loogle))
+  (should (eq (keymap-lookup nael-mode-map "C-c C-g c") #'nael-insert-case-skeleton))
   (nael-test-with-buffer "#check Nat.add_comm\n"
     (let (prompts)
       (cl-letf (((symbol-function 'nael-loogle) #'ignore)
@@ -1595,6 +1596,25 @@ def after := 1
           (call-interactively #'nael-infoview-loogle)))
       (should (equal (nreverse prompts)
                      '("Loogle (default a + b): " "Loogle (source)"))))))
+
+(ert-deftest nael-test-case-skeleton ()
+  (require 'nael-infoview)
+  (let* ((hyp (lambda (names ids) (list :names (vconcat names) :fvarIds (vconcat ids))))
+         (before (vector (list :hyps (vector (funcall hyp '("inst✝") '("i"))
+                                             (funcall hyp '("a") '("a"))
+                                             (funcall hyp '("ih") '("ih"))))))
+         (after (vector
+                 (list :hyps (vector (funcall hyp '("inst✝") '("i"))
+                                     (funcall hyp '("a") '("a"))
+                                     (funcall hyp '("ih") '("ih"))
+                                     (funcall hyp '("x✝" "b✝" "a✝") '("x" "b" "a2"))
+                                     (funcall hyp '("heq✝") '("h"))))
+                 (list :hyps (vector (funcall hyp '("inst✝") '("i"))
+                                     (funcall hyp '("a") '("a")))))))
+    ;; New inaccessible names are named, avoiding clashes with `a';
+    ;; `inst✝', which was there before, is not.
+    (should (equal (nael-infoview--case-skeleton before after 2)
+                   "  next x b a' h =>\n    sorry\n  · sorry"))))
 
 (ert-deftest nael-test-history-from-source ()
   (skip-unless (require 'eglot nil t))

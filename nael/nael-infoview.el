@@ -1011,9 +1011,10 @@ least `nael-infoview-history-min-time' seconds."
                          :code code :decl decl :tick tick
                          :time (current-time))))))))
 
-(defun nael-infoview--history-label (state)
-  "Return a short description of the goal STATE."
-  (format "%-40s  %s  %s:%d  %s"
+(defun nael-infoview--history-label (state &optional aligned)
+  "Return a short description of the goal STATE.
+If ALIGNED, pad its source line, to align the labels of a list."
+  (format (if aligned "%-40s  %s  %s:%d  %s" "%s  %s  %s:%d  %s")
           (truncate-string-to-width (or (plist-get state :code) "") 40 nil nil "…")
           (pcase (plist-get state :count)
             ('nil "expected type")
@@ -1151,7 +1152,7 @@ Forward from the newest state is the live state."
   (let* ((table (cl-loop for state in nael-infoview--history
                          for i from 0
                          collect (cons (format "%2d  %s" (1+ i)
-                                               (nael-infoview--history-label state))
+                                               (nael-infoview--history-label state t))
                                        i)))
          (choice (completing-read
                   "Goal state: "
@@ -1161,6 +1162,97 @@ Forward from the newest state is the live state."
                       (complete-with-action action table string pred)))
                   nil t)))
     (nael-infoview--show-history (cdr (assoc choice table)))))
+
+;;;; Case skeletons:
+
+(defun nael-infoview--hyp-pairs (goal)
+  "Return the hypotheses of the interactive GOAL as (NAME . FVAR-ID) pairs."
+  (cl-loop for hyp across (or (plist-get goal :hyps) [])
+           append (cl-mapcar #'cons
+                             (append (plist-get hyp :names) nil)
+                             (append (plist-get hyp :fvarIds) nil))))
+
+(defun nael-infoview--case-names (goal old)
+  "Return names for the new inaccessible hypotheses of GOAL.
+OLD is the list of the fvar ids of the goals before the tactic.  The
+names are for `next', which names the last inaccessible hypotheses: those
+from the first new one on, e.g. (\"b\" \"n\" \"h\") for b✝ n✝ heq✝."
+  (let* ((inaccessible (seq-filter (lambda (pair) (string-search "✝" (car pair)))
+                                   (nael-infoview--hyp-pairs goal)))
+         (new (seq-drop-while (lambda (pair) (member (cdr pair) old))
+                              inaccessible))
+         (accessible (seq-remove (lambda (name) (string-search "✝" name))
+                                 (mapcar #'car (nael-infoview--hyp-pairs goal))))
+         names)
+    (dolist (pair new)
+      (let* ((base (replace-regexp-in-string "✝.*\\'" "" (car pair)))
+             (base (if (equal base "heq") "h" base))
+             (name base))
+        (while (or (member name names) (member name accessible))
+          (setq name (concat name "'")))
+        (push name names)))
+    (nreverse names)))
+
+(defun nael-infoview--case-skeleton (before after indent)
+  "Return the case skeleton for the goals AFTER a tactic, as a string.
+BEFORE are the goals before it.  Each case starts at column INDENT."
+  (let ((old (cl-loop for goal across before
+                      append (mapcar #'cdr (nael-infoview--hyp-pairs goal))))
+        (prefix (make-string indent ?\s)))
+    (mapconcat
+     (lambda (goal)
+       (let ((names (nael-infoview--case-names goal old)))
+         (if names
+             (concat prefix "next " (string-join names " ") " =>\n"
+                     prefix "  sorry")
+           (concat prefix "· sorry"))))
+     after "\n")))
+
+;;;###autoload
+(defun nael-insert-case-skeleton ()
+  "Insert a case for each goal that the tactic on this line leaves.
+For example, after `split', `cases h' or `induction n', insert
+\"next b n h => sorry\" for each goal, naming the hypotheses that the
+tactic introduced as inaccessible (b✝ n✝ heq✝), or \"· sorry\" if it
+introduced none.  The cases go below the line, at its indentation."
+  (interactive)
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p)
+               (nael-rpc--live-p))
+    (user-error "Case skeletons need interactive goals; start Eglot with M-x eglot"))
+  (let* ((buffer (current-buffer))
+         (tick (buffer-chars-modified-tick))
+         (before-pos (save-excursion (back-to-indentation) (point)))
+         (after-pos (line-end-position))
+         (end (copy-marker after-pos))
+         (indent (current-indentation))
+         (results (list nil nil))
+         (pending 2)
+         (finish
+          (lambda ()
+            (when (and (zerop (cl-decf pending)) (buffer-live-p buffer))
+              (with-current-buffer buffer
+                (let ((before (plist-get (nth 0 results) :goals))
+                      (after (plist-get (nth 1 results) :goals)))
+                  (dolist (r results)
+                    (nael-rpc-release buffer (nael-rpc-collect-refs r)))
+                  (cond
+                   ((/= tick (buffer-chars-modified-tick))
+                    (message "The buffer changed; no cases inserted"))
+                   ((seq-empty-p after)
+                    (message "The tactic on this line leaves no goals"))
+                   (t
+                    (save-excursion
+                      (goto-char end)
+                      (insert "\n" (nael-infoview--case-skeleton
+                                    (or before []) after indent)))
+                    (message "Inserted %d case%s" (length after)
+                             (if (= (length after) 1) "" "s"))))
+                  (set-marker end nil)))))))
+    (dolist (spec (list (cons 0 before-pos) (cons 1 after-pos)))
+      (let ((index (car spec)))
+        (nael-rpc-call buffer (cdr spec) "Lean.Widget.getInteractiveGoals" nil
+                       (lambda (r) (setf (nth index results) r) (funcall finish))
+                       finish)))))
 
 ;;;; Refreshing:
 
