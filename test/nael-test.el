@@ -1361,6 +1361,23 @@ theorem short : 1 + 1 = 2 := by decide
                        (buffer-substring-no-properties (line-beginning-position) p)))))
           positions))
 
+(ert-deftest nael-test-infoview-side ()
+  "The infoview goes on the right of wide frames and below on narrow ones."
+  (require 'nael-infoview)
+  (cl-letf (((symbol-function 'frame-width) (lambda (&optional _) 200)))
+    (should (eq (nael-infoview--side) 'right)))
+  (cl-letf (((symbol-function 'frame-width) (lambda (&optional _) 120)))
+    (should (eq (nael-infoview--side) 'bottom))
+    (let ((nael-infoview-side 'left))
+      (should (eq (nael-infoview--side) 'left))))
+  (let ((buffer (get-buffer-create " *nael-test-side*"))
+        (nael-infoview-side 'bottom))
+    (unwind-protect
+        (let ((window (display-buffer buffer nael-infoview-display-action)))
+          (should (eq (window-parameter window 'window-side) 'bottom))
+          (delete-window window))
+      (kill-buffer buffer))))
+
 (ert-deftest nael-test-keybindings ()
   "The keys of Lean buffers and of the infoview, and prefix arguments."
   (require 'nael-infoview)

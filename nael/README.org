@@ -162,7 +162,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 - ~nael-eglot-eldoc-goals~: when ElDoc shows the goals and the expected type: ~unless-infoview~ (the default) only while the infoview is not displayed, ~t~ always, ~nil~ never.
 - ~nael-infoview-fold-all-messages~: whether the infoview's section of all messages starts folded (default ~t~).
 - ~nael-infoview-message-order~: ~proximity~ (default) puts the messages nearest to point first in “All messages”, ~location~ sorts them by position.
-- ~nael-infoview-display-action~: where the infoview window appears (a side window on the right by default).
+- ~nael-infoview-side~: where the infoview appears.  By default it is a side window on the right when the frame leaves ~nael-infoview-min-code-width~ (100) columns of code beside it, and across the bottom otherwise; ~nael-infoview-size~ is its width or height.  ~nael-infoview-display-action~ replaces this placement altogether.
 - ~nael-eglot-interactive-messages~: whether the server sends interactive messages with expandable traces (default ~t~; takes effect when the server starts).
 - ~nael-infoview-hide-instances~, ~nael-infoview-hide-types~, ~nael-infoview-hide-inaccessible~ and ~nael-infoview-hide-let-values~: the initial state of the hypothesis filters (all ~nil~).
 - ~nael-infoview-interactive~: whether goals are interactive (default ~t~), and ~nael-infoview-goal-diffs~: whether to highlight goal diffs (default ~t~).  The faces ~nael-rpc-diff-inserted~ and ~nael-rpc-diff-removed~ style the diffs.

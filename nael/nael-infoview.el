@@ -62,14 +62,52 @@
   :type 'number
   :group 'nael-infoview)
 
+(defcustom nael-infoview-side 'auto
+  "Side of the frame where the infoview appears.
+The symbol `auto' means on the right when the frame is wide enough to
+leave `nael-infoview-min-code-width' columns of code beside it, and at
+the bottom otherwise."
+  :type '(choice (const :tag "Right if the frame is wide, else bottom" auto)
+                 (const right) (const bottom) (const left) (const top))
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-min-code-width 100
+  "Columns of code to keep beside the infoview when it is on the right.
+Used when `nael-infoview-side' is `auto'.  Mathlib's lines are at most
+100 columns."
+  :type 'natnum
+  :group 'nael-infoview)
+
+(defcustom nael-infoview-size 0.4
+  "Width or height of the infoview, as a fraction of the frame."
+  :type 'number
+  :group 'nael-infoview)
+
 (defcustom nael-infoview-display-action
-  '((display-buffer-reuse-window display-buffer-in-side-window)
-    (side . right)
-    (window-width . 0.4)
-    (slot . 0))
-  "Action for `display-buffer' when showing the infoview."
+  '((display-buffer-reuse-window nael-infoview-display-in-side-window))
+  "Action for `display-buffer' when showing the infoview.
+The default shows it in a side window placed by `nael-infoview-side'."
   :type 'sexp
   :group 'nael-infoview)
+
+(defun nael-infoview--side (&optional frame)
+  "Return the side of FRAME where the infoview goes."
+  (if (eq nael-infoview-side 'auto)
+      (if (>= (* (frame-width frame) (- 1 nael-infoview-size))
+              nael-infoview-min-code-width)
+          'right
+        'bottom)
+    nael-infoview-side))
+
+(defun nael-infoview-display-in-side-window (buffer alist)
+  "Display BUFFER in a side window on the side of `nael-infoview-side'.
+Its size is `nael-infoview-size'.  ALIST is passed on to
+`display-buffer-in-side-window', where it can override these."
+  (let* ((side (nael-infoview--side))
+         (size (if (memq side '(left right)) 'window-width 'window-height)))
+    (display-buffer-in-side-window
+     buffer (append alist `((side . ,side) (slot . 0)
+                            (,size . ,nael-infoview-size))))))
 
 (defcustom nael-infoview-interactive t
   "Whether the infoview shows interactive goals.
