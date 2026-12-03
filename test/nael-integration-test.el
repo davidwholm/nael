@@ -315,7 +315,15 @@ Return the infoview buffer."
         ;; The goal is interactive.
         (goto-char (point-min))
         (search-forward "(a + b)")
-        (should (nael-rpc-subexprs-at (- (point) 3)))))))
+        (should (nael-rpc-subexprs-at (- (point) 3)))))
+    ;; `sorry' closes the goal too, but it admits it.
+    (let ((infoview (nael-integration--infoview-at
+                     (nael-integration--pos "  sorry" 2)
+                     "⊢ 1 + 1 = 2")))
+      (with-current-buffer infoview
+        (let ((text (buffer-string)))
+          (should (string-search "admitted with sorry" text))
+          (should-not (string-search "solved by this tactic" text)))))))
 
 (ert-deftest nael-integration-subexpr-type ()
   (nael-integration--buffer)

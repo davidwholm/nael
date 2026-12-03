@@ -2250,6 +2250,14 @@ def after := 1
     (nael-eglot--use-own-flymake-eldoc nil)
     (should (equal eldoc-documentation-functions '(flymake-eldoc-function t)))))
 
+(ert-deftest nael-test-infoview-admits ()
+  "Lines with `sorry' or `admit' admit goals; comments do not count."
+  (require 'nael-infoview)
+  (nael-test-with-buffer "  case left => sorry\n  exact h -- sorry\n  admit\n"
+    (should (nael-infoview--admits-p (current-buffer) 3))
+    (should-not (nael-infoview--admits-p (current-buffer) 25))
+    (should (nael-infoview--admits-p (current-buffer) (- (point-max) 2)))))
+
 (ert-deftest nael-test-unsolved-goals-mark ()
   "The mark falls back to a glyph the font has."
   (skip-unless (require 'eglot nil t))

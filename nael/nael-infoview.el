@@ -279,6 +279,31 @@ A plist like the states of `nael-infoview--history', or nil.")
 (defvar nael-infoview--solved 0
   "Number of goals that the tactic line before point solved.")
 
+(defvar nael-infoview--admitted nil
+  "Whether the tactic line at point closes goals with `sorry' or `admit'.")
+
+(defun nael-infoview--admits-p (buffer pos)
+  "Return non-nil if the line at POS in BUFFER uses `sorry' or `admit'.
+Goals that such a line closes are admitted, not solved."
+  (with-current-buffer buffer
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char pos)
+        (let ((end (line-end-position)) found)
+          (goto-char (line-beginning-position))
+          (while (and (not found)
+                      (re-search-forward "\\_<\\(?:sorry\\|admit\\)\\_>" end t))
+            (unless (nth 8 (syntax-ppss))
+              (setq found t)))
+          found)))))
+
+(defun nael-infoview--closed-label ()
+  "Return the label of a goal that the tactic at point closes."
+  (if nael-infoview--admitted
+      (propertize "  admitted with sorry" 'face 'warning)
+    (propertize "  solved by this tactic" 'face 'nael-rpc-diff-removed)))
+
 (defvar nael-infoview--trace-states (make-hash-table :test #'equal)
   "Whether traces are expanded, by message position and path in the trace.")
 
@@ -395,10 +420,16 @@ COUNT is a number or a string describing the items."
 (defun nael-infoview--insert-solved ()
   "Insert how many goals the tactic line before point solved, if any."
   (when (> nael-infoview--solved 0)
-    (insert "  " (propertize (format "✓ %d goal%s solved by this line"
-                                     nael-infoview--solved
-                                     (if (= nael-infoview--solved 1) "" "s"))
-                             'face 'success)
+    (insert "  "
+            (if nael-infoview--admitted
+                (propertize (format "%d goal%s admitted with sorry by this line"
+                                    nael-infoview--solved
+                                    (if (= nael-infoview--solved 1) "" "s"))
+                            'face 'warning)
+              (propertize (format "✓ %d goal%s solved by this line"
+                                  nael-infoview--solved
+                                  (if (= nael-infoview--solved 1) "" "s"))
+                          'face 'success))
             "\n")))
 
 (defun nael-infoview--insert-goals (goals)
@@ -533,16 +564,14 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
               (status (pcase (plist-get goal :nael-change)
                         ('new (propertize "  new" 'face 'nael-rpc-diff-inserted))
                         ('none "")
-                        ('solved (propertize "  solved by this tactic"
-                                             'face 'nael-rpc-diff-removed))
+                        ('solved (nael-infoview--closed-label))
                         (`(split . ,k)
                          (propertize (format "  split into %d goals" k)
                                      'face 'nael-rpc-diff-removed))
                         (_ (cond ((eq (plist-get goal :isInserted) t)
                                   (propertize "  new" 'face 'nael-rpc-diff-inserted))
                                  ((eq (plist-get goal :isRemoved) t)
-                                  (propertize "  solved by this tactic"
-                                              'face 'nael-rpc-diff-removed))
+                                  (nael-infoview--closed-label))
                                  (t "")))))
               (hidden (cdr (nael-infoview--filter-hyps (plist-get goal :hyps)))))
           (unless (zerop hidden)
@@ -1360,7 +1389,8 @@ introduced none.  The cases go below the line, at its indentation."
 (defun nael-infoview--fetch-plain (buffer pos callback)
   "Request the plain goals at POS in BUFFER.
 Call CALLBACK with the goals and the expected type."
-  (setq nael-infoview--solved 0)
+  (setq nael-infoview--solved 0
+        nael-infoview--admitted nil)
   (let ((pending 2) goals term-goal)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
@@ -1396,9 +1426,13 @@ the plain goals and messages."
                       (nael-infoview--mark-goal-changes
                        buffer pos goals
                        (lambda (goals solved)
-                         (setq nael-infoview--solved solved)
+                         (setq nael-infoview--solved solved
+                               nael-infoview--admitted
+                               (nael-infoview--admits-p buffer pos))
                          (funcall callback goals term-goal messages all))))
-                     (t (setq nael-infoview--solved 0)
+                     (t (setq nael-infoview--solved 0
+                              nael-infoview--admitted
+                              (nael-infoview--admits-p buffer pos))
                         (funcall callback goals term-goal messages all))))))
               (fail () (setq failed t)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
