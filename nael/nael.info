@@ -142,7 +142,9 @@ Language server (via Eglot):
    • Like VS Code, a check mark in the fringe marks a finished proof,
      where Lean reports “Goals accomplished”, and 🛠 follows the line
      where an “unsolved goals” error ends (⚒ if your fonts have no
-     emoji).  See ‘nael-eglot-goal-decorations’ and
+     emoji).  While you type, it waits until you pause
+     (‘nael-eglot-unsolved-goals-delay’, 1.5 seconds).  See
+     ‘nael-eglot-goal-decorations’ and
      ‘nael-eglot-unsolved-goals-marks’.
    • When an imported file was changed and saved, or rebuilt, the server
      reports the imports as out of date.  The mode line then shows
@@ -843,17 +845,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration25164
-Node: Installation29474
-Node: Development30533
-Node: Changelog32213
-Node: Version 090 (unreleased)32709
-Node: Version 082 from 2026-02-2241252
-Node: Version 080 from 2026-12-1641645
-Node: Version 070 from 2025-12-1542290
-Node: Version 062 from 2025-11-3042889
-Node: Version 060 from 2025-11-3043242
-Node: License and Credits44340
+Node: Configuration25270
+Node: Installation29580
+Node: Development30639
+Node: Changelog32319
+Node: Version 090 (unreleased)32815
+Node: Version 082 from 2026-02-2241358
+Node: Version 080 from 2026-12-1641751
+Node: Version 070 from 2025-12-1542396
+Node: Version 062 from 2025-11-3042995
+Node: Version 060 from 2025-11-3043348
+Node: License and Credits44446
 
 End Tag Table
 

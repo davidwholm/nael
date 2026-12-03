@@ -2258,6 +2258,43 @@ def after := 1
     (should-not (nael-infoview--admits-p (current-buffer) 25))
     (should (nael-infoview--admits-p (current-buffer) (- (point-max) 2)))))
 
+(ert-deftest nael-test-unsolved-goals-while-typing ()
+  "The unsolved-goals mark hides on edits and returns once typing pauses."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "theorem u : 1 = 2 := by\n  skip\n"
+    (let ((nael-eglot-goal-decorations t)
+          (marks (lambda () (seq-filter (lambda (o) (overlay-get o 'after-string))
+                                        nael-eglot--goal-overlays))))
+      (setq nael-eglot-diagnostics
+            (list (append (list :range '(:start (:line 0 :character 22)
+                                         :end (:line 0 :character 24))
+                                :fullRange '(:start (:line 0 :character 22)
+                                             :end (:line 1 :character 6))
+                                :severity 1 :message "unsolved goals")
+                          '(:leanTags [1]))))
+      (nael-eglot--update-goal-decorations (current-buffer))
+      (should (= (length (funcall marks)) 1))
+      ;; Typing at the end of the line hides the mark...
+      (goto-char (point-max))
+      (backward-char)
+      (insert " ")
+      (should-not (funcall marks))
+      ;; ...and new diagnostics do not bring it back yet.
+      (nael-eglot--update-goal-decorations (current-buffer))
+      (should-not (funcall marks))
+      (should (timerp nael-eglot--goal-decorations-timer))
+      (cancel-timer nael-eglot--goal-decorations-timer)
+      ;; Once the delay is over, it is back, and typed text goes before it.
+      (setq nael-eglot--last-edit (- (float-time) 10))
+      (nael-eglot--update-goal-decorations (current-buffer))
+      (let ((mark (car (funcall marks))))
+        (should mark)
+        (let ((inhibit-modification-hooks t))
+          (goto-char (overlay-start mark))
+          (insert "x"))
+        (should (= (overlay-start mark) (point)))))))
+
 (ert-deftest nael-test-infoview-status-label ()
   "Goal labels are tags whose highlight leaves out the space before them."
   (require 'nael-infoview)

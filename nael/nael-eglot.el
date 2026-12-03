@@ -659,6 +659,49 @@ On a text terminal, assume it has."
 (defvar-local nael-eglot--goal-overlays nil
   "Overlays of the goal decorations.")
 
+(defcustom nael-eglot-unsolved-goals-delay 1.5
+  "Seconds of idle time after an edit before unsolved goals are marked.
+While you type, the mark would come and go, and at the end of the line
+being written it would sit next to point."
+  :type 'number
+  :group 'nael-eglot)
+
+(defvar-local nael-eglot--last-edit nil
+  "Time of the last edit, for `nael-eglot-unsolved-goals-delay'.")
+
+(defvar-local nael-eglot--goal-decorations-timer nil
+  "Timer to redraw the goal decorations once editing pauses.")
+
+(defun nael-eglot--goal-decorations-edited (&rest _)
+  "Hide the unsolved-goals marks on an edit, which makes them stale.
+For `after-change-functions'."
+  (setq nael-eglot--last-edit (float-time))
+  (setq nael-eglot--goal-overlays
+        (seq-remove (lambda (ov)
+                      (when (overlay-get ov 'after-string)
+                        (delete-overlay ov)
+                        t))
+                    nael-eglot--goal-overlays)))
+
+(defun nael-eglot--editing-p ()
+  "Return non-nil if the buffer was edited too recently to mark goals.
+Then schedule a redraw for when the delay is over."
+  (let ((wait (and nael-eglot--last-edit
+                   (- (+ nael-eglot--last-edit nael-eglot-unsolved-goals-delay)
+                      (float-time)))))
+    (when (and wait (> wait 0))
+      (when (timerp nael-eglot--goal-decorations-timer)
+        (cancel-timer nael-eglot--goal-decorations-timer))
+      (setq nael-eglot--goal-decorations-timer
+            (run-with-idle-timer
+             (max wait (/ nael-eglot-unsolved-goals-delay 2)) nil
+             (lambda (buffer)
+               (when (buffer-live-p buffer)
+                 (with-local-quit
+                   (nael-eglot--update-goal-decorations buffer))))
+             (current-buffer)))
+      t)))
+
 (defun nael-eglot--tagged-p (diagnostic tag)
   "Return non-nil if DIAGNOSTIC has the Lean TAG.
 TAG is 1 for unsolved goals and 2 for goals accomplished."
@@ -672,6 +715,7 @@ For `nael-eglot-diagnostics-functions'."
       (mapc #'delete-overlay nael-eglot--goal-overlays)
       (setq nael-eglot--goal-overlays nil)
       (when nael-eglot-goal-decorations
+        (add-hook 'after-change-functions #'nael-eglot--goal-decorations-edited nil t)
         (save-restriction
           (widen)
           (dolist (d nael-eglot-diagnostics)
@@ -688,7 +732,8 @@ For `nael-eglot-diagnostics-functions'."
                                                        nael-eglot-goals-accomplished)))
                 (overlay-put ov 'help-echo "Goals accomplished")
                 (push ov nael-eglot--goal-overlays)))
-             ((nael-eglot--tagged-p d 1)
+             ((and (nael-eglot--tagged-p d 1)
+                   (not (nael-eglot--editing-p)))
               (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d t))
                            (eol (save-excursion
                                   (goto-char end)
@@ -697,7 +742,9 @@ For `nael-eglot-diagnostics-functions'."
                                   (when (and (bolp) (> end beg))
                                     (backward-char))
                                   (line-end-position)))
-                     (ov (make-overlay eol eol)))
+                     ;; Text typed at the end of the line goes before
+                     ;; the mark, not between it and the line.
+                     (ov (make-overlay eol eol nil t t)))
                 (overlay-put ov 'after-string
                              (propertize (concat " " (nael-eglot--unsolved-goals-mark))
                                          'face 'nael-eglot-unsolved-goals
