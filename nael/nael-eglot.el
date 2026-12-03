@@ -244,12 +244,17 @@ Ignore it if point moved or the buffer changed since the request."
 
 (defun nael-eglot-unparsed-line-p (&optional pos)
   "Return non-nil if the server reports a parse error on the line of POS.
+Also if it reports one after the line with only whitespace in between.
 POS defaults to point."
   (save-restriction
     (widen)
     (let* ((pos (or pos (point)))
            (bol (save-excursion (goto-char pos) (line-beginning-position)))
-           (eol (save-excursion (goto-char pos) (line-end-position))))
+           ;; At the end of the file, Lean reports a missing term
+           ;; where the next line starts.
+           (eol (save-excursion (goto-char pos) (end-of-line)
+                                (skip-chars-forward " \t\n")
+                                (point))))
       (seq-some (lambda (d)
                   (and (eql (plist-get d :severity) 1)
                        (string-match-p nael-eglot--parse-error-rx

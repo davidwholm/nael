@@ -237,6 +237,14 @@ example (n : Nat) : n + 0 = n := by
     (forward-line 1)
     (end-of-line)
     (should (= (nael-eglot-goal-position) (point)))
+    ;; At the end of the file, the error is where the next line starts.
+    (forward-line -1)
+    (end-of-line)
+    (save-excursion (delete-region (point) (point-max)) (insert "\n"))
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 2 0 0 1 "unexpected end of input")))
+    (should (= (nael-eglot-goal-position) (+ (line-beginning-position) 4)))
+    (forward-line 1)
     (setq nael-eglot-diagnostics
           (list (nael-test--diagnostic 1 10 10 1 "unknown identifier 'x'")))
     (forward-line -1)
