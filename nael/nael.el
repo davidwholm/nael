@@ -523,24 +523,33 @@ goals of its block are not all solved.  Then a new dot below it starts
 a nested block instead of a sibling.  Nael's Eglot support sets it to
 ask the server's diagnostics.")
 
+(defun nael--open-bullet-column ()
+  "Return the column inside the innermost enclosing dot with open goals.
+Walk out from the line above through the dots enclosing it, and ask
+`nael-bullet-open-function' about each.  Return nil if none is open."
+  (when nael-bullet-open-function
+    (save-excursion
+      (let (threshold result)
+        (while (and (not result)
+                    (or (null threshold) (> threshold 0))
+                    (nael--previous-code-line))
+          (let ((indent (current-indentation)))
+            (when (or (null threshold) (< indent threshold))
+              (when (and (nael--bullet-line-p)
+                         (progn (back-to-indentation)
+                                (funcall nael-bullet-open-function (point))))
+                (setq result (+ indent 2)))
+              (setq threshold indent))))
+        result))))
+
 (defun nael--bullet-indentation ()
   "Return the column for a line starting with a focusing dot.
-Align with the previous dot, unless the server reports that its goals
-are still open: then nest below it."
-  (let ((column (nael--alternative-indentation "·")))
-    (if (and nael-bullet-open-function
-             (save-excursion
-               (let (found)
-                 (while (and (not found)
-                             (nael--previous-code-line)
-                             (>= (current-indentation) column))
-                   (when (and (= (current-indentation) column)
-                              (nael--bullet-line-p))
-                     (back-to-indentation)
-                     (setq found (point))))
-                 (and found (funcall nael-bullet-open-function found)))))
-        (+ column 2)
-      column)))
+Nest inside the innermost enclosing dot whose goals the server reports
+open, as after `· apply And.intro', or when an inner dot's goals are
+solved and the next goal is an outer one.  Otherwise align with the
+previous dot."
+  (or (nael--open-bullet-column)
+      (nael--alternative-indentation "·")))
 
 (defun nael--alternative-indentation (pattern)
   "Return the column for a line starting with PATTERN, `|' or `·'.

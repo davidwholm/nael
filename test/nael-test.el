@@ -183,7 +183,42 @@ example (n : Nat) : n + 0 = n := by
     ;; The first one does not count, even with an error of its own.
     (setq nael-eglot-diagnostics
           (list (nael-test--diagnostic 2 2 12 1 "No goals to be solved")))
-    (should (= (nael-calculate-indentation) 2))))
+    (should (= (nael-calculate-indentation) 2)))
+  ;; Once an inner dot's goals are solved, the next goal is an outer
+  ;; dot's: back out to it.
+  (nael-test-with-buffer "theorem t : r := by
+  · intro h
+    apply Or.elim h
+    · intro hpq
+      apply And.intro
+      · exact And.left hpq
+      · apply Or.inl
+        exact And.right hpq
+        ·"
+    (setq-local nael-bullet-open-function #'nael-eglot-bullet-open-p)
+    (goto-char (point-max))
+    (setq nael-eglot-diagnostics
+          (list (append (nael-test--diagnostic 1 2 11 1 "unsolved goals\ncase right")
+                        '(:leanTags [1]))))
+    (should (= (nael-calculate-indentation) 4))
+    ;; While the server still reports the inner dot open, stay inside it,
+    (setq nael-eglot-diagnostics
+          (list (append (nael-test--diagnostic 6 6 20 1 "unsolved goals")
+                        '(:leanTags [1]))
+                (append (nael-test--diagnostic 1 2 11 1 "unsolved goals")
+                        '(:leanTags [1]))))
+    (should (= (nael-calculate-indentation) 8))
+    (indent-line-to 8)
+    (end-of-line)
+    ;; and move out once it reports it solved.
+    (set-window-buffer (selected-window) (current-buffer))
+    (setq nael-eglot-diagnostics
+          (list (append (nael-test--diagnostic 1 2 11 1 "unsolved goals")
+                        '(:leanTags [1]))))
+    (let ((electric-indent-mode t) (last-command 'self-insert-command))
+      (nael-eglot--reindent-new-bullet (current-buffer)))
+    (should (= (current-indentation) 4))
+    (should (eolp))))
 
 (ert-deftest nael-test-goal-position-unparsed ()
   "On a line that does not parse, goals are asked for at the tactic."

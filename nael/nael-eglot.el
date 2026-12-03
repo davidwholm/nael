@@ -781,6 +781,27 @@ For `nael-bullet-open-function'."
                    (= (car (nael-eglot-diagnostic-region d)) pos)))
             nael-eglot-diagnostics))
 
+(defun nael-eglot--reindent-new-bullet (buffer)
+  "Reindent a bare new dot at point in BUFFER for the latest diagnostics.
+A dot typed before the server caught up with the line above was placed
+by stale diagnostics.  Only a line with nothing but the dot moves, and
+not right after you indented it yourself.  For
+`nael-eglot-diagnostics-functions'."
+  (when (and (buffer-live-p buffer)
+             (eq buffer (window-buffer (selected-window))))
+    (with-current-buffer buffer
+      (when (and (derived-mode-p 'nael-mode)
+                 (bound-and-true-p electric-indent-mode)
+                 (not (memq last-command '(indent-for-tab-command nael-indent-line)))
+                 (save-excursion
+                   (beginning-of-line)
+                   (looking-at-p "[ \t]*·[ \t]*$")))
+        (let ((column (nael-calculate-indentation)))
+          (when (and column (/= column (current-indentation)))
+            (save-excursion (indent-line-to column))))))))
+
+(add-hook 'nael-eglot-diagnostics-functions #'nael-eglot--reindent-new-bullet)
+
 (defun nael-eglot-diagnostic-silent-p (diagnostic)
   "Return non-nil if Lean marked DIAGNOSTIC as not to be displayed inline."
   (eq (plist-get diagnostic :isSilent) t))
