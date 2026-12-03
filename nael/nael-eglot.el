@@ -928,17 +928,60 @@ would take.  Likewise right after a dot it is empty."
   (with-syntax-table (nael-eglot--completion-syntax-table)
     (eglot-completion-at-point)))
 
+(defun nael-eglot--swap-function (hook old new on)
+  "Put NEW in place of OLD in the buffer-local HOOK if ON, else undo it."
+  (let ((from (if on old new))
+        (to (if on new old)))
+    (when (and (local-variable-p hook) (memq from (symbol-value hook)))
+      (set hook (mapcar (lambda (f) (if (eq f from) to f))
+                        (symbol-value hook))))
+    (unless on
+      (remove-hook hook new t))))
+
 (defun nael-eglot--use-own-completion (on)
   "Use `nael-eglot-completion-at-point' instead of Eglot's if ON, else undo it."
-  (let ((from (if on #'eglot-completion-at-point #'nael-eglot-completion-at-point))
-        (to (if on #'nael-eglot-completion-at-point #'eglot-completion-at-point)))
-    (when (memq from completion-at-point-functions)
-      (setq-local completion-at-point-functions
-                  (mapcar (lambda (f) (if (eq f from) to f))
-                          completion-at-point-functions)))
-    (unless on
-      (remove-hook 'completion-at-point-functions
-                   #'nael-eglot-completion-at-point t))))
+  (nael-eglot--swap-function 'completion-at-point-functions
+                             #'eglot-completion-at-point
+                             #'nael-eglot-completion-at-point on))
+
+;;;; ElDoc for diagnostics:
+
+(defun nael-eglot-flymake-eldoc (report-doc &rest _)
+  "Like `flymake-eldoc-function', but echo information messages in full.
+Flymake echoes only the first line of each diagnostic.  That cuts
+short the output of commands such as #print, which is short enough to
+show whole, while errors such as unsolved goals stay on one line;
+the infoview shows them whole.  Call REPORT-DOC with the documentation."
+  (flymake-eldoc-function
+   (lambda (doc &rest plist)
+     (let* ((diags (flymake-diagnostics (point)))
+            (lines (split-string (or (plist-get plist :echo) "") "\n")))
+       (apply report-doc doc
+              (if (/= (length lines) (length diags))
+                  plist
+                (plist-put
+                 plist :echo
+                 (mapconcat
+                  (lambda (pair)
+                    (let ((d (car pair)))
+                      (if (<= (flymake--severity (flymake-diagnostic-type d))
+                              (flymake--severity :note))
+                          (propertize (string-trim
+                                       ;; Without the origin, which
+                                       ;; newer Flymake puts in the text.
+                                       (if (fboundp 'flymake-diagnostic-message)
+                                           (flymake-diagnostic-message d)
+                                         (flymake-diagnostic-text d)))
+                                      'face 'flymake-note-echo)
+                        (cdr pair))))
+                  (cl-mapcar #'cons diags lines)
+                  "\n"))))))))
+
+(defun nael-eglot--use-own-flymake-eldoc (on)
+  "Use `nael-eglot-flymake-eldoc' instead of Flymake's if ON, else undo it."
+  (nael-eglot--swap-function 'eldoc-documentation-functions
+                             #'flymake-eldoc-function
+                             #'nael-eglot-flymake-eldoc on))
 
 ;;;; Configuration:
 
@@ -955,6 +998,7 @@ For `eglot-managed-mode-hook'."
               #'nael-eglot-eldoc-term-goal -80 t)
     (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
     (nael-eglot--use-own-completion t)
+    (nael-eglot--use-own-flymake-eldoc t)
     (when nael-eglot-compact-mode-line
       (nael-eglot--compact-mode-line t))
     (add-hook 'post-command-hook #'nael-eglot--schedule-goals nil t)
@@ -968,6 +1012,7 @@ For `eglot-managed-mode-hook'."
     (nael-eglot--progress-redisplay (current-buffer))
     (kill-local-variable 'mode-line-process)
     (nael-eglot--use-own-completion nil)
+    (nael-eglot--use-own-flymake-eldoc nil)
     (nael-eglot--compact-mode-line nil)
     (remove-hook 'post-command-hook #'nael-eglot--schedule-goals t)
     (setq nael-eglot--goals 'none

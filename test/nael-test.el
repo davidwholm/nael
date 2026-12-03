@@ -2225,6 +2225,31 @@ def after := 1
     (nael-eglot--use-own-completion nil)
     (should (equal completion-at-point-functions '(eglot-completion-at-point t)))))
 
+(ert-deftest nael-test-flymake-eldoc ()
+  "Information messages are echoed whole, errors on one line."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "#print test\n"
+    (let ((note (flymake-make-diagnostic (current-buffer) 1 7 :note
+                                         "theorem test : p :=\nfun hp => hp"))
+          (err (flymake-make-diagnostic (current-buffer) 1 7 :error
+                                        "unsolved goals\np : Prop"))
+          echo)
+      (cl-letf (((symbol-function 'flymake-diagnostics)
+                 (lambda (&rest _) (list note err))))
+        (goto-char 3)
+        (nael-eglot-flymake-eldoc
+         (lambda (_doc &rest plist) (setq echo (plist-get plist :echo))))
+        ;; The error is as Flymake formats it, maybe after its origin.
+        (should (equal (mapcar #'string-trim
+                               (split-string (substring-no-properties echo) "\n"))
+                       '("theorem test : p :=" "fun hp => hp" "unsolved goals")))))
+    (setq-local eldoc-documentation-functions '(flymake-eldoc-function t))
+    (nael-eglot--use-own-flymake-eldoc t)
+    (should (equal eldoc-documentation-functions '(nael-eglot-flymake-eldoc t)))
+    (nael-eglot--use-own-flymake-eldoc nil)
+    (should (equal eldoc-documentation-functions '(flymake-eldoc-function t)))))
+
 (ert-deftest nael-test-unsolved-goals-mark ()
   "The mark falls back to a glyph the font has."
   (skip-unless (require 'eglot nil t))
