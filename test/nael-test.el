@@ -2279,7 +2279,23 @@ def after := 1
         (insert " x")
         (should (= (overlay-start mark) (point)))
         (should (equal (buffer-substring (line-beginning-position) (point))
-                       "  skip x"))))))
+                       "  skip x"))))
+    ;; Two errors ending on the same line, e.g. of a theorem and of an
+    ;; empty case at its end, make one mark.
+    (let ((nael-eglot-goal-decorations t))
+      (setq nael-eglot-diagnostics
+            (mapcar (lambda (start)
+                      (append (list :range `(:start (:line ,start :character 0)
+                                             :end (:line ,start :character 2))
+                                    :fullRange `(:start (:line ,start :character 0)
+                                                 :end (:line 1 :character 6))
+                                    :severity 1 :message "unsolved goals")
+                              '(:leanTags [1])))
+                    '(0 1)))
+      (nael-eglot--update-goal-decorations (current-buffer))
+      (should (= (length (seq-filter (lambda (o) (overlay-get o 'after-string))
+                                     nael-eglot--goal-overlays))
+                 1)))))
 
 (ert-deftest nael-test-infoview-status-label ()
   "Goal labels are tags whose highlight leaves out the space before them."

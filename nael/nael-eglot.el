@@ -674,39 +674,44 @@ For `nael-eglot-diagnostics-functions'."
       (when nael-eglot-goal-decorations
         (save-restriction
           (widen)
-          (dolist (d nael-eglot-diagnostics)
-            (cond
-             ((nael-eglot--tagged-p d 2)
-              (let* ((beg (car (nael-eglot-diagnostic-region d)))
-                     (ov (make-overlay (save-excursion (goto-char beg)
-                                                       (line-beginning-position))
-                                       (save-excursion (goto-char beg)
-                                                       (line-end-position)))))
-                (overlay-put ov 'before-string
-                             (propertize "✓" 'display
-                                         '(left-fringe nael-eglot-goals-accomplished
-                                                       nael-eglot-goals-accomplished)))
-                (overlay-put ov 'help-echo "Goals accomplished")
-                (push ov nael-eglot--goal-overlays)))
-             ((nael-eglot--tagged-p d 1)
-              (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d t))
-                           (eol (save-excursion
-                                  (goto-char end)
-                                  ;; An end at the start of a line is
-                                  ;; exclusive: it ends the line before.
-                                  (when (and (bolp) (> end beg))
-                                    (backward-char))
-                                  (line-end-position)))
-                     ;; Text typed at the end of the line goes before
-                     ;; the mark, not between it and the line.
-                     (ov (make-overlay eol eol nil t t)))
-                ;; With point at the mark, show the cursor before it.
-                (overlay-put ov 'after-string
-                             (concat (propertize " " 'cursor t)
-                                     (propertize (nael-eglot--unsolved-goals-mark)
-                                                 'face 'nael-eglot-unsolved-goals
-                                                 'help-echo "Unsolved goals")))
-                (push ov nael-eglot--goal-overlays))))))))))
+          (let ((marked nil))           ; Lines with an unsolved-goals mark.
+            (dolist (d nael-eglot-diagnostics)
+              (cond
+               ((nael-eglot--tagged-p d 2)
+                (let* ((beg (car (nael-eglot-diagnostic-region d)))
+                       (ov (make-overlay (save-excursion (goto-char beg)
+                                                         (line-beginning-position))
+                                         (save-excursion (goto-char beg)
+                                                         (line-end-position)))))
+                  (overlay-put ov 'before-string
+                               (propertize "✓" 'display
+                                           '(left-fringe nael-eglot-goals-accomplished
+                                                         nael-eglot-goals-accomplished)))
+                  (overlay-put ov 'help-echo "Goals accomplished")
+                  (push ov nael-eglot--goal-overlays)))
+               ((nael-eglot--tagged-p d 1)
+                (pcase-let* ((`(,beg . ,end) (nael-eglot-diagnostic-region d t))
+                             (eol (save-excursion
+                                    (goto-char end)
+                                    ;; An end at the start of a line is
+                                    ;; exclusive: it ends the line before.
+                                    (when (and (bolp) (> end beg))
+                                      (backward-char))
+                                    (line-end-position)))
+                             (ov nil))
+                  ;; One mark per line, even where several errors end.
+                  (unless (memq eol marked)
+                    (push eol marked)
+                    ;; Text typed at the end of the line goes before the
+                    ;; mark, not between it and the line.
+                    (setq ov (make-overlay eol eol nil t t))
+                    ;; With point at the mark, show the cursor before it.
+                    (overlay-put ov 'after-string
+                                 (concat (propertize " " 'cursor t)
+                                         (propertize (nael-eglot--unsolved-goals-mark)
+                                                     'face 'nael-eglot-unsolved-goals
+                                                     'help-echo "Unsolved goals")))
+                    (push ov nael-eglot--goal-overlays))))))))))))
 
 (add-hook 'nael-eglot-diagnostics-functions #'nael-eglot--update-goal-decorations)
 
