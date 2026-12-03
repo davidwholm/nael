@@ -329,7 +329,7 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @item
 @code{nael-infoview-message-order}: @code{proximity} (default) puts the messages nearest to point first in “All messages”@comma{} @code{location} sorts them by position.
 @item
-@code{nael-infoview-display-action}: where the infoview window appears (a side window on the right by default).
+@code{nael-infoview-side}: where the infoview appears.  By default it is a side window on the right when the frame leaves @code{nael-infoview-min-code-width} (100) columns of code beside it@comma{} and across the bottom otherwise; @code{nael-infoview-size} is its width or height.  @code{nael-infoview-display-action} replaces this placement altogether.
 @item
 @code{nael-eglot-interactive-messages}: whether the server sends interactive messages with expandable traces (default @code{t}; takes effect when the server starts).
 @item

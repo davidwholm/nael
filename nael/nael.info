@@ -486,8 +486,12 @@ Notable ones:
    • ‘nael-infoview-message-order’: ‘proximity’ (default) puts the
      messages nearest to point first in “All messages”, ‘location’ sorts
      them by position.
-   • ‘nael-infoview-display-action’: where the infoview window appears
-     (a side window on the right by default).
+   • ‘nael-infoview-side’: where the infoview appears.  By default it is
+     a side window on the right when the frame leaves
+     ‘nael-infoview-min-code-width’ (100) columns of code beside it, and
+     across the bottom otherwise; ‘nael-infoview-size’ is its width or
+     height.  ‘nael-infoview-display-action’ replaces this placement
+     altogether.
    • ‘nael-eglot-interactive-messages’: whether the server sends
      interactive messages with expandable traces (default ‘t’; takes
      effect when the server starts).
@@ -833,16 +837,16 @@ Node: Top192
 Node: Get Started4195
 Node: Usage4864
 Node: Configuration24674
-Node: Installation28732
-Node: Development29791
-Node: Changelog31471
-Node: Version 090 (unreleased)31967
-Node: Version 082 from 2026-02-2240510
-Node: Version 080 from 2026-12-1640903
-Node: Version 070 from 2025-12-1541548
-Node: Version 062 from 2025-11-3042147
-Node: Version 060 from 2025-11-3042500
-Node: License and Credits43598
+Node: Installation28984
+Node: Development30043
+Node: Changelog31723
+Node: Version 090 (unreleased)32219
+Node: Version 082 from 2026-02-2240762
+Node: Version 080 from 2026-12-1641155
+Node: Version 070 from 2025-12-1541800
+Node: Version 062 from 2025-11-3042399
+Node: Version 060 from 2025-11-3042752
+Node: License and Credits43850
 
 End Tag Table
 
