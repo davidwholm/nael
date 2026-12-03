@@ -52,6 +52,9 @@ def broken : Nat := \"text\"
 theorem open_goal (p : Prop) (hp : p) : p ∧ p := by
   constructor
   exact hp
+
+example (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by
+  exact Eq.trans h₁ h₂
 "
   "The Lean file the tests work on.")
 
@@ -370,6 +373,25 @@ Return the infoview buffer."
       (should (equal (mapcar (lambda (d) (plist-get d :message)) diagnostics)
                      '("200")))
       ;; The file itself is left alone.
+      (should (equal (buffer-string) before)))))
+
+(ert-deftest nael-integration-type-of-region ()
+  "The type of a selected term, with the proof's hypotheses in scope."
+  (let ((buffer (nael-integration--buffer))
+        (shown nil)
+        (before nil))
+    (with-current-buffer buffer
+      (setq before (buffer-string))
+      (let ((beg (nael-integration--pos "Eq.trans h₁")))
+        (cl-letf (((symbol-function 'message)
+                   (lambda (format &rest args)
+                     (let ((text (apply #'format-message format args)))
+                       (when (string-search " : " text)
+                         (setq shown (substring-no-properties text)))))))
+          (nael-type-of-region beg (+ beg (length "Eq.trans h₁")))
+          (nael-integration--wait (lambda () shown) "the type"
+                                  nael-integration-timeout)))
+      (should (equal shown "Eq.trans h₁ : b = ?_1 → a = ?_1"))
       (should (equal (buffer-string) before)))))
 
 (ert-deftest nael-integration-goal-decorations ()

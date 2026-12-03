@@ -251,6 +251,20 @@ example (n : Nat) : n + 0 = n := by
     (end-of-line)
     (should (= (nael-eglot-goal-position) (point)))))
 
+(ert-deftest nael-test-probe-type ()
+  "The type of a selected term is read from the goals after the probe."
+  (require 'nael-commands)
+  (should (equal (nael--probe-type
+                  ["case refine'_1\na b c : Nat\n⊢ Nat"
+                   "case refine'_2\nh_1 : a = b\nnael_check : b = ?refine'_1 →\n  a = ?refine'_1\n⊢ a = c"])
+                 "b = ?_1 → a = ?_1"))
+  ;; Hypotheses of the same type share a line.
+  (should (equal (nael--probe-type ["h_1 nael_check : a = b\n⊢ a = c"]) "a = b"))
+  (should-not (nael--probe-type ["h : a = b\n⊢ a = c"]))
+  (should-not (nael--probe-type nil))
+  (nael-test-with-buffer "  · case left => exact Eq.tr¦ans h"
+    (should (= (nael--tactic-start (point)) 18))))
+
 (ert-deftest nael-test-indent-declarations ()
   (nael-test--check-indentation "namespace Foo
 

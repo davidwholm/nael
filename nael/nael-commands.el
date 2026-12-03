@@ -255,7 +255,9 @@ Keeping the unchanged beginning lets Lean reuse its elaboration."
       (display-buffer buffer))))
 
 (defvar-local nael--command-queue nil
-  "Hash commands waiting for the scratch buffer, as (COMMAND TEXT LINE CALLBACK).")
+  "Jobs waiting for the scratch buffer, as (COMMAND TEXT LINE CALLBACK GOALS).
+If GOALS is non-nil, CALLBACK gets the goals at the end of TEXT instead
+of the diagnostics from LINE on.")
 
 (defvar-local nael--command-running nil
   "Non-nil while a hash command runs in this scratch buffer.
@@ -280,14 +282,17 @@ See the Commentary of `nael-commands' for how this works."
                  (insert prefix "\n\n")
                  (1- (line-number-at-pos (point-max)))))
          (buffer (nael--scratch-buffer)))
-    (with-current-buffer buffer
-      (unless (eglot-managed-p)
-        (error "Eglot does not manage the scratch file %s" buffer-file-name))
-      (setq nael--command-queue
-            (append nael--command-queue (list (list command text line callback))))
-      (if nael--command-running
-          (message "Queued %s" command)
-        (nael--run-next-command buffer)))))
+    (nael--queue-job buffer (list command text line callback))))
+
+(defun nael--queue-job (buffer job)
+  "Queue JOB in the scratch BUFFER, see `nael--command-queue'."
+  (with-current-buffer buffer
+    (unless (eglot-managed-p)
+      (error "Eglot does not manage the scratch file %s" buffer-file-name))
+    (setq nael--command-queue (append nael--command-queue (list job)))
+    (if nael--command-running
+        (message "Queued %s" (car job))
+      (nael--run-next-command buffer))))
 
 (defun nael--run-next-command (buffer)
   "Run the next queued hash command in the scratch BUFFER, if any."
@@ -295,7 +300,7 @@ See the Commentary of `nael-commands' for how this works."
     (with-current-buffer buffer
       (setq nael--command-running nil)
       (when-let* ((job (pop nael--command-queue)))
-        (pcase-let ((`(,command ,text ,line ,callback) job))
+        (pcase-let ((`(,command ,text ,line ,callback ,goals) job))
           (setq nael--command-running t)
           (nael--scratch-set-text text)
           (eglot--signal-textDocument/didChange)
@@ -309,7 +314,29 @@ See the Commentary of `nael-commands' for how this works."
              :timeout nael-command-timeout
              :success-fn
              (lambda (_)
-               (when (buffer-live-p buffer)
+               (cond
+                ((not (buffer-live-p buffer)))
+                (goals
+                 (jsonrpc-async-request
+                  server :$/lean/plainGoal
+                  (with-current-buffer buffer
+                    (save-excursion
+                      (goto-char (point-max))
+                      (skip-chars-backward "\n")
+                      (eglot--TextDocumentPositionParams)))
+                  :timeout nael-command-timeout
+                  :success-fn
+                  (lambda (response)
+                    (unwind-protect
+                        (funcall callback (plist-get response :goals))
+                      (nael--run-next-command buffer)))
+                  :error-fn (lambda (_)
+                              (unwind-protect (funcall callback nil)
+                                (nael--run-next-command buffer)))
+                  :timeout-fn (lambda ()
+                                (unwind-protect (funcall callback nil)
+                                  (nael--run-next-command buffer)))))
+                (t
                  (let ((diagnostics
                         (with-current-buffer buffer
                           (seq-filter
@@ -325,7 +352,7 @@ See the Commentary of `nael-commands' for how this works."
                            (funcall callback diagnostics)
                          (nael--display-output
                           command (nael--format-output command diagnostics)))
-                     (nael--run-next-command buffer)))))
+                     (nael--run-next-command buffer))))))
              :error-fn (lambda (err)
                          (message "%s failed: %s" command
                                   (or (plist-get err :message) err))
@@ -354,10 +381,86 @@ See the Commentary of `nael-commands' for how this works."
 ;;;###autoload
 (defun nael-check (expression)
   "Show the type of EXPRESSION with #check in the context of point.
-Default to the region or the symbol at point."
-  (interactive (list (nael--read-expression "#check"
-                                            (thing-at-point 'symbol t))))
-  (nael-run-command (concat "#check " expression)))
+Default to the symbol at point.  With an active region in a proof, show
+the type of the region's term instead, with the proof's hypotheses in
+scope: see `nael-type-of-region'."
+  (interactive (list (unless (use-region-p)
+                       (nael--read-expression "#check"
+                                              (thing-at-point 'symbol t)))))
+  (if expression
+      (nael-run-command (concat "#check " expression))
+    (nael-type-of-region (region-beginning) (region-end))))
+
+(defun nael--tactic-start (pos)
+  "Return the start of the tactic on the line of POS.
+That is after its indentation, a focusing dot and `case … =>'."
+  (save-excursion
+    (goto-char pos)
+    (back-to-indentation)
+    (while (looking-at (rx (or (seq (any "·.") (+ blank))
+                               (seq symbol-start (or "case" "next")
+                                    symbol-end (*? not-newline) "=>" (* blank)))))
+      (goto-char (match-end 0)))
+    (min (point) pos)))
+
+(defconst nael--probe-name "nael_check"
+  "Name of the hypothesis by which `nael-type-of-region' learns a type.")
+
+(defun nael--probe-type (goals)
+  "Return the type of the probe hypothesis in GOALS, plain goal strings.
+Placeholders for implicit arguments that the term leaves open are
+shown as ?_1, ?_2 and so on."
+  (seq-some
+   (lambda (goal)
+     (when (string-match (concat "^\\(?:[^ \t\n:]+ \\)*" nael--probe-name
+                                 " : \\(.*\\(?:\n[ \t].*\\)*\\)")
+                         goal)
+       (let ((type (replace-regexp-in-string
+                    "[ \t\n]+" " " (match-string 1 goal))))
+         (replace-regexp-in-string "?refine'_\\([0-9]+\\)" "?_\\1" type t))))
+   goals))
+
+;;;###autoload
+(defun nael-type-of-region (beg end)
+  "Show the type of the term between BEG and END, in the context of its proof.
+Unlike the hover, which shows the type of the innermost name, this is
+the type of the whole selection, e.g. of `Eq.trans h' applied to the
+hypothesis `h'.  It works by elaborating the term in a copy of the file
+up to the tactic, in the hidden scratch file.  Outside of tactic
+proofs, fall back to #check."
+  (interactive "r")
+  (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+    (user-error "Types of terms need Eglot; start it with M-x eglot"))
+  (let* ((term (string-trim (replace-regexp-in-string
+                             "[ \t\n]+" " "
+                             (buffer-substring-no-properties beg end))))
+         (start (nael--tactic-start beg))
+         (prefix (save-restriction
+                   (widen)
+                   (buffer-substring-no-properties (point-min) start)))
+         (text (format "%srefine' (have %s := (%s); ?_)\n"
+                       prefix nael--probe-name term))
+         (source (current-buffer))
+         (context (point)))
+    (when (string-empty-p term)
+      (user-error "The region is empty"))
+    (deactivate-mark)
+    (message "Typing %s…" term)
+    (nael--queue-job
+     (nael--scratch-buffer)
+     (list term text 0
+           (lambda (goals)
+             (if-let* ((type (nael--probe-type goals)))
+                 (message "%s"
+                          (nael-fontify-string (format "%s : %s" term type)))
+               ;; Not in a tactic proof, or the term does not elaborate
+               ;; there: say what #check says.
+               (when (buffer-live-p source)
+                 (with-current-buffer source
+                   (save-excursion
+                     (goto-char context)
+                     (nael-run-command (concat "#check " term)))))))
+           t))))
 
 ;;;###autoload
 (defun nael-reduce (expression)

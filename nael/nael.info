@@ -315,10 +315,13 @@ Language server (via Eglot):
      also ‘nael-inline-severities’.
    • ‘C-c C-v’ (‘nael-eval’) evaluates an expression, ‘C-c C-t’
      (‘nael-check’) shows the type of an expression (default: the symbol
-     at point), and ‘M-x nael-reduce’ reduces one.  ‘C-c C-p’
-     (‘nael-print-axioms’) shows the axioms the current declaration
-     depends on; ‘sorryAx’ means it is unfinished.  ‘M-x
-     nael-run-command’ runs any hash command.
+     at point); with a region in a proof, it shows the type of the
+     selected term with the proof’s hypotheses in scope, e.g.  ‘Eq.trans
+     h₁ : b = ?_1 → a = ?_1’ where hovering ‘Eq.trans’ gives only its
+     general type (‘nael-type-of-region’).  And ‘M-x nael-reduce’
+     reduces one.  ‘C-c C-p’ (‘nael-print-axioms’) shows the axioms the
+     current declaration depends on; ‘sorryAx’ means it is unfinished.
+     ‘M-x nael-run-command’ runs any hash command.
    • These commands do not edit your file.  They copy it, up to the end
      of the current declaration, into a hidden scratch file
      ‘.lake/nael/Scratch.lean’ of the same project and append the
@@ -856,17 +859,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration26103
-Node: Installation30413
-Node: Development31472
-Node: Changelog33152
-Node: Version 090 (unreleased)33648
-Node: Version 082 from 2026-02-2242191
-Node: Version 080 from 2026-12-1642584
-Node: Version 070 from 2025-12-1543229
-Node: Version 062 from 2025-11-3043828
-Node: Version 060 from 2025-11-3044181
-Node: License and Credits45279
+Node: Configuration26358
+Node: Installation30668
+Node: Development31727
+Node: Changelog33407
+Node: Version 090 (unreleased)33903
+Node: Version 082 from 2026-02-2242446
+Node: Version 080 from 2026-12-1642839
+Node: Version 070 from 2025-12-1543484
+Node: Version 062 from 2025-11-3044083
+Node: Version 060 from 2025-11-3044436
+Node: License and Credits45534
 
 End Tag Table
 
