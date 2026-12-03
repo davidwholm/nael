@@ -55,6 +55,14 @@ theorem open_goal (p : Prop) (hp : p) : p ∧ p := by
 
 example (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by
   exact Eq.trans h₁ h₂
+
+inductive Shape where
+  | circle (r : Nat)
+  | rect (w h : Nat)
+  | dot
+
+def area : Shape → Nat
+  | .circle r => 3 * r * r
 "
   "The Lean file the tests work on.")
 
@@ -393,6 +401,53 @@ Return the infoview buffer."
                                   nael-integration-timeout)))
       (should (equal shown "Eq.trans h₁ : b = ?_1 → a = ?_1"))
       (should (equal (buffer-string) before)))))
+
+(defun nael-integration--shown-type (thunk)
+  "Call THUNK and return the type it then shows with `message'."
+  (let ((shown nil))
+    (cl-letf (((symbol-function 'message)
+               (lambda (format &rest args)
+                 (let ((text (and format (apply #'format-message format args))))
+                   (when (and text (string-search " : " text))
+                     (setq shown (substring-no-properties text)))))))
+      (funcall thunk)
+      (nael-integration--wait (lambda () shown) "the type"
+                              nael-integration-timeout))))
+
+(ert-deftest nael-integration-type-in-match-arm ()
+  "C-c C-t knows the variables that a match arm binds."
+  (with-current-buffer (nael-integration--buffer)
+    (let ((before (buffer-string))
+          (r (+ (nael-integration--pos "3 * r") 4)))
+      (should (equal (save-excursion
+                       (goto-char r)
+                       (nael-integration--shown-type (lambda () (nael-check "r"))))
+                     "r : Nat"))
+      ;; A term whose type comes from where it stands.
+      (should (equal (nael-integration--shown-type
+                      (lambda () (nael-type-of-region r (+ r 5))))
+                     "r * r : Nat"))
+      (should (equal (buffer-string) before)))))
+
+(ert-deftest nael-integration-match-arms ()
+  "C-c C-g c on a match arm inserts the missing constructors' arms."
+  (with-current-buffer (nael-integration--buffer)
+    (let ((before (buffer-string)))
+      (unwind-protect
+          (progn
+            (goto-char (nael-integration--pos "| .circle r"))
+            (should (nael-insert-match-arms))
+            (nael-integration--wait
+             (lambda () (string-search "| .dot => sorry" (buffer-string)))
+             "the arms" nael-integration-timeout)
+            (should (string-suffix-p
+                     (concat "  | .circle r => 3 * r * r\n"
+                             "  | .rect w h => sorry\n"
+                             "  | .dot => sorry\n")
+                     (buffer-string))))
+        (erase-buffer)
+        (insert before)
+        (set-buffer-modified-p nil)))))
 
 (ert-deftest nael-integration-goal-decorations ()
   (let ((buffer (nael-integration--buffer))

@@ -321,8 +321,10 @@ See the Commentary of `nael-commands' for how this works."
                   server :$/lean/plainGoal
                   (with-current-buffer buffer
                     (save-excursion
-                      (goto-char (point-max))
-                      (skip-chars-backward "\n")
+                      (if (integerp goals)
+                          (goto-char goals)
+                        (goto-char (point-max))
+                        (skip-chars-backward "\n"))
                       (eglot--TextDocumentPositionParams)))
                   :timeout nael-command-timeout
                   :success-fn
@@ -381,35 +383,62 @@ See the Commentary of `nael-commands' for how this works."
 ;;;###autoload
 (defun nael-check (expression)
   "Show the type of EXPRESSION with #check in the context of point.
-Default to the symbol at point.  With an active region in a proof, show
-the type of the region's term instead, with the proof's hypotheses in
-scope: see `nael-type-of-region'."
+Default to the symbol at point.  With an active region, show the type of
+the region's term instead, with the local variables in scope: see
+`nael-type-of-region'.  So does the symbol at point if #check does not
+know it, e.g. a variable bound by a match arm or a hypothesis."
   (interactive (list (unless (use-region-p)
                        (nael--read-expression "#check"
                                               (thing-at-point 'symbol t)))))
-  (if expression
-      (nael-run-command (concat "#check " expression))
-    (nael-type-of-region (region-beginning) (region-end))))
+  (let ((bounds (bounds-of-thing-at-point 'symbol)))
+    (cond
+     ((not expression)
+      (nael-type-of-region (region-beginning) (region-end)))
+     ((and bounds (eglot-managed-p)
+           (equal expression (buffer-substring-no-properties
+                              (car bounds) (cdr bounds))))
+      (let ((source (current-buffer))
+            (command (concat "#check " expression)))
+        (nael-run-command
+         command
+         (lambda (diagnostics)
+           (let ((show (lambda ()
+                         (nael--display-output
+                          command (nael--format-output command diagnostics)))))
+             (if (and (buffer-live-p source)
+                      (seq-some (lambda (d)
+                                  (string-match-p "\\`[Uu]nknown identifier"
+                                                  (plist-get d :message)))
+                                diagnostics))
+                 (with-current-buffer source
+                   (nael-type-of-region (car bounds) (cdr bounds) show))
+               (funcall show)))))))
+     (t (nael-run-command (concat "#check " expression))))))
 
 (defun nael--tactic-start (pos)
   "Return the start of the tactic on the line of POS.
-That is after its indentation, a focusing dot and `case … =>'."
+That is after its indentation, a focusing dot, `case … =>' and a match
+arm's `| … =>'."
   (save-excursion
     (goto-char pos)
     (back-to-indentation)
     (while (looking-at (rx (or (seq (any "·.") (+ blank))
-                               (seq symbol-start (or "case" "next")
-                                    symbol-end (*? not-newline) "=>" (* blank)))))
+                               (seq (or (seq symbol-start (or "case" "next")
+                                             symbol-end)
+                                        "|")
+                                    (*? not-newline) "=>" (* blank)))))
       (goto-char (match-end 0)))
     (min (point) pos)))
 
 (defconst nael--probe-name "nael_check"
   "Name of the hypothesis by which `nael-type-of-region' learns a type.")
 
-(defun nael--probe-type (goals)
+(defun nael--probe-type (goals &optional expected)
   "Return the type of the probe hypothesis in GOALS, plain goal strings.
 Placeholders for implicit arguments that the term leaves open are
-shown as ?_1, ?_2 and so on."
+shown as ?_1, ?_2 and so on.  If EXPECTED and the type is only a
+placeholder, e.g. for `.cons a b', whose type comes from where it
+stands, return the goal's target, the type expected there."
   (seq-some
    (lambda (goal)
      (when (string-match (concat "^\\(?:[^ \t\n:]+ \\)*" nael--probe-name
@@ -417,50 +446,91 @@ shown as ?_1, ?_2 and so on."
                          goal)
        (let ((type (replace-regexp-in-string
                     "[ \t\n]+" " " (match-string 1 goal))))
+         (when (and expected
+                    (string-match-p "\\`\\?[^ ]*\\'" type)
+                    (string-match "^⊢ \\(\\(?:.\\|\n\\)*\\)" goal))
+           (setq type (replace-regexp-in-string
+                       "[ \t\n]+" " " (match-string 1 goal))))
          (replace-regexp-in-string "?refine'_\\([0-9]+\\)" "?_\\1" type t))))
    goals))
 
 ;;;###autoload
-(defun nael-type-of-region (beg end)
-  "Show the type of the term between BEG and END, in the context of its proof.
+(defun nael-type-of-region (beg end &optional fallback)
+  "Show the type of the term between BEG and END, with its local variables.
 Unlike the hover, which shows the type of the innermost name, this is
 the type of the whole selection, e.g. of `Eq.trans h' applied to the
-hypothesis `h'.  It works by elaborating the term in a copy of the file
-up to the tactic, in the hidden scratch file.  Outside of tactic
-proofs, fall back to #check."
+hypothesis `h'.  It works by elaborating the term where it stands in a
+copy of the file, in the hidden scratch file, so the variables bound by
+match arms, `fun' and the proof's hypotheses are in scope.  If that
+fails, try it as a tactic at the start of the line, and then call
+FALLBACK, by default #check."
   (interactive "r")
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
     (user-error "Types of terms need Eglot; start it with M-x eglot"))
   (let* ((term (string-trim (replace-regexp-in-string
                              "[ \t\n]+" " "
                              (buffer-substring-no-properties beg end))))
-         (start (nael--tactic-start beg))
-         (prefix (save-restriction
-                   (widen)
-                   (buffer-substring-no-properties (point-min) start)))
-         (text (format "%srefine' (have %s := (%s); ?_)\n"
-                       prefix nael--probe-name term))
          (source (current-buffer))
-         (context (point)))
+         (context (point))
+         (scratch (nael--scratch-buffer))
+         (show (lambda (type)
+                 (message "%s" (nael-fontify-string
+                                (format "%s : %s" term type)))))
+         (fallback
+          (or fallback
+              (lambda ()
+                (when (buffer-live-p source)
+                  (with-current-buffer source
+                    (save-excursion
+                      (goto-char context)
+                      (nael-run-command (concat "#check " term))))))))
+         (tactic-job (nael--tactic-probe-job term beg show fallback)))
     (when (string-empty-p term)
       (user-error "The region is empty"))
     (deactivate-mark)
     (message "Typing %s…" term)
-    (nael--queue-job
-     (nael--scratch-buffer)
-     (list term text 0
-           (lambda (goals)
-             (if-let* ((type (nael--probe-type goals)))
-                 (message "%s"
-                          (nael-fontify-string (format "%s : %s" term type)))
-               ;; Not in a tactic proof, or the term does not elaborate
-               ;; there: say what #check says.
-               (when (buffer-live-p source)
-                 (with-current-buffer source
-                   (save-excursion
-                     (goto-char context)
-                     (nael-run-command (concat "#check " term)))))))
-           t))))
+    (pcase-let ((`(,text . ,goal-pos) (nael--term-probe beg end term)))
+      (nael--queue-job
+       scratch
+       (list term text 0
+             (lambda (goals)
+               (if-let* ((type (nael--probe-type goals t)))
+                   (funcall show type)
+                 (nael--queue-job scratch tactic-job)))
+             goal-pos)))))
+
+(defun nael--term-probe (beg end term)
+  "Return (TEXT . POS) to type TERM, which is between BEG and END.
+TEXT is the current declaration, and what precedes it, with the term
+replaced by a tactic block that names its type, and POS where the
+block's goals show it."
+  (save-restriction
+    (widen)
+    (let* ((prefix (buffer-substring-no-properties (point-min) beg))
+           (suffix (buffer-substring-no-properties
+                    end (max end (save-excursion (goto-char end)
+                                                 (nael--context-end)))))
+           (head (format "(by refine' (have %s := (%s); ?_);"
+                         nael--probe-name term)))
+      (cons (concat prefix head " exact sorry)" suffix)
+            (+ 1 (length prefix) (length head) 1)))))
+
+(defun nael--tactic-probe-job (term pos show fallback)
+  "Return the scratch job that types TERM as a tactic at the line of POS.
+Call SHOW with the type, or FALLBACK if there is none."
+  (let* ((start (nael--tactic-start pos))
+         (prefix (save-restriction
+                   (widen)
+                   (buffer-substring-no-properties (point-min) start))))
+    (list term
+          (format "%srefine' (have %s := (%s); ?_)\n"
+                  prefix nael--probe-name term)
+          0
+          (lambda (goals)
+            (if-let* ((type (nael--probe-type goals)))
+                (funcall show type)
+              (funcall fallback)))
+          t)))
 
 ;;;###autoload
 (defun nael-reduce (expression)
@@ -477,6 +547,227 @@ Default to the declaration at point.  A proof that depends on
                                             (nael-current-defun-name))))
   (nael-run-command (concat "#print axioms " name)))
 
+
+;;;; Match arms:
+
+(defconst nael--constructors-command
+  "#eval show Lean.Elab.Command.CommandElabM Unit from do
+  let n ← Lean.Elab.Command.liftCoreM <|
+    Lean.realizeGlobalConstNoOverload (Lean.mkIdent (String.toName %S))
+  let env ← Lean.getEnv
+  let some (.inductInfo i) := env.find? n | Lean.logInfo m!\"nael_ctor_none\"
+  for c in i.ctors do
+    let some (.ctorInfo ci) := env.find? c | pure ()
+    let names ← Lean.Elab.Command.liftTermElabM <|
+      Lean.Meta.forallTelescope ci.type fun xs _ => do
+        let mut out := #[]
+        for x in xs.extract ci.numParams xs.size do
+          let d ← x.fvarId!.getDecl
+          if d.binderInfo.isExplicit then
+            out := out.push d.userName.eraseMacroScopes.toString
+        return out
+    Lean.logInfo m!\"nael_ctor {c.getString!} {String.intercalate \" \" names.toList}\""
+  "Command that lists the constructors of the inductive type named %S.
+It logs \"nael_ctor NAME FIELD...\" for each, with the names of its
+explicit fields, those that a pattern names.")
+
+(defun nael--arm-line-p (column)
+  "Return non-nil if this line is a match arm, `|' at COLUMN."
+  (save-excursion
+    (back-to-indentation)
+    (and (= (current-column) column) (looking-at-p "|"))))
+
+(defun nael--continuation-line-p (column)
+  "Return non-nil if this line is blank or indented past COLUMN."
+  (save-excursion
+    (back-to-indentation)
+    (or (eolp) (> (current-column) column))))
+
+(defun nael--match-arms ()
+  "Return the match arms at point as (COLUMN . ARMS), or nil.
+Point is on an arm, starting with `|', or on the line before the arms,
+such as `match x with' or a definition's signature.  ARMS are the
+arms' (BEG END PATTERN), from the `|' to the end of the arm's last line."
+  (save-excursion
+    (back-to-indentation)
+    (unless (looking-at-p "|")
+      (forward-line 1)
+      (while (and (not (eobp)) (looking-at-p "[ \t]*$"))
+        (forward-line 1))
+      (back-to-indentation))
+    (when (and (looking-at-p "|") (not (nth 8 (syntax-ppss))))
+      (let ((column (current-column))
+            arms)
+        ;; Up to the first arm.
+        (beginning-of-line)
+        (let ((first (point)))
+          (while (and (zerop (forward-line -1))
+                      (or (nael--arm-line-p column)
+                          (nael--continuation-line-p column)))
+            (when (nael--arm-line-p column)
+              (setq first (point))))
+          (goto-char first))
+        ;; Each arm runs to its last line indented past COLUMN.
+        (while (and (not (eobp)) (nael--arm-line-p column))
+          (back-to-indentation)
+          (let ((beg (point))
+                (pattern (and (looking-at "|[ \t]*\\(.*?\\)[ \t]*=>")
+                              (match-string-no-properties 1)))
+                (end (line-end-position)))
+            (forward-line 1)
+            (while (and (not (eobp)) (not (nael--arm-line-p column))
+                        (nael--continuation-line-p column))
+              (unless (looking-at-p "[ \t]*$")
+                (setq end (line-end-position)))
+              (forward-line 1))
+            (goto-char end)
+            (forward-line 1)
+            (while (and (not (eobp)) (looking-at-p "[ \t]*$"))
+              (forward-line 1))
+            (push (list beg end pattern) arms)))
+        (cons column (nreverse arms))))))
+
+(defun nael--split-patterns (pattern)
+  "Split PATTERN, the patterns of an arm, at its top-level commas."
+  (let ((depth 0) (start 0) parts)
+    (dotimes (i (length pattern))
+      (pcase (aref pattern i)
+        ((or ?\( ?\[ ?\{ ?⟨) (cl-incf depth))
+        ((or ?\) ?\] ?\} ?⟩) (cl-decf depth))
+        (?, (when (zerop depth)
+              (push (string-trim (substring pattern start i)) parts)
+              (setq start (1+ i))))))
+    (nreverse (cons (string-trim (substring pattern start)) parts))))
+
+(defun nael--pattern-head (pattern)
+  "Return the constructor's last name component that PATTERN starts with.
+For example \"cons\" for \"(.cons a b)\" or \"List.cons a b\"."
+  (when (string-match "\\`[(@ ]*\\.?\\([^ \t(),]+\\)" pattern)
+    (car (last (split-string (match-string 1 pattern) "\\.")))))
+
+(defun nael--match-arm-text (indent constructor fields extra)
+  "Return the arm for CONSTRUCTOR with FIELDS, at column INDENT.
+EXTRA is the number of further patterns, written as `_'."
+  (let (names)
+    (dolist (field fields)
+      (let ((name field))
+        (while (member name names)
+          (setq name (concat name "'")))
+        (push name names)))
+    (concat (make-string indent ?\s) "| ."
+            (string-join (cons constructor (nreverse names)) " ")
+            (apply #'concat (make-list extra ", _"))
+            " => sorry")))
+
+(defun nael--constructors (type callback)
+  "Call CALLBACK with the constructors of TYPE, in the context of point.
+TYPE is the name of an inductive type.  The constructors are a list of
+\(NAME FIELD...), or nil if TYPE is not an inductive type."
+  (let* ((header (save-restriction
+                   (widen)
+                   (buffer-substring-no-properties
+                    (point-min) (nael--context-end))))
+         ;; The command needs Lean's API; a module's header comes first.
+         (split (if (string-match "\\`\\(module[ \t]*\n\\)" header)
+                    (match-end 0)
+                  0))
+         (prefix (concat (substring header 0 split) "import Lean\n"
+                         (string-trim-right (substring header split))))
+         (text (concat prefix "\n\n"
+                       (format nael--constructors-command type) "\n"))
+         (line (with-temp-buffer
+                 (insert prefix "\n\n")
+                 (1- (line-number-at-pos (point-max))))))
+    (nael--queue-job
+     (nael--scratch-buffer)
+     (list (format "constructors of %s" type) text line
+           (lambda (diagnostics)
+             (funcall callback
+                      (delq nil
+                            (mapcar (lambda (d)
+                                      (let ((m (plist-get d :message)))
+                                        (when (string-prefix-p "nael_ctor " m)
+                                          (cdr (split-string m)))))
+                                    diagnostics))))))))
+
+;;;###autoload
+(defun nael-insert-match-arms ()
+  "Insert an arm for each constructor that the match at point misses.
+Point is on an arm of a `match' or a definition by pattern matching, or
+on the line before the arms.  The type matched on is that of the first
+arm's first pattern; each missing constructor gets an arm such as
+\"| .cons head tail => sorry\", named after its fields, before an arm
+that matches anything, or after the last arm.  Return nil if point is
+not at match arms."
+  (interactive)
+  (when-let* ((found (nael--match-arms)))
+    (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p))
+      (user-error "Match arms need Eglot; start it with M-x eglot"))
+    (pcase-let* ((`(,column . ,arms) found)
+                 (`(,first-beg ,_ ,first-pattern) (car arms))
+                 (buffer (current-buffer))
+                 (tick (buffer-chars-modified-tick))
+                 (extra (1- (length (nael--split-patterns
+                                     (or first-pattern ""))))))
+      (message "Finding the type matched on…")
+      (nael--request
+       :$/lean/plainTermGoal
+       (save-excursion
+         (goto-char first-beg)
+         (forward-char 1)
+         (skip-chars-forward " \t(")
+         (eglot--TextDocumentPositionParams))
+       (lambda (result)
+         (let* ((goal (plist-get result :goal))
+                (target (and goal (car (last (split-string goal "⊢ ")))))
+                (type (and target
+                           (string-match "\\`[@(]*\\([^ \t\n()]+\\)" target)
+                           (match-string 1 target))))
+           (if (not type)
+               (message "No type to match on here")
+             (message "Finding the constructors of %s…" type)
+             (nael--constructors
+              type
+              (lambda (constructors)
+                (nael--insert-missing-arms buffer tick type constructors
+                                           column arms extra))))))))
+    t))
+
+(defun nael--insert-missing-arms (buffer tick type constructors column arms extra)
+  "Insert arms for the CONSTRUCTORS of TYPE that ARMS miss, in BUFFER.
+Unless BUFFER changed since its modification TICK.  The arms start at
+COLUMN and have EXTRA further patterns."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let* ((names (mapcar #'car constructors))
+             (heads (mapcar (lambda (arm)
+                              (nael--pattern-head
+                               (car (nael--split-patterns (or (nth 2 arm) "")))))
+                            arms))
+             (catch-all (seq-position heads nil
+                                      (lambda (head _) (not (member head names)))))
+             (missing (seq-remove (lambda (c) (member (car c) heads))
+                                  constructors)))
+        (cond
+         ((/= tick (buffer-chars-modified-tick))
+          (message "The buffer changed; no arms inserted"))
+         ((null constructors)
+          (message "%s is not an inductive type" type))
+         ((null missing)
+          (message "The arms cover every constructor of %s" type))
+         (t
+          (let ((text (mapconcat (lambda (c)
+                                   (nael--match-arm-text column (car c) (cdr c) extra))
+                                 missing "\n")))
+            (save-excursion
+              (if catch-all
+                  (progn (goto-char (nth 0 (nth catch-all arms)))
+                         (beginning-of-line)
+                         (insert text "\n"))
+                (goto-char (nth 1 (car (last arms))))
+                (insert "\n" text))))
+          (message "Inserted %d arm%s for %s" (length missing)
+                   (if (= (length missing) 1) "" "s") type)))))))
 
 ;;;; Asynchronous requests:
 

@@ -263,7 +263,47 @@ example (n : Nat) : n + 0 = n := by
   (should-not (nael--probe-type ["h : a = b\n⊢ a = c"]))
   (should-not (nael--probe-type nil))
   (nael-test-with-buffer "  · case left => exact Eq.tr¦ans h"
-    (should (= (nael--tactic-start (point)) 18))))
+    (should (= (nael--tactic-start (point)) 18)))
+  ;; A match arm's pattern is not part of the tactic.
+  (nael-test-with-buffer "  | .cons a b => exact a¦"
+    (should (= (nael--tactic-start (point)) 18)))
+  ;; In term position, a bare placeholder means the expected type.
+  (should (equal (nael--probe-type ["n : Nat\nnael_check : ?refine'_1\n⊢ Instr Γ\n  Τ"] t)
+                 "Instr Γ Τ"))
+  (should (equal (nael--probe-type ["nael_check : ?refine'_1\n⊢ Nat"]) "?_1"))
+  (nael-test-with-buffer "def f : Nat → Nat\n  | n => ¦n + 1\n\ndef g := 1\n"
+    (pcase-let ((`(,text . ,pos) (nael--term-probe (point) (+ (point) 5) "n + 1")))
+      (should (equal text (concat "def f : Nat → Nat\n  | n => "
+                                  "(by refine' (have nael_check := (n + 1); ?_);"
+                                  " exact sorry)\n\n")))
+      (should (equal (substring text (1- pos)) "exact sorry)\n\n")))))
+
+(ert-deftest nael-test-match-arms ()
+  "The arms of a match, their patterns, and the arms that complete them."
+  (require 'nael-commands)
+  (let ((text "def area : Shape → Nat\n  | .circle r =>\n    3 * r * r\n\n  | (Shape.rect w h), x => 0\n  | _ => 1\n\ndef g := 1\n"))
+    (dolist (start '("def area" "| .circle" "3 * r" "| _"))
+      (with-temp-buffer
+        (nael-mode)
+        (insert text)
+        (goto-char (point-min))
+        (search-forward start)
+        (pcase-let ((`(,column . ,arms) (nael--match-arms)))
+          (should (= column 2))
+          (should (equal (mapcar (lambda (arm) (nth 2 arm)) arms)
+                         '(".circle r" "(Shape.rect w h), x" "_")))
+          (should (equal (buffer-substring (nth 0 (car arms)) (nth 1 (car arms)))
+                         "| .circle r =>\n    3 * r * r"))))))
+  (with-temp-buffer
+    (nael-mode)
+    (insert "theorem t : True := by\n  trivial\n")
+    (should-not (nael--match-arms)))
+  (should (equal (nael--split-patterns "(Shape.rect w h), ⟨a, b⟩, x")
+                 '("(Shape.rect w h)" "⟨a, b⟩" "x")))
+  (should (equal (mapcar #'nael--pattern-head '(".circle r" "(Shape.rect w h)" "_" "@List.cons _ a l"))
+                 '("circle" "rect" "_" "cons")))
+  (should (equal (nael--match-arm-text 2 "add" '("a" "a" "b") 1)
+                 "  | .add a a' b, _ => sorry")))
 
 (ert-deftest nael-test-indent-signature-styles ()
   "Further binders align with the first one, or are indented by a number."

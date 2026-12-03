@@ -188,7 +188,10 @@ Language server (via Eglot):
      leaves, below the line: ‘next b n h => sorry’ naming the hypotheses
      that the tactic introduced as inaccessible (‘b✝ n✝ heq✝’), or ‘·
      sorry’ if there are none.  This is the closest Lean comes to a case
-     split.
+     split.  On the arms of a ‘match’, or of a definition by pattern
+     matching such as ‘| .nat n => …’, or on the line before them, it
+     inserts an arm for each constructor they miss instead, named after
+     its fields: ‘| .add e₁ e₂ => sorry’.
    • You need not leave the Lean buffer for these: ‘C-c C-g’ followed by
      the infoview's key runs its goal commands from there, showing the
      infoview if it is hidden.  ‘C-c C-g l’ / ‘r’ / ‘h’ go through the
@@ -315,13 +318,16 @@ Language server (via Eglot):
      also ‘nael-inline-severities’.
    • ‘C-c C-v’ (‘nael-eval’) evaluates an expression, ‘C-c C-t’
      (‘nael-check’) shows the type of an expression (default: the symbol
-     at point); with a region in a proof, it shows the type of the
-     selected term with the proof’s hypotheses in scope, e.g.  ‘Eq.trans
-     h₁ : b = ?_1 → a = ?_1’ where hovering ‘Eq.trans’ gives only its
-     general type (‘nael-type-of-region’).  And ‘M-x nael-reduce’
-     reduces one.  ‘C-c C-p’ (‘nael-print-axioms’) shows the axioms the
-     current declaration depends on; ‘sorryAx’ means it is unfinished.
-     ‘M-x nael-run-command’ runs any hash command.
+     at point); with a region, it shows the type of the selected term
+     where it stands, with the local variables in scope (a proof’s
+     hypotheses, the variables a match arm binds), e.g.  ‘Eq.trans h₁ :
+     b = ?_1 → a = ?_1’ where hovering ‘Eq.trans’ gives only its general
+     type (‘nael-type-of-region’).  The symbol at point is typed the
+     same way when ‘#check’ does not know it, such as a variable bound
+     by a match arm.  And ‘M-x nael-reduce’ reduces one.  ‘C-c C-p’
+     (‘nael-print-axioms’) shows the axioms the current declaration
+     depends on; ‘sorryAx’ means it is unfinished.  ‘M-x
+     nael-run-command’ runs any hash command.
    • These commands do not edit your file.  They copy it, up to the end
      of the current declaration, into a hidden scratch file
      ‘.lake/nael/Scratch.lean’ of the same project and append the
@@ -693,7 +699,7 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
    • ‘C-c C-g’ runs the infoview's goal commands (history, stepping,
      pin, documentation, Loogle, filters), and ‘C-c C-g c’ inserts a
      case skeleton for the goals the tactic at point leaves from the
-     Lean buffer.
+     Lean buffer, or the missing arms of a match.
    • ‘TAB’ completes after plausibly indented code when
      ‘tab-always-indent’ is ‘complete’, cycles only with point in the
      indentation, and Tempel's ‘tempel-expand’ is tried before Eglot's
@@ -864,17 +870,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration26358
-Node: Installation30987
-Node: Development32046
-Node: Changelog33726
-Node: Version 090 (unreleased)34222
-Node: Version 082 from 2026-02-2242765
-Node: Version 080 from 2026-12-1643158
-Node: Version 070 from 2025-12-1543803
-Node: Version 062 from 2025-11-3044402
-Node: Version 060 from 2025-11-3044755
-Node: License and Credits45853
+Node: Configuration26812
+Node: Installation31441
+Node: Development32500
+Node: Changelog34180
+Node: Version 090 (unreleased)34676
+Node: Version 082 from 2026-02-2243251
+Node: Version 080 from 2026-12-1643644
+Node: Version 070 from 2025-12-1544289
+Node: Version 062 from 2025-11-3044888
+Node: Version 060 from 2025-11-3045241
+Node: License and Credits46339
 
 End Tag Table
 
