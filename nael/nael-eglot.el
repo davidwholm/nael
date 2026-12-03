@@ -647,14 +647,12 @@ On a text terminal, assume it has."
 (when (fboundp 'define-fringe-bitmap)
   (define-fringe-bitmap 'nael-eglot-goals-accomplished
     [#b00000000
-     #b00000101
-     #b00000101
-     #b00001010
-     #b10001010
-     #b11010100
-     #b01110100
-     #b00101000
-     #b00001000
+     #b00000011
+     #b00000110
+     #b10001100
+     #b11011000
+     #b01110000
+     #b00100000
      #b00000000]
     nil nil 'center))
 
