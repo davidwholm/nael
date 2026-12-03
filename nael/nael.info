@@ -225,11 +225,15 @@ Language server (via Eglot):
      start of a tactic, the parts that it will change are highlighted in
      red.
    • Goal markers: with point after a tactic, goals it created are
-     marked “new”, and “✓ N goals solved by this line” says how many it
-     closed.  With point at the start of a tactic, the goals it will
-     close are marked “solved by this tactic”, and a goal it will split
-     is marked “split into N goals”.  Nael compares the goals at both
-     ends of the line, so a line with several tactics counts as one.
+     marked “+ new”, and “✓ N goals solved by this line” says how many
+     it closed.  With point at the start of a tactic, the goals it will
+     close are marked “✓ solved by this tactic”, or “⚠ admitted with
+     sorry” on a line that uses ‘sorry’ or ‘admit’, and a goal it will
+     split is marked “→ split into N goals”.  The faces
+     ‘nael-infoview-goal-solved’, ‘nael-infoview-goal-admitted’ and
+     ‘nael-infoview-goal-changed’ style these.  Nael compares the goals
+     at both ends of the line, so a line with several tactics counts as
+     one.
    • Goal history: when an edit changes the goals, the infoview keeps
      the state it replaced, so ‘l’ shows the goals before your last
      edit, e.g.  what ‘simp’ started from, and ‘l’ again the ones before
@@ -839,17 +843,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration24906
-Node: Installation29216
-Node: Development30275
-Node: Changelog31955
-Node: Version 090 (unreleased)32451
-Node: Version 082 from 2026-02-2240994
-Node: Version 080 from 2026-12-1641387
-Node: Version 070 from 2025-12-1542032
-Node: Version 062 from 2025-11-3042631
-Node: Version 060 from 2025-11-3042984
-Node: License and Credits44082
+Node: Configuration25145
+Node: Installation29455
+Node: Development30514
+Node: Changelog32194
+Node: Version 090 (unreleased)32690
+Node: Version 082 from 2026-02-2241233
+Node: Version 080 from 2026-12-1641626
+Node: Version 070 from 2025-12-1542271
+Node: Version 062 from 2025-11-3042870
+Node: Version 060 from 2025-11-3043223
+Node: License and Credits44321
 
 End Tag Table
 

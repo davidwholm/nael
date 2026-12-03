@@ -208,6 +208,21 @@ less time, e.g. while typing, are left out."
   "Face for section headings in the infoview."
   :group 'nael-infoview)
 
+(defface nael-infoview-goal-solved
+  '((t :inherit success :weight normal))
+  "Face for the label of a goal that the tactic at point solves."
+  :group 'nael-infoview)
+
+(defface nael-infoview-goal-admitted
+  '((t :inherit warning :weight normal))
+  "Face for the label of a goal that `sorry' at point admits."
+  :group 'nael-infoview)
+
+(defface nael-infoview-goal-changed
+  '((t :inherit shadow))
+  "Face for the label of a goal that the tactic at point creates or splits."
+  :group 'nael-infoview)
+
 (defface nael-infoview-goal-heading
   '((t :inherit font-lock-constant-face :weight bold))
   "Face for the heading of each goal in the infoview."
@@ -301,8 +316,12 @@ Goals that such a line closes are admitted, not solved."
 (defun nael-infoview--closed-label ()
   "Return the label of a goal that the tactic at point closes."
   (if nael-infoview--admitted
-      (propertize "  admitted with sorry" 'face 'warning)
-    (propertize "  solved by this tactic" 'face 'nael-rpc-diff-removed)))
+      (nael-infoview--status-label "⚠ admitted with sorry" 'nael-infoview-goal-admitted)
+    (nael-infoview--status-label "✓ solved by this tactic" 'nael-infoview-goal-solved)))
+
+(defun nael-infoview--status-label (text face)
+  "Return TEXT in FACE, to follow the heading of a goal."
+  (concat "   " (propertize text 'face face)))
 
 (defvar nael-infoview--trace-states (make-hash-table :test #'equal)
   "Whether traces are expanded, by message position and path in the trace.")
@@ -562,14 +581,17 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
         (setq i (1+ i))
         (let ((case-name (plist-get goal :userName))
               (status (pcase (plist-get goal :nael-change)
-                        ('new (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                        ('new (nael-infoview--status-label
+                               "+ new" 'nael-infoview-goal-changed))
                         ('none "")
                         ('solved (nael-infoview--closed-label))
                         (`(split . ,k)
-                         (propertize (format "  split into %d goals" k)
-                                     'face 'nael-rpc-diff-removed))
+                         (nael-infoview--status-label
+                          (format "→ split into %d goals" k)
+                          'nael-infoview-goal-changed))
                         (_ (cond ((eq (plist-get goal :isInserted) t)
-                                  (propertize "  new" 'face 'nael-rpc-diff-inserted))
+                                  (nael-infoview--status-label
+                                   "+ new" 'nael-infoview-goal-changed))
                                  ((eq (plist-get goal :isRemoved) t)
                                   (nael-infoview--closed-label))
                                  (t "")))))
