@@ -108,7 +108,7 @@ The mode line shows one compact indicator for Lean: the number of goals at point
 @item
 Diagnostics are shown as Lean reports them@comma{} like in VS Code: e.g. a recursive function with one @samp{sorry} gets one warning per auxiliary definition.  To keep warnings about @samp{sorry} in the background (a dim fringe sign@comma{} not counted in the mode line)@comma{} set @code{nael-eglot-quiet-sorries}.  @samp{C-c C-w} lists all sorries.
 @item
-Like VS Code@comma{} a check mark in the fringe marks a finished proof@comma{} where Lean reports “Goals accomplished”@comma{} and 🛠 follows the line where an “unsolved goals” error ends (⚒ if your fonts have no emoji).  While you type@comma{} it waits until you pause (@code{nael-eglot-unsolved-goals-delay}@comma{} 1.5 seconds).  See @code{nael-eglot-goal-decorations} and @code{nael-eglot-unsolved-goals-marks}.
+Like VS Code@comma{} a check mark in the fringe marks a finished proof@comma{} where Lean reports “Goals accomplished”@comma{} and 🛠 follows the line where an “unsolved goals” error ends (⚒ if your fonts have no emoji).  See @code{nael-eglot-goal-decorations} and @code{nael-eglot-unsolved-goals-marks}.
 @item
 When an imported file was changed and saved@comma{} or rebuilt@comma{} the server reports the imports as out of date.  The mode line then shows @samp{↻imports}; click it or type @samp{C-c C-d} to restart the file.  With @code{nael-eglot-restart-on-stale-dependency}@comma{} Nael restarts such files by itself@comma{} each as soon as it is displayed@comma{} so that switching to a file brings it up to date.
 @item
