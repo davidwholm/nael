@@ -2185,6 +2185,31 @@ def after := 1
         (nael-eglot--update-goal-decorations (current-buffer))
         (should-not nael-eglot--goal-overlays)))))
 
+(ert-deftest nael-test-completion-after-dot ()
+  "Completion replaces only the name after the last dot."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "example := Or.in"
+    (goto-char (point-max))
+    (cl-letf (((symbol-function 'eglot-completion-at-point)
+               (lambda () (let ((b (or (bounds-of-thing-at-point 'symbol)
+                                       (cons (point) (point)))))
+                            (list (car b) (cdr b) nil)))))
+      (should (equal (buffer-substring (car (nael-eglot-completion-at-point))
+                                       (point))
+                     "in"))
+      (insert "l.")
+      (let ((r (nael-eglot-completion-at-point)))
+        (should (= (car r) (cadr r) (point))))
+      ;; The buffer's own syntax is untouched.
+      (should (equal (thing-at-point 'symbol t) "Or.inl.")))
+    (setq-local completion-at-point-functions '(eglot-completion-at-point t))
+    (nael-eglot--use-own-completion t)
+    (should (equal completion-at-point-functions
+                   '(nael-eglot-completion-at-point t)))
+    (nael-eglot--use-own-completion nil)
+    (should (equal completion-at-point-functions '(eglot-completion-at-point t)))))
+
 (ert-deftest nael-test-unsolved-goals-mark ()
   "The mark falls back to a glyph the font has."
   (skip-unless (require 'eglot nil t))

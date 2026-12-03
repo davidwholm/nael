@@ -912,6 +912,34 @@ For `:around' advice of `eglot--hierarchy-children'."
   (when (boundp 'eglot-semantic-token-types)
     (add-to-list 'eglot-semantic-token-types "leanSorryLike" t)))
 
+;;;; Completion:
+
+(defun nael-eglot--completion-syntax-table ()
+  "Return a copy of the current syntax table where `.' is punctuation."
+  (let ((table (copy-syntax-table (syntax-table))))
+    (modify-syntax-entry ?. "." table)
+    table))
+
+(defun nael-eglot-completion-at-point ()
+  "Eglot's `completion-at-point', completing the name after the last dot.
+After `Or.in', Lean offers `inl' and `inr' with no range to replace, so
+the text to complete is `in', not the whole symbol `Or.in' that Eglot
+would take.  Likewise right after a dot it is empty."
+  (with-syntax-table (nael-eglot--completion-syntax-table)
+    (eglot-completion-at-point)))
+
+(defun nael-eglot--use-own-completion (on)
+  "Use `nael-eglot-completion-at-point' instead of Eglot's if ON, else undo it."
+  (let ((from (if on #'eglot-completion-at-point #'nael-eglot-completion-at-point))
+        (to (if on #'nael-eglot-completion-at-point #'eglot-completion-at-point)))
+    (when (memq from completion-at-point-functions)
+      (setq-local completion-at-point-functions
+                  (mapcar (lambda (f) (if (eq f from) to f))
+                          completion-at-point-functions)))
+    (unless on
+      (remove-hook 'completion-at-point-functions
+                   #'nael-eglot-completion-at-point t))))
+
 ;;;; Configuration:
 
 ;;;###autoload
@@ -926,6 +954,7 @@ For `eglot-managed-mode-hook'."
     (add-hook 'eldoc-documentation-functions
               #'nael-eglot-eldoc-term-goal -80 t)
     (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
+    (nael-eglot--use-own-completion t)
     (when nael-eglot-compact-mode-line
       (nael-eglot--compact-mode-line t))
     (add-hook 'post-command-hook #'nael-eglot--schedule-goals nil t)
@@ -938,6 +967,7 @@ For `eglot-managed-mode-hook'."
     (setq nael-eglot--progress nil)
     (nael-eglot--progress-redisplay (current-buffer))
     (kill-local-variable 'mode-line-process)
+    (nael-eglot--use-own-completion nil)
     (nael-eglot--compact-mode-line nil)
     (remove-hook 'post-command-hook #'nael-eglot--schedule-goals t)
     (setq nael-eglot--goals 'none
