@@ -1012,9 +1012,14 @@ For `:around' advice of `eglot--hierarchy-children'."
   "Eglot's `completion-at-point', completing the name after the last dot.
 After `Or.in', Lean offers `inl' and `inr' with no range to replace, so
 the text to complete is `in', not the whole symbol `Or.in' that Eglot
-would take.  Likewise right after a dot it is empty."
+would take.  Likewise right after a dot it is empty.  TAB does not
+complete where nothing has been typed yet, e.g. after `· ': only after
+a name or a dot.  \\[complete-symbol] still does."
   (with-syntax-table (nael-eglot--completion-syntax-table)
-    (eglot-completion-at-point)))
+    (unless (and (eq this-command 'indent-for-tab-command)
+                 (not (bounds-of-thing-at-point 'symbol))
+                 (not (eql (char-before) ?.)))
+      (eglot-completion-at-point))))
 
 (defun nael-eglot--swap-function (hook old new on)
   "Put NEW in place of OLD in the buffer-local HOOK if ON, else undo it."

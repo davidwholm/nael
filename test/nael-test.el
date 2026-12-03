@@ -306,6 +306,32 @@ def f (n : Nat) : Nat :=
       (should (= (current-indentation) 2)))))
 
 
+(ert-deftest nael-test-tab-after-bare-dot ()
+  "TAB after a lone dot cycles its column and does not complete."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "theorem t : True := by\n  constructor\n  · trivial\n  · ¦"
+    (let ((tab-always-indent 'complete)
+          (this-command 'indent-for-tab-command)
+          (last-command 'indent-for-tab-command))
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should-not (= (current-indentation) 2))
+      (should (looking-back "· " (line-beginning-position)))
+      (cl-letf (((symbol-function 'eglot-completion-at-point)
+                 (lambda () (list (point) (point) '("x")))))
+        (should-not (nael-eglot-completion-at-point))
+        (insert "ex")
+        (should (nael-eglot-completion-at-point))
+        (insert " Or.")
+        (should (nael-eglot-completion-at-point))
+        (insert " ")
+        (should-not (nael-eglot-completion-at-point))
+        (let ((this-command 'complete-symbol))
+          (should (nael-eglot-completion-at-point)))))))
+
 (ert-deftest nael-test-indent-tab-completes ()
   ;; With point after plausibly indented code, TAB leaves the line alone,
   ;; so that `tab-always-indent' `complete' completes.

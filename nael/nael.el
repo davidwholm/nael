@@ -758,9 +758,15 @@ that is already indented plausibly, the line is left alone, so that
 TAB completes when `tab-always-indent' is `complete'."
   (interactive)
   (let ((computed (nael-calculate-indentation))
-        (offset (- (current-column) (current-indentation))))
+        (offset (- (current-column) (current-indentation)))
+        ;; A line with only a focusing dot has nothing to complete:
+        ;; TAB after the dot cycles like in the indentation.
+        (bare-dot (save-excursion
+                    (beginning-of-line)
+                    (looking-at-p "[ \t]*·[ \t]*$"))))
     (when computed
-      (let* ((repeated (and (or (<= offset 0) (eq tab-always-indent t))
+      (let* ((repeated (and (or (<= offset 0) bare-dot
+                                (eq tab-always-indent t))
                             (memq last-command '(indent-for-tab-command
                                                   nael-indent-line))
                             (eq this-command last-command)
@@ -780,6 +786,7 @@ TAB completes when `tab-always-indent' is `complete'."
                 (or (cadr (member (current-indentation) candidates))
                     (car candidates)))
                ((and (> offset 0)
+                     (not bare-dot)
                      (not (eq tab-always-indent t))
                      ;; Not after an edit of the same command, e.g. the
                      ;; insertion of a template or a newline.
