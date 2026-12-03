@@ -51,7 +51,6 @@
 (declare-function nael-loogle "nael-loogle" (query))
 (declare-function nael-apply-edits "nael-commands" (edits))
 (declare-function nael-browse-docs-at-location "nael-commands" (file range))
-(declare-function nael-insert-match-arms "nael-commands" ())
 
 (defgroup nael-infoview nil
   "Window showing goals and messages at point."
@@ -1381,19 +1380,8 @@ BEFORE are the goals before it.  Each case starts at column INDENT."
 For example, after `split', `cases h' or `induction n', insert
 \"next b n h => sorry\" for each goal, naming the hypotheses that the
 tactic introduced as inaccessible (b✝ n✝ heq✝), or \"· sorry\" if it
-introduced none.  The cases go below the line, at its indentation.
-
-On the arms of a `match' or of a definition by pattern matching, or
-on the line before them, insert an arm for each missing constructor
-instead: see `nael-insert-match-arms'."
+introduced none.  The cases go below the line, at its indentation."
   (interactive)
-  (require 'nael-commands)
-  (unless (nael-insert-match-arms)
-    (nael--insert-tactic-cases)))
-
-(defun nael--insert-tactic-cases ()
-  "Insert a case for each goal that the tactic on this line leaves.
-See `nael-insert-case-skeleton'."
   (unless (and (derived-mode-p 'nael-mode) (eglot-managed-p)
                (nael-rpc--live-p))
     (user-error "Case skeletons need interactive goals; start Eglot with M-x eglot"))

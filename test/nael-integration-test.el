@@ -429,26 +429,6 @@ Return the infoview buffer."
                      "r * r : Nat"))
       (should (equal (buffer-string) before)))))
 
-(ert-deftest nael-integration-match-arms ()
-  "C-c C-g c on a match arm inserts the missing constructors' arms."
-  (with-current-buffer (nael-integration--buffer)
-    (let ((before (buffer-string)))
-      (unwind-protect
-          (progn
-            (goto-char (nael-integration--pos "| .circle r"))
-            (should (nael-insert-match-arms))
-            (nael-integration--wait
-             (lambda () (string-search "| .dot => sorry" (buffer-string)))
-             "the arms" nael-integration-timeout)
-            (should (string-suffix-p
-                     (concat "  | .circle r => 3 * r * r\n"
-                             "  | .rect w h => sorry\n"
-                             "  | .dot => sorry\n")
-                     (buffer-string))))
-        (erase-buffer)
-        (insert before)
-        (set-buffer-modified-p nil)))))
-
 (ert-deftest nael-integration-goal-decorations ()
   (let ((buffer (nael-integration--buffer))
         (nael-eglot-goal-decorations t))

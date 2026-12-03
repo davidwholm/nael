@@ -188,10 +188,7 @@ Language server (via Eglot):
      leaves, below the line: ‘next b n h => sorry’ naming the hypotheses
      that the tactic introduced as inaccessible (‘b✝ n✝ heq✝’), or ‘·
      sorry’ if there are none.  This is the closest Lean comes to a case
-     split.  On the arms of a ‘match’, or of a definition by pattern
-     matching such as ‘| .nat n => …’, or on the line before them, it
-     inserts an arm for each constructor they miss instead, named after
-     its fields: ‘| .add e₁ e₂ => sorry’.
+     split.
    • You need not leave the Lean buffer for these: ‘C-c C-g’ followed by
      the infoview's key runs its goal commands from there, showing the
      infoview if it is hidden.  ‘C-c C-g l’ / ‘r’ / ‘h’ go through the
@@ -699,7 +696,7 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
    • ‘C-c C-g’ runs the infoview's goal commands (history, stepping,
      pin, documentation, Loogle, filters), and ‘C-c C-g c’ inserts a
      case skeleton for the goals the tactic at point leaves from the
-     Lean buffer, or the missing arms of a match.
+     Lean buffer.
    • ‘TAB’ completes after plausibly indented code when
      ‘tab-always-indent’ is ‘complete’, cycles only with point in the
      indentation, and Tempel's ‘tempel-expand’ is tried before Eglot's
@@ -870,17 +867,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration26812
-Node: Installation31441
-Node: Development32500
-Node: Changelog34180
-Node: Version 090 (unreleased)34676
-Node: Version 082 from 2026-02-2243251
-Node: Version 080 from 2026-12-1643644
-Node: Version 070 from 2025-12-1544289
-Node: Version 062 from 2025-11-3044888
-Node: Version 060 from 2025-11-3045241
-Node: License and Credits46339
+Node: Configuration26553
+Node: Installation31182
+Node: Development32241
+Node: Changelog33921
+Node: Version 090 (unreleased)34417
+Node: Version 082 from 2026-02-2242960
+Node: Version 080 from 2026-12-1643353
+Node: Version 070 from 2025-12-1543998
+Node: Version 062 from 2025-11-3044597
+Node: Version 060 from 2025-11-3044950
+Node: License and Credits46048
 
 End Tag Table
 
