@@ -659,6 +659,17 @@ On a text terminal, assume it has."
 (defvar-local nael-eglot--goal-overlays nil
   "Overlays of the goal decorations.")
 
+(defun nael-eglot--keep-mark-on-line (ov after beg end &rest _)
+  "Keep the mark OV at the end of its line when a newline is inserted there.
+The mark moves with text typed at the end of the line, but RET would
+take it to the next line until the server's next report.  For the
+insertion hooks of OV, with AFTER, BEG and END as they pass."
+  (when (and after (overlay-buffer ov))
+    (save-excursion
+      (goto-char beg)
+      (when (search-forward "\n" end t)
+        (move-overlay ov (1- (point)) (1- (point)))))))
+
 (defun nael-eglot--tagged-p (diagnostic tag)
   "Return non-nil if DIAGNOSTIC has the Lean TAG.
 TAG is 1 for unsolved goals and 2 for goals accomplished."
@@ -705,6 +716,10 @@ For `nael-eglot-diagnostics-functions'."
                     ;; Text typed at the end of the line goes before the
                     ;; mark, not between it and the line.
                     (setq ov (make-overlay eol eol nil t t))
+                  (overlay-put ov 'insert-in-front-hooks
+                               '(nael-eglot--keep-mark-on-line))
+                  (overlay-put ov 'insert-behind-hooks
+                               '(nael-eglot--keep-mark-on-line))
                     ;; With point at the mark, show the cursor before it.
                     (overlay-put ov 'after-string
                                  (concat (propertize " " 'cursor t)

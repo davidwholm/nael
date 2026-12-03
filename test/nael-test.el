@@ -2302,7 +2302,11 @@ def after := 1
         (insert " x")
         (should (= (overlay-start mark) (point)))
         (should (equal (buffer-substring (line-beginning-position) (point))
-                       "  skip x"))))
+                       "  skip x"))
+        ;; A newline leaves it at the end of its line.
+        (insert "\n  ")
+        (should (= (overlay-start mark)
+                   (save-excursion (forward-line -1) (line-end-position))))))
     ;; Two errors ending on the same line, e.g. of a theorem and of an
     ;; empty case at its end, make one mark.
     (let ((nael-eglot-goal-decorations t))
