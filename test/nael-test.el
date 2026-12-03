@@ -1378,58 +1378,30 @@ def c := 3"
       (nael-hover-mode -1)
       (should-not nael-hover--overlay))))
 
-(ert-deftest nael-test-hover-follow-mouse ()
-  "The track function hears when the mouse leaves the text."
-  (require 'nael-hover)
-  (let ((nael-hover-delay 0.01)
-        (seen nil)
-        (mouse nil))
-    (with-temp-buffer
-      (insert "foo bar\n")
-      (setq-local nael-hover-track-function (lambda (pos) (push pos seen)))
-      (cl-letf (((symbol-function 'nael-hover--mouse-position)
-                 (lambda () mouse)))
-        (unwind-protect
-            (progn
-              (nael-hover--track (current-buffer) 2)
-              (should nael-hover--track-timer)
-              ;; Unmoved: nothing new.
-              (setq mouse (cons (current-buffer) 2) seen nil)
-              (nael-hover--follow-mouse)
-              (should-not seen)
-              ;; Past the end of the line, still in the buffer.
-              (setq mouse (cons (current-buffer) 8))
-              (nael-hover--follow-mouse)
-              (should (equal seen '(8)))
-              ;; Out of the window.
-              (setq mouse nil seen nil)
-              (nael-hover--follow-mouse)
-              (should (equal seen '(nil)))
-              (should-not nael-hover--track-timer)
-              (should-not nael-hover--tracked))
-          (when nael-hover--track-timer
-            (cancel-timer nael-hover--track-timer)
-            (setq nael-hover--track-timer nil nael-hover--tracked nil))
-          (nael-hover-hide))))))
-
 (ert-deftest nael-test-infoview-mouse-highlight ()
+  "Each sub-term has a `mouse-face' overlay, innermost on top."
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)
   (with-temp-buffer
     (insert "  ⊢ " (nael-rpc-render-code nael-test--code))
     (let ((a (save-excursion (goto-char (point-min)) (search-forward "a") (1- (point))))
-          (two (save-excursion (goto-char (point-min)) (search-forward "2") (1- (point)))))
-      (nael-infoview--mouse-highlight a)
-      (should (equal (buffer-substring (overlay-start nael-infoview--mouse-overlay)
-                                       (overlay-end nael-infoview--mouse-overlay))
-                     "a"))
-      (nael-infoview--mouse-highlight two)
-      (should (equal (buffer-substring-no-properties
-                      (overlay-start nael-infoview--mouse-overlay)
-                      (overlay-end nael-infoview--mouse-overlay))
-                     "2 * a"))
-      (nael-infoview--mouse-highlight 1)
-      (should-not (overlay-buffer nael-infoview--mouse-overlay)))))
+          (two (save-excursion (goto-char (point-min)) (search-forward "2") (1- (point))))
+          (top (lambda (pos)
+                 (when-let* ((ovs (seq-filter
+                                   (lambda (ov) (overlay-get ov 'mouse-face))
+                                   (overlays-at pos))))
+                   (let ((ov (car (seq-sort-by
+                                   (lambda (ov) (overlay-get ov 'priority)) #'> ovs))))
+                     (buffer-substring-no-properties
+                      (overlay-start ov) (overlay-end ov)))))))
+      (nael-infoview--add-mouse-faces)
+      (should (equal (funcall top a) "a"))
+      (should (equal (funcall top two) "2 * a"))
+      (should-not (funcall top 1))
+      ;; Running it again replaces the overlays.
+      (let ((n (length (overlays-in (point-min) (point-max)))))
+        (nael-infoview--add-mouse-faces)
+        (should (= n (length (overlays-in (point-min) (point-max)))))))))
 
 ;;;; Imports:
 

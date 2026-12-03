@@ -406,7 +406,6 @@ Only the text itself is highlighted, not the space before it."
   (add-hook 'eldoc-documentation-functions #'nael-infoview--eldoc nil t)
   (add-hook 'post-command-hook #'nael-infoview--highlight-subexpr nil t)
   (setq-local nael-hover-function #'nael-infoview--hover)
-  (setq-local nael-hover-track-function #'nael-infoview--mouse-highlight)
   (when nael-hover-tooltips
     (nael-hover-mode 1))
   (eldoc-mode 1))
@@ -1050,6 +1049,7 @@ nil or a vector of all interactive messages of BUFFER."
                   (member heading folded))
             (outline-hide-subtree))))
       (nael-infoview--apply-diffs)
+      (nael-infoview--add-mouse-faces)
       (if (not (or goals (and term-goal (not (equal term-goal "")))))
           (nael-infoview--record-history buffer pos line 'none)
         (nael-infoview--record-history buffer pos line (and goals (length goals))))
@@ -1883,23 +1883,26 @@ For `nael-hover-function'."
   (when-let* ((subexpr (car (nael-rpc-subexprs-at pos))))
     (nael-infoview--describe-subexpr subexpr pos callback)))
 
-(defvar-local nael-infoview--mouse-overlay nil
-  "Overlay that highlights the sub-term under the mouse.")
-
-(defun nael-infoview--mouse-highlight (pos)
-  "Highlight the innermost sub-term at POS, the mouse position.
-For `nael-hover-track-function'."
-  (let ((subexpr (and pos (< pos (point-max))
-                      (car (nael-rpc-subexprs-at pos)))))
-    (if (not subexpr)
-        (when nael-infoview--mouse-overlay
-          (delete-overlay nael-infoview--mouse-overlay))
-      (pcase-let ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr pos)))
-        (if nael-infoview--mouse-overlay
-            (move-overlay nael-infoview--mouse-overlay beg end)
-          (setq nael-infoview--mouse-overlay (make-overlay beg end))
-          (overlay-put nael-infoview--mouse-overlay 'priority 20)
-          (overlay-put nael-infoview--mouse-overlay 'face 'highlight))))))
+(defun nael-infoview--add-mouse-faces ()
+  "Give each sub-term in the buffer an overlay highlighting it under the mouse.
+Deeper sub-terms get a higher priority, so Emacs highlights the
+innermost one under the mouse."
+  (remove-overlays (point-min) (point-max) 'nael-infoview-subexpr t)
+  (let ((pos (point-min))
+        (done (make-hash-table :test #'eq)))
+    (while (setq pos (text-property-not-all pos (point-max) 'nael-subexprs nil))
+      (let ((subexprs (get-text-property pos 'nael-subexprs)))
+        (seq-do-indexed
+         (lambda (subexpr i)
+           (unless (< pos (gethash subexpr done 0))
+             (pcase-let* ((`(,beg . ,end) (nael-rpc-subexpr-bounds subexpr pos))
+                          (ov (make-overlay beg end nil t nil)))
+               (puthash subexpr end done)
+               (overlay-put ov 'nael-infoview-subexpr t)
+               (overlay-put ov 'mouse-face 'highlight)
+               (overlay-put ov 'priority (- (length subexprs) i)))))
+         subexprs)
+        (setq pos (next-single-property-change pos 'nael-subexprs nil (point-max)))))))
 
 (defun nael-infoview-select-parent (&optional n)
   "Select the sub-term N levels (default 1) above the one at point."
