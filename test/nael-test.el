@@ -1844,7 +1844,27 @@ def after := 1
       ;; By name, choose between the tactic and the declaration.
       (nael-test-with-buffer "example"
         (nael-browse-docs "rfl"))
-      (should (equal url "https://docs/Init/Prelude.html#rfl")))))
+      (should (equal url "https://docs/Init/Prelude.html#rfl"))))
+  ;; Where the server knows nothing, e.g. in a part of the file it could
+  ;; not elaborate, look the name at point up by name.
+  (let ((nael-loogle-docs-url "https://docs/")
+        url)
+    (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+              ((symbol-function 'eglot--signal-textDocument/didChange) #'ignore)
+              ((symbol-function 'eglot--TextDocumentPositionParams) #'ignore)
+              ((symbol-function 'nael--request)
+               (lambda (_method _params callback) (funcall callback nil)))
+              ((symbol-function 'nael--tactic-names)
+               (lambda (callback) (funcall callback (make-hash-table :test #'equal))))
+              ((symbol-function 'nael--loogle-modules)
+               (lambda (name callback)
+                 (should (equal name "Eq.trans"))
+                 (funcall callback '(("Eq.trans" . "Init.Prelude")))))
+              ((symbol-function 'browse-url) (lambda (u &rest _) (setq url u)))
+              ((symbol-function 'message) #'ignore))
+      (nael-test-with-buffer "  exact Eq.tr¦ans h₁ h₂"
+        (nael-browse-docs))
+      (should (equal url "https://docs/Init/Prelude.html#Eq.trans")))))
 
 (ert-deftest nael-test-browse-docs-at-location ()
   (skip-unless (require 'eglot nil t))

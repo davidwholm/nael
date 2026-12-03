@@ -67,7 +67,7 @@ Infoview:
 
 Documentation:
 
-- =C-c C-o= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  On a tactic such as =simp= or =rfl=, it opens the tactic's entry on the documentation's page of tactics, which it fetches once per session to know the tactics.  =C-u C-c C-o= reads the name of a declaration, found with Loogle, or of a tactic.
+- =C-c C-o= (~nael-browse-docs~) opens the online documentation of the declaration at point, e.g. of =Nat.add_comm= or a Mathlib lemma; on an import, of the imported module.  The documentation is Mathlib's, which covers Lean's core library, Batteries and Mathlib's other dependencies; see ~nael-loogle-docs-url~.  On a tactic such as =simp= or =rfl=, it opens the tactic's entry on the documentation's page of tactics, which it fetches once per session to know the tactics.  =C-u C-c C-o= reads the name of a declaration, found with Loogle, or of a tactic.  Where the server knows nothing at point, e.g. in a part of the file that does not elaborate yet, the name at point is looked up the same way.
 
 Uses and dependencies:
 

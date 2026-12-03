@@ -1099,17 +1099,27 @@ or a tactic."
       (user-error "Looking up declarations needs Eglot; start it with M-x eglot"))
     (eglot--signal-textDocument/didChange)
     (let ((params (eglot--TextDocumentPositionParams))
-          (word (nael--tactic-word-at-point)))
+          (word (nael--tactic-word-at-point))
+          (symbol (thing-at-point 'symbol t)))
       (nael--all
        (list (lambda (k) (nael--request :textDocument/hover params k))
              (lambda (k) (nael--request :textDocument/definition params k)))
        (lambda (results)
          (pcase-let ((`(,hover ,definition) results))
-           (nael--browse-docs-for hover definition word))))))))
+           (nael--browse-docs-for hover definition word symbol))))))))
 
-(defun nael--browse-docs-for (hover definition word)
+(defun nael--browse-docs-by-symbol (symbol)
+  "Open the documentation of SYMBOL, the name at point, found by name.
+For when the server knows nothing at point, e.g. in a part of the file
+that it could not elaborate."
+  (if (and symbol (string-match-p "\\`[[:alpha:]_«]" symbol))
+      (nael--browse-docs-by-name (string-trim-right symbol "\\."))
+    (user-error "No declaration or tactic at point")))
+
+(defun nael--browse-docs-for (hover definition word &optional symbol)
   "Open the documentation for the server's HOVER and DEFINITION at point.
-WORD is the word at point, which may name a tactic."
+WORD is the word at point, which may name a tactic.  If the server
+knows nothing, look SYMBOL, the name at point, up by name."
   (let* ((declaration (and hover (nael-hover-declaration hover)))
          (location (if (vectorp definition)
                        (and (> (length definition) 0) (aref definition 0))
@@ -1124,8 +1134,8 @@ WORD is the word at point, which may name a tactic."
            (lambda (names)
              (if-let* ((tactic (nael--documented-tactic word names)))
                  (nael--browse (nael-tactic-docs-url tactic))
-               (user-error "No declaration or tactic at point"))))
-        (user-error "No declaration at point")))
+               (nael--browse-docs-by-symbol symbol))))
+        (nael--browse-docs-by-symbol symbol)))
      ((not (nael--library-file-p file))
       (user-error "%s is not from a library, so it has no online documentation; %s visits it"
                   (car declaration)

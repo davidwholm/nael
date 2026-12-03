@@ -154,7 +154,7 @@ Documentation:
 
 @itemize
 @item
-@samp{C-c C-o} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  On a tactic such as @samp{simp} or @samp{rfl}@comma{} it opens the tactic's entry on the documentation's page of tactics@comma{} which it fetches once per session to know the tactics.  @samp{C-u C-c C-o} reads the name of a declaration@comma{} found with Loogle@comma{} or of a tactic.
+@samp{C-c C-o} (@code{nael-browse-docs}) opens the online documentation of the declaration at point@comma{} e.g. of @samp{Nat.add_comm} or a Mathlib lemma; on an import@comma{} of the imported module.  The documentation is Mathlib's@comma{} which covers Lean's core library@comma{} Batteries and Mathlib's other dependencies; see @code{nael-loogle-docs-url}.  On a tactic such as @samp{simp} or @samp{rfl}@comma{} it opens the tactic's entry on the documentation's page of tactics@comma{} which it fetches once per session to know the tactics.  @samp{C-u C-c C-o} reads the name of a declaration@comma{} found with Loogle@comma{} or of a tactic.  Where the server knows nothing at point@comma{} e.g. in a part of the file that does not elaborate yet@comma{} the name at point is looked up the same way.
 @end itemize
 
 Uses and dependencies:

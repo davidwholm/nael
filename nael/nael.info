@@ -259,7 +259,9 @@ Language server (via Eglot):
      tactic such as ‘simp’ or ‘rfl’, it opens the tactic's entry on the
      documentation's page of tactics, which it fetches once per session
      to know the tactics.  ‘C-u C-c C-o’ reads the name of a
-     declaration, found with Loogle, or of a tactic.
+     declaration, found with Loogle, or of a tactic.  Where the server
+     knows nothing at point, e.g.  in a part of the file that does not
+     elaborate yet, the name at point is looked up the same way.
 
    Uses and dependencies:
 
@@ -854,17 +856,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration25949
-Node: Installation30259
-Node: Development31318
-Node: Changelog32998
-Node: Version 090 (unreleased)33494
-Node: Version 082 from 2026-02-2242037
-Node: Version 080 from 2026-12-1642430
-Node: Version 070 from 2025-12-1543075
-Node: Version 062 from 2025-11-3043674
-Node: Version 060 from 2025-11-3044027
-Node: License and Credits45125
+Node: Configuration26103
+Node: Installation30413
+Node: Development31472
+Node: Changelog33152
+Node: Version 090 (unreleased)33648
+Node: Version 082 from 2026-02-2242191
+Node: Version 080 from 2026-12-1642584
+Node: Version 070 from 2025-12-1543229
+Node: Version 062 from 2025-11-3043828
+Node: Version 060 from 2025-11-3044181
+Node: License and Credits45279
 
 End Tag Table
 
