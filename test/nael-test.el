@@ -185,6 +185,29 @@ example (n : Nat) : n + 0 = n := by
           (list (nael-test--diagnostic 2 2 12 1 "No goals to be solved")))
     (should (= (nael-calculate-indentation) 2))))
 
+(ert-deftest nael-test-goal-position-unparsed ()
+  "On a line that does not parse, goals are asked for at the tactic."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "example : p := by\n  · exact \n  exact h\n"
+    (goto-char (point-min))
+    (forward-line 1)
+    (end-of-line)
+    (should (= (nael-eglot-goal-position) (point)))
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 1 10 10 1 "unexpected end of input")))
+    (should (= (nael-eglot-goal-position)
+               (+ (line-beginning-position) 4)))
+    ;; Other lines and other errors are left alone.
+    (forward-line 1)
+    (end-of-line)
+    (should (= (nael-eglot-goal-position) (point)))
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 1 10 10 1 "unknown identifier 'x'")))
+    (forward-line -1)
+    (end-of-line)
+    (should (= (nael-eglot-goal-position) (point)))))
+
 (ert-deftest nael-test-indent-declarations ()
   (nael-test--check-indentation "namespace Foo
 

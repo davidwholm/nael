@@ -172,7 +172,11 @@ Language server (via Eglot):
      Code, its heading counting them, e.g.  ‘All messages (1 error, 2
      warnings)’; ‘TAB’ on the heading unfolds it, and it stays unfolded.
      Its messages are sorted with the nearest to point first, like VS
-     Code; see ‘nael-infoview-message-order’.
+     Code; see ‘nael-infoview-message-order’.  While the line at point
+     does not parse yet, as after typing ‘exact’, the infoview and the
+     mode line show the goals at the start of its tactic, which it
+     should solve: Lean would report them solved, having filled in what
+     is missing.
    • In the infoview, ‘n’ and ‘p’ step through the proof like ‘C-c C-n’
      (‘<’ and ‘>’ go to its start and end), ‘M-n’ and ‘M-p’ move between
      sections, ‘TAB’ folds a section, ‘RET’ visits the message at point,
@@ -845,17 +849,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration25343
-Node: Installation29653
-Node: Development30712
-Node: Changelog32392
-Node: Version 090 (unreleased)32888
-Node: Version 082 from 2026-02-2241431
-Node: Version 080 from 2026-12-1641824
-Node: Version 070 from 2025-12-1542469
-Node: Version 062 from 2025-11-3043068
-Node: Version 060 from 2025-11-3043421
-Node: License and Credits44519
+Node: Configuration25599
+Node: Installation29909
+Node: Development30968
+Node: Changelog32648
+Node: Version 090 (unreleased)33144
+Node: Version 082 from 2026-02-2241687
+Node: Version 080 from 2026-12-1642080
+Node: Version 070 from 2025-12-1542725
+Node: Version 062 from 2025-11-3043324
+Node: Version 060 from 2025-11-3043677
+Node: License and Credits44775
 
 End Tag Table
 

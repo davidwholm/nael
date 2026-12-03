@@ -305,6 +305,9 @@ A plist like the states of `nael-infoview--history', or nil.")
 (defvar nael-infoview--solved 0
   "Number of goals that the tactic line before point solved.")
 
+(defvar nael-infoview--unparsed nil
+  "Whether the goals shown are before a line that does not parse yet.")
+
 (defvar nael-infoview--admitted nil
   "Whether the tactic line at point closes goals with `sorry' or `admit'.")
 
@@ -448,6 +451,13 @@ COUNT is a number or a string describing the items."
             (replace-regexp-in-string "\n" (concat "\n" prefix) string)
             "\n")))
 
+(defun nael-infoview--insert-unparsed ()
+  "Say that the goals are before the line, if it does not parse yet."
+  (when nael-infoview--unparsed
+    (insert "  " (propertize "Before this line, which does not parse yet"
+                             'face 'shadow)
+            "\n")))
+
 (defun nael-infoview--insert-solved ()
   "Insert how many goals the tactic line before point solved, if any."
   (when (> nael-infoview--solved 0)
@@ -467,6 +477,7 @@ COUNT is a number or a string describing the items."
   "Insert the section for the plain GOALS."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
+  (nael-infoview--insert-unparsed)
   (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (insert "  " (propertize "No goals" 'face 'success) "\n")
@@ -585,6 +596,7 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
   "Insert the section for the interactive GOALS."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
+  (nael-infoview--insert-unparsed)
   (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (insert "  " (propertize "No goals" 'face 'success) "\n")
@@ -1456,7 +1468,10 @@ the plain goals and messages."
                   (let ((all (and all (if (eq all 'none) nil all))))
                     (cond
                      (failed (nael-infoview--fetch-plain buffer pos callback))
-                     (nael-infoview-goal-markers
+                     ((and nael-infoview-goal-markers
+                           ;; Lean fills in what an unparsed line lacks,
+                           ;; so it seems to solve the goals.
+                           (not nael-infoview--unparsed))
                       (nael-infoview--mark-goal-changes
                        buffer pos goals
                        (lambda (goals solved)
@@ -1645,13 +1660,16 @@ if it is hidden."
       (let* ((generation (cl-incf nael-infoview--generation))
              (buffer (marker-buffer source))
              (pos (marker-position source))
+             (goal-pos (with-current-buffer buffer
+                         (nael-eglot-goal-position pos)))
              (interactive (and nael-infoview-interactive
                                (with-current-buffer buffer
                                  (nael-rpc--live-p)))))
+        (setq nael-infoview--unparsed (/= goal-pos pos))
         (funcall (if interactive
                      #'nael-infoview--fetch-interactive
                    #'nael-infoview--fetch-plain)
-                 buffer pos
+                 buffer goal-pos
                  (lambda (goals term-goal &optional messages all)
                    ;; The references of ALL are cached and released
                    ;; separately.

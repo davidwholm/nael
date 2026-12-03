@@ -239,6 +239,40 @@ Ignore it if point moved or the buffer changed since the request."
                                   'none))
         (force-mode-line-update)))))
 
+(defconst nael-eglot--parse-error-rx "\\`\\(?:unexpected\\|expected\\) "
+  "Regexp matching the messages of Lean's parse errors.")
+
+(defun nael-eglot-unparsed-line-p (&optional pos)
+  "Return non-nil if the server reports a parse error on the line of POS.
+POS defaults to point."
+  (save-restriction
+    (widen)
+    (let* ((pos (or pos (point)))
+           (bol (save-excursion (goto-char pos) (line-beginning-position)))
+           (eol (save-excursion (goto-char pos) (line-end-position))))
+      (seq-some (lambda (d)
+                  (and (eql (plist-get d :severity) 1)
+                       (string-match-p nael-eglot--parse-error-rx
+                                       (plist-get d :message))
+                       (<= bol (car (nael-eglot-diagnostic-region d)) eol)))
+                nael-eglot-diagnostics))))
+
+(defun nael-eglot-goal-position (&optional pos)
+  "Return where to ask for the goals at POS, which defaults to point.
+That is POS, unless its line does not parse yet, as while typing
+`exact ': Lean then fills in what is missing and reports the goals
+after the line as solved, so ask at the start of the tactic, for the
+goals it should solve."
+  (let ((pos (or pos (point))))
+    (if (not (nael-eglot-unparsed-line-p pos))
+        pos
+      (save-excursion
+        (goto-char pos)
+        (back-to-indentation)
+        (when (looking-at "[·.][ \t]+")
+          (goto-char (match-end 0)))
+        (min pos (point))))))
+
 (defun nael-eglot--update-goals (buffer)
   "Ask for the goals at point in BUFFER, unless they are known."
   (setq nael-eglot--goals-timer nil)
@@ -247,7 +281,7 @@ Ignore it if point moved or the buffer changed since the request."
       (let ((key (nael-eglot--goals-key)))
         (unless (equal key nael-eglot--goals-for)
           (nael-eglot-request-at
-           buffer (point) :$/lean/plainGoal
+           buffer (nael-eglot-goal-position) :$/lean/plainGoal
            (lambda (response)
              (nael-eglot--record-goals buffer key response))))))))
 
