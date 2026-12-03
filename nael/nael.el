@@ -516,6 +516,32 @@ That is, START is at a declaration keyword, and there is no top-level
                  (setq found t))))
            (not found)))))
 
+(defvar-local nael-bullet-open-function nil
+  "Function telling whether a focusing dot leaves goals open, or nil.
+It is called with the position of the dot, and returns non-nil if the
+goals of its block are not all solved.  Then a new dot below it starts
+a nested block instead of a sibling.  Nael's Eglot support sets it to
+ask the server's diagnostics.")
+
+(defun nael--bullet-indentation ()
+  "Return the column for a line starting with a focusing dot.
+Align with the previous dot, unless the server reports that its goals
+are still open: then nest below it."
+  (let ((column (nael--alternative-indentation "·")))
+    (if (and nael-bullet-open-function
+             (save-excursion
+               (let (found)
+                 (while (and (not found)
+                             (nael--previous-code-line)
+                             (>= (current-indentation) column))
+                   (when (and (= (current-indentation) column)
+                              (nael--bullet-line-p))
+                     (back-to-indentation)
+                     (setq found (point))))
+                 (and found (funcall nael-bullet-open-function found)))))
+        (+ column 2)
+      column)))
+
 (defun nael--alternative-indentation (pattern)
   "Return the column for a line starting with PATTERN, `|' or `·'.
 Align with the previous sibling, or indent below the opening line."
@@ -629,7 +655,7 @@ Return nil if the line should be left alone, e.g. inside a comment."
        ((string-match-p (rx bos "|" (not (any "|>"))) (concat code " "))
         (max (nael--alternative-indentation "|") nael-indent-offset))
        ((string-match-p (rx bos "·") code)
-        (nael--alternative-indentation "·"))
+        (nael--bullet-indentation))
        ;; Steps of a `calc' block.
        ((string-match-p (rx bos "_" (any " \t")) code)
         (nael--alternative-indentation "_ "))

@@ -162,6 +162,29 @@ example (n : Nat) : n + 0 = n := by
     simp
 "))
 
+(ert-deftest nael-test-indent-open-bullet ()
+  "A new dot nests below a dot whose goals the server reports open."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (nael-test-with-buffer "theorem t : p ∧ q ∧ p := by
+  apply And.intro
+  · exact hp
+  · apply And.intro
+·"
+    (setq-local nael-bullet-open-function #'nael-eglot-bullet-open-p)
+    (goto-char (point-max))
+    ;; Without diagnostics, a sibling.
+    (should (= (nael-calculate-indentation) 2))
+    ;; The second dot leaves goals open: nest.
+    (setq nael-eglot-diagnostics
+          (list (append (nael-test--diagnostic 3 2 19 1 "unsolved goals\\ncase left")
+                        '(:leanTags [1]))))
+    (should (= (nael-calculate-indentation) 4))
+    ;; The first one does not count, even with an error of its own.
+    (setq nael-eglot-diagnostics
+          (list (nael-test--diagnostic 2 2 12 1 "No goals to be solved")))
+    (should (= (nael-calculate-indentation) 2))))
+
 (ert-deftest nael-test-indent-declarations ()
   (nael-test--check-indentation "namespace Foo
 

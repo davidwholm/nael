@@ -443,7 +443,9 @@ list.
      by name: Nael tries ‘tempel-expand’, if you use it, before Eglot's
      completion.  A new line continues the block above it, except after
      a blank line, where it starts at the top level, and below a
-     comment, which it aligns with.
+     comment, which it aligns with.  A focusing dot ‘·’ aligns with the
+     dot above it, unless the server reports that dot’s goals unsolved,
+     as after ‘· apply And.intro’: then it nests below it.
    • ‘C-M-a’ / ‘C-M-e’ move to the beginning or end of a declaration,
      including its doc comment and attributes.
    • ‘M-g i’ (‘imenu’) jumps to a declaration.
@@ -843,17 +845,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration25164
-Node: Installation29474
-Node: Development30533
-Node: Changelog32213
-Node: Version 090 (unreleased)32709
-Node: Version 082 from 2026-02-2241252
-Node: Version 080 from 2026-12-1641645
-Node: Version 070 from 2025-12-1542290
-Node: Version 062 from 2025-11-3042889
-Node: Version 060 from 2025-11-3043242
-Node: License and Credits44340
+Node: Configuration25343
+Node: Installation29653
+Node: Development30712
+Node: Changelog32392
+Node: Version 090 (unreleased)32888
+Node: Version 082 from 2026-02-2241431
+Node: Version 080 from 2026-12-1641824
+Node: Version 070 from 2025-12-1542469
+Node: Version 062 from 2025-11-3043068
+Node: Version 060 from 2025-11-3043421
+Node: License and Credits44519
 
 End Tag Table
 

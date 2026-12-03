@@ -723,6 +723,15 @@ If FULL is non-nil, prefer Lean's `fullRange' extension."
     (eglot-range-region (or (and full (plist-get diagnostic :fullRange))
                             (plist-get diagnostic :range)))))
 
+(defun nael-eglot-bullet-open-p (pos)
+  "Return non-nil if the server reports unsolved goals for the dot at POS.
+For `nael-bullet-open-function'."
+  (seq-some (lambda (d)
+              (and (eql (plist-get d :severity) 1)
+                   (nael-eglot--tagged-p d 1)
+                   (= (car (nael-eglot-diagnostic-region d)) pos)))
+            nael-eglot-diagnostics))
+
 (defun nael-eglot-diagnostic-silent-p (diagnostic)
   "Return non-nil if Lean marked DIAGNOSTIC as not to be displayed inline."
   (eq (plist-get diagnostic :isSilent) t))
@@ -1008,6 +1017,7 @@ For `eglot-managed-mode-hook'."
     (setq-local mode-line-process '(:eval (nael-eglot-mode-line)))
     (nael-eglot--use-own-completion t)
     (nael-eglot--use-own-flymake-eldoc t)
+    (setq-local nael-bullet-open-function #'nael-eglot-bullet-open-p)
     (when nael-eglot-compact-mode-line
       (nael-eglot--compact-mode-line t))
     (add-hook 'post-command-hook #'nael-eglot--schedule-goals nil t)
@@ -1022,6 +1032,7 @@ For `eglot-managed-mode-hook'."
     (kill-local-variable 'mode-line-process)
     (nael-eglot--use-own-completion nil)
     (nael-eglot--use-own-flymake-eldoc nil)
+    (kill-local-variable 'nael-bullet-open-function)
     (nael-eglot--compact-mode-line nil)
     (remove-hook 'post-command-hook #'nael-eglot--schedule-goals t)
     (setq nael-eglot--goals 'none
