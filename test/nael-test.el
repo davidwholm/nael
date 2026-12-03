@@ -496,7 +496,22 @@ def c := 3"
                                         (overlay-get ov 'after-string))))
                                nael-inline--overlays)
                        (lambda (a b) (< (car a) (car b))))))
-      (should (equal shown '((2 . "  ⇒ 1") (3 . "  ⇒ x : Nat …")))))
+      (should (equal shown '((2 . "  ⇒ 1") (3 . "  ⇒ x : Nat more")))))
+    ;; Nothing was shortened, so ElDoc has nothing to add.
+    (goto-char (point-min))
+    (forward-line 2)
+    (should-not (nael-inline-eldoc))
+    ;; A message too long for the line is cut, and ElDoc shows it whole.
+    (let ((nael-inline-max-width 30))
+      (setq nael-eglot-diagnostics
+            (list (nael-test--diagnostic 2 0 6 3 "theorem x : 1 = 1 :=\nfun p q hp hq => rfl")))
+      (nael-inline-update)
+      (let ((after (substring-no-properties
+                    (overlay-get (car nael-inline--overlays) 'after-string))))
+        (should (string-suffix-p "…" after))
+        (should (<= (string-width after) 34)))
+      (should (equal (nael-inline-eldoc)
+                     "theorem x : 1 = 1 :=\nfun p q hp hq => rfl")))
     (let ((nael-inline-messages nil))
       (nael-inline-update)
       (should-not nael-inline--overlays))))
@@ -916,7 +931,7 @@ def c := 3"
   (require 'nael-commands)
   (should (equal (nael-inline--summary "Try this:\n  exact Nat.add_comm a b")
                  "Try this: exact Nat.add_comm a b"))
-  (should (equal (nael-inline--summary "first\nsecond") "first …"))
+  (should (equal (nael-inline--summary "first\n  second") "first second"))
   (should (equal (nael-eglot--clean-message "Try this:\n  [apply] simp only [foo]")
                  "Try this:\n  simp only [foo]")))
 

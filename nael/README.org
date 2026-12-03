@@ -88,7 +88,7 @@ Stepping through proofs:
 
 Hash commands:
 
-- Commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output is displayed at the end of their line, e.g. =#eval 6 * 7  ⇒ 42=.  =M-x nael-toggle-inline-messages= turns that off; see also ~nael-inline-severities~.
+- Commands such as =#check=, =#eval=, =#print=, =#reduce= and =#synth= are elaborated by the server as you type.  Their output is displayed at the end of their line, e.g. =#eval 6 * 7  ⇒ 42=, on one line and cut to the width of the window; with point on the line, the echo area shows a cut message in full, and so does the infoview.  =M-x nael-toggle-inline-messages= turns that off; see also ~nael-inline-severities~.
 - =C-c C-v= (~nael-eval~) evaluates an expression, =C-c C-t= (~nael-check~) shows the type of an expression (default: the symbol at point), and =M-x nael-reduce= reduces one.  =C-c C-p= (~nael-print-axioms~) shows the axioms the current declaration depends on; =sorryAx= means it is unfinished.  =M-x nael-run-command= runs any hash command.
 - These commands do not edit your file.  They copy it, up to the end of the current declaration, into a hidden scratch file =.lake/nael/Scratch.lean= of the same project and append the command.  So everything in scope at point is available: imports, =open=, namespaces and the declarations above.  Lean only re-elaborates the changed end of the scratch file, so repeated commands are fast.  Short output goes to the echo area, longer output to the =*Lean Output*= buffer.  Commands you start while one runs wait their turn, since they share the scratch file.
 

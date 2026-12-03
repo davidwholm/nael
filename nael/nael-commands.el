@@ -71,16 +71,42 @@ friends), and 4 hint."
   "Overlays displaying inline messages.")
 
 (defun nael-inline--summary (message)
-  "Return a one-line summary of MESSAGE."
-  (let* ((message (if (string-match-p "\\`Try th\\(?:is\\|ese\\):" message)
-                      ;; Put the suggestions on the line of their header.
-                      (replace-regexp-in-string "[ \t\n]+" " " message)
-                    message))
-         (lines (split-string (string-trim message) "\n"))
-         (first (car lines)))
-    (truncate-string-to-width
-     (if (cdr lines) (concat first " …") first)
-     nael-inline-max-width nil nil "…")))
+  "Return MESSAGE on one line, its lines joined by spaces."
+  (replace-regexp-in-string "[ \t\n]+" " " (string-trim message)))
+
+(defconst nael-inline--prefix " ⇒ "
+  "What precedes the inline messages of a line.")
+
+(defun nael-inline--width (eol)
+  "Return the width available to the inline messages of the line ending at EOL.
+That is what is left of the line in a window showing the buffer, but at
+most `nael-inline-max-width' and at least 20."
+  (let ((window (get-buffer-window (current-buffer) 0)))
+    (max 20
+         (min nael-inline-max-width
+              (if window
+                  (- (window-max-chars-per-line window)
+                     (save-excursion (goto-char eol) (current-column))
+                     (string-width nael-inline--prefix)
+                     2)
+                nael-inline-max-width)))))
+
+(defun nael-inline--resize (window)
+  "Fit the inline messages of WINDOW's buffer to its new width.
+For `window-size-change-functions'."
+  (let ((buffer (window-buffer window)))
+    (when (buffer-local-value 'nael-inline--overlays buffer)
+      (nael-inline-update buffer))))
+
+(defun nael-inline-eldoc (&rest _)
+  "Return the inline messages of the current line, if they were shortened.
+Not when point is on a diagnostic, which Flymake shows already.  For
+`eldoc-documentation-functions'."
+  (unless (and (fboundp 'flymake-diagnostics) (flymake-diagnostics (point)))
+    (let ((eol (line-end-position)))
+      (seq-some (lambda (ov) (and (= (overlay-start ov) eol)
+                                  (overlay-get ov 'nael-inline-full)))
+                nael-inline--overlays))))
 
 (defun nael-inline-update (&optional buffer)
   "Redisplay the inline messages of BUFFER (default: current buffer)."
@@ -88,6 +114,8 @@ friends), and 4 hint."
     (mapc #'delete-overlay nael-inline--overlays)
     (setq nael-inline--overlays nil)
     (when (and nael-inline-messages (derived-mode-p 'nael-mode))
+      (add-hook 'window-size-change-functions #'nael-inline--resize nil t)
+      (add-hook 'eldoc-documentation-functions #'nael-inline-eldoc nil t)
       (let ((lines (make-hash-table)))
         (save-restriction
           (widen)
@@ -97,18 +125,25 @@ friends), and 4 hint."
               (let ((eol (save-excursion
                            (goto-char (car (nael-eglot-diagnostic-region d)))
                            (line-end-position))))
-                (push (nael-inline--summary (plist-get d :message))
-                      (gethash eol lines)))))
+                (push (plist-get d :message) (gethash eol lines)))))
           (maphash
            (lambda (eol messages)
-             (let ((ov (make-overlay eol eol nil t nil)))
+             (let* ((messages (nreverse messages))
+                    (summary (string-join (mapcar #'nael-inline--summary messages)
+                                          " │ "))
+                    (shown (truncate-string-to-width
+                            summary (nael-inline--width eol) nil nil "…"))
+                    (full (string-join (mapcar #'string-trim messages) "\n"))
+                    (ov (make-overlay eol eol nil t nil)))
                (overlay-put ov 'nael-inline t)
+               (unless (equal shown summary)
+                 (overlay-put ov 'nael-inline-full full))
                (overlay-put ov 'after-string
                             (concat (propertize " " 'cursor t)
                                     (propertize
-                                     (concat " ⇒ " (string-join (nreverse messages)
-                                                                " │ "))
-                                     'face 'nael-inline-message)))
+                                     (concat nael-inline--prefix shown)
+                                     'face 'nael-inline-message
+                                     'help-echo full)))
                (push ov nael-inline--overlays)))
            lines))))))
 
