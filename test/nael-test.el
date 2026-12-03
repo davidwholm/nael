@@ -1378,6 +1378,40 @@ def c := 3"
       (nael-hover-mode -1)
       (should-not nael-hover--overlay))))
 
+(ert-deftest nael-test-hover-follow-mouse ()
+  "The track function hears when the mouse leaves the text."
+  (require 'nael-hover)
+  (let ((nael-hover-delay 0.01)
+        (seen nil)
+        (mouse nil))
+    (with-temp-buffer
+      (insert "foo bar\n")
+      (setq-local nael-hover-track-function (lambda (pos) (push pos seen)))
+      (cl-letf (((symbol-function 'nael-hover--mouse-position)
+                 (lambda () mouse)))
+        (unwind-protect
+            (progn
+              (nael-hover--track (current-buffer) 2)
+              (should nael-hover--track-timer)
+              ;; Unmoved: nothing new.
+              (setq mouse (cons (current-buffer) 2) seen nil)
+              (nael-hover--follow-mouse)
+              (should-not seen)
+              ;; Past the end of the line, still in the buffer.
+              (setq mouse (cons (current-buffer) 8))
+              (nael-hover--follow-mouse)
+              (should (equal seen '(8)))
+              ;; Out of the window.
+              (setq mouse nil seen nil)
+              (nael-hover--follow-mouse)
+              (should (equal seen '(nil)))
+              (should-not nael-hover--track-timer)
+              (should-not nael-hover--tracked))
+          (when nael-hover--track-timer
+            (cancel-timer nael-hover--track-timer)
+            (setq nael-hover--track-timer nil nael-hover--tracked nil))
+          (nael-hover-hide))))))
+
 (ert-deftest nael-test-infoview-mouse-highlight ()
   (skip-unless (require 'eglot nil t))
   (require 'nael-infoview)

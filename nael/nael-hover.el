@@ -83,6 +83,15 @@ highlight the term under the mouse.")
 (defvar nael-hover--watch-timer nil
   "Timer that hides the tooltip once the mouse leaves its term.")
 
+(defvar nael-hover--tracked nil
+  "The (BUFFER . POS) last passed to `nael-hover-track-function', or nil.")
+
+(defvar nael-hover--track-timer nil
+  "Timer that follows the mouse while `nael-hover--tracked' is set.
+Emacs only evaluates `help-echo' while the mouse is over text, so this
+notices when the mouse moves past the end of a line, to the fringe or
+mode line, or out of the window.")
+
 (defvar nael-hover--check-mouse t
   "Whether to check that the mouse is still on the term before showing.
 Tests bind it to nil.")
@@ -176,7 +185,28 @@ Tests bind it to nil.")
                                  #'nael-hover--request target)))))
   (with-current-buffer buffer
     (when nael-hover-track-function
-      (funcall nael-hover-track-function pos))))
+      (funcall nael-hover-track-function pos)
+      (setq nael-hover--tracked (and pos (cons buffer pos)))
+      (cond ((and pos (not nael-hover--track-timer))
+             (setq nael-hover--track-timer
+                   (run-with-timer 0.1 0.1 #'nael-hover--follow-mouse)))
+            ((and (not pos) nael-hover--track-timer)
+             (cancel-timer nael-hover--track-timer)
+             (setq nael-hover--track-timer nil))))))
+
+(defun nael-hover--follow-mouse ()
+  "Track the mouse when it moved where `help-echo' is not evaluated."
+  (pcase-let ((`(,buffer . ,_) nael-hover--tracked)
+              (mouse (nael-hover--mouse-position)))
+    (cond ((not (buffer-live-p buffer))
+           (when nael-hover--track-timer
+             (cancel-timer nael-hover--track-timer))
+           (setq nael-hover--tracked nil
+                 nael-hover--track-timer nil))
+          ((equal mouse nael-hover--tracked))
+          ((eq (car mouse) buffer)
+           (nael-hover--track buffer (cdr mouse)))
+          (t (nael-hover--track buffer nil)))))
 
 (defun nael-hover--help-echo (window object pos)
   "Track the mouse at POS in WINDOW, for the `help-echo' of OBJECT.
