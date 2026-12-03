@@ -2258,6 +2258,21 @@ def after := 1
     (should-not (nael-infoview--admits-p (current-buffer) 25))
     (should (nael-infoview--admits-p (current-buffer) (- (point-max) 2)))))
 
+(ert-deftest nael-test-infoview-status-label ()
+  "Goal labels are tags whose highlight leaves out the space before them."
+  (require 'nael-infoview)
+  (let ((label (nael-infoview--status-label "new" 'nael-infoview-goal-new)))
+    (should (equal (substring-no-properties label) "  new"))
+    (should-not (get-text-property 0 'face label))
+    (should-not (get-text-property 1 'face label))
+    (should (eq (get-text-property 2 'face label) 'nael-infoview-goal-new)))
+  (let ((nael-infoview--admitted t))
+    (should (eq (get-text-property 2 'face (nael-infoview--closed-label))
+                'nael-infoview-goal-admitted)))
+  (let ((nael-infoview--admitted nil))
+    (should (equal (substring-no-properties (nael-infoview--closed-label))
+                   "  solved by this tactic"))))
+
 (ert-deftest nael-test-unsolved-goals-mark ()
   "The mark falls back to a glyph the font has."
   (skip-unless (require 'eglot nil t))

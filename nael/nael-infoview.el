@@ -209,18 +209,29 @@ less time, e.g. while typing, are left out."
   :group 'nael-infoview)
 
 (defface nael-infoview-goal-solved
-  '((t :inherit success :weight normal))
+  '((((class color) (background light)) :background "#d8f0d8")
+    (((class color) (background dark)) :background "#2a4a2a")
+    (t :inherit success))
   "Face for the label of a goal that the tactic at point solves."
   :group 'nael-infoview)
 
 (defface nael-infoview-goal-admitted
-  '((t :inherit warning :weight normal))
+  '((((class color) (background light)) :background "#f6ecc4")
+    (((class color) (background dark)) :background "#4a4020")
+    (t :inherit warning))
   "Face for the label of a goal that `sorry' at point admits."
   :group 'nael-infoview)
 
-(defface nael-infoview-goal-changed
-  '((t :inherit shadow))
-  "Face for the label of a goal that the tactic at point creates or splits."
+(defface nael-infoview-goal-new
+  '((t :inherit nael-rpc-diff-inserted))
+  "Face for the label of a goal that the tactic at point created."
+  :group 'nael-infoview)
+
+(defface nael-infoview-goal-split
+  '((((class color) (background light)) :background "#e6e6e6")
+    (((class color) (background dark)) :background "#3a3a3a")
+    (t :inherit shadow))
+  "Face for the label of a goal that the tactic at point splits."
   :group 'nael-infoview)
 
 (defface nael-infoview-goal-heading
@@ -316,12 +327,13 @@ Goals that such a line closes are admitted, not solved."
 (defun nael-infoview--closed-label ()
   "Return the label of a goal that the tactic at point closes."
   (if nael-infoview--admitted
-      (nael-infoview--status-label "⚠ admitted with sorry" 'nael-infoview-goal-admitted)
-    (nael-infoview--status-label "✓ solved by this tactic" 'nael-infoview-goal-solved)))
+      (nael-infoview--status-label "admitted with sorry" 'nael-infoview-goal-admitted)
+    (nael-infoview--status-label "solved by this tactic" 'nael-infoview-goal-solved)))
 
 (defun nael-infoview--status-label (text face)
-  "Return TEXT in FACE, to follow the heading of a goal."
-  (concat "   " (propertize text 'face face)))
+  "Return TEXT as a tag in FACE, to follow the heading of a goal.
+Only the text itself is highlighted, not the space before it."
+  (concat "  " (propertize text 'face face)))
 
 (defvar nael-infoview--trace-states (make-hash-table :test #'equal)
   "Whether traces are expanded, by message position and path in the trace.")
@@ -582,16 +594,16 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
         (let ((case-name (plist-get goal :userName))
               (status (pcase (plist-get goal :nael-change)
                         ('new (nael-infoview--status-label
-                               "+ new" 'nael-infoview-goal-changed))
+                               "new" 'nael-infoview-goal-new))
                         ('none "")
                         ('solved (nael-infoview--closed-label))
                         (`(split . ,k)
                          (nael-infoview--status-label
-                          (format "→ split into %d goals" k)
-                          'nael-infoview-goal-changed))
+                          (format "split into %d goals" k)
+                          'nael-infoview-goal-split))
                         (_ (cond ((eq (plist-get goal :isInserted) t)
                                   (nael-infoview--status-label
-                                   "+ new" 'nael-infoview-goal-changed))
+                                   "new" 'nael-infoview-goal-new))
                                  ((eq (plist-get goal :isRemoved) t)
                                   (nael-infoview--closed-label))
                                  (t "")))))
