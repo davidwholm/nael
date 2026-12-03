@@ -457,7 +457,12 @@ list.
      tries ‘tempel-expand’, if you use it, before Eglot's completion.  A
      new line continues the block above it, except after a blank line,
      where it starts at the top level, and below a comment, which it
-     aligns with.  A focusing dot ‘·’ goes inside the innermost
+     aligns with.  A block that starts on the line above continues at
+     its column: after ‘| .add a b => let x :’ f a=, the next line lines
+     up with ‘let’, and after a declaration's ‘:’ by tac= or ‘:’ do act=
+     with the first tactic or action, as Lean requires.  The body of a
+     declaration goes below the declaration, however many lines its
+     signature takes.  A focusing dot ‘·’ goes inside the innermost
      enclosing dot whose goals the server reports unsolved: below ‘·
      apply And.intro’, or back out to an outer dot once an inner one’s
      goals are solved.  Otherwise it aligns with the dot above it.  A
@@ -601,6 +606,7 @@ toolchain.  Run them from the repository root:
      make test                         # only the tests
      make test SELECTOR=infoview       # only the tests whose names match a regexp
      make integration                  # the tests with a real Lean server
+     make indent-corpus                # compare the indentation with real Lean code
      make check EMACS=/path/to/emacs   # with another Emacs
 
    ‘make integration’ runs the integration tests
@@ -612,6 +618,17 @@ commands and the documentation key.  They need ‘lean’ from elan in
 ‘PATH’ and use its toolchain, or the one ‘NAEL_LEAN_TOOLCHAIN’ names
 (e.g.  ‘leanprover/lean4:v4.36.0’); without Lean they are skipped.
 ‘SELECTOR’ works for them too.
+
+   ‘make indent-corpus’ checks the indentation against existing Lean
+code rather than examples: for each line of the corpus, it compares the
+column that Nael computes with the line's own, and checks that the
+column is at least among those that repeated ‘TAB’ offers.  The corpus
+is the ‘Init’ and ‘Std’ libraries of the toolchain of ‘lean’ in ‘PATH’,
+or the directories in ‘CORPUS’, separated by colons.  It prints a
+summary and writes the lines that differ to ‘indent-corpus.txt’; compare
+both before and after changing the indentation rules.  Some differences
+are styles that Nael does not guess first, such as signatures continued
+by 4 columns, and nested focusing dots, which need the server.
 
    Optional packages come from your package directory
 (‘package-user-dir’), e.g.  Tempel for the template tests, which are
@@ -681,6 +698,12 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
    • Indentation: after a blank line, a new line starts at the top level
      instead of continuing the declaration above; below a comment, it
      aligns with the comment.
+   • Indentation continues a block that starts after ‘| … =>’ or a
+     declaration's ‘:=’ at its column, and indents a declaration's body
+     below the declaration when its signature spans several lines.
+     ‘make indent-corpus’ measures the indentation against Lean's own
+     libraries: this lowered the lines indented differently from 16.3%
+     to 12.5%.
    • ElDoc leaves the goals to the infoview while it is displayed, and
      shows the documentation and diagnostics at point
      (‘nael-eglot-eldoc-goals’).
@@ -867,17 +890,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration26553
-Node: Installation31182
-Node: Development32241
-Node: Changelog33921
-Node: Version 090 (unreleased)34417
-Node: Version 082 from 2026-02-2242960
-Node: Version 080 from 2026-12-1643353
-Node: Version 070 from 2025-12-1543998
-Node: Version 062 from 2025-11-3044597
-Node: Version 060 from 2025-11-3044950
-Node: License and Credits46048
+Node: Configuration26928
+Node: Installation31557
+Node: Development32616
+Node: Changelog35111
+Node: Version 090 (unreleased)35607
+Node: Version 082 from 2026-02-2244528
+Node: Version 080 from 2026-12-1644921
+Node: Version 070 from 2025-12-1545566
+Node: Version 062 from 2025-11-3046165
+Node: Version 060 from 2025-11-3046518
+Node: License and Credits47616
 
 End Tag Table
 

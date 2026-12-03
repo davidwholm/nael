@@ -278,6 +278,44 @@ example (n : Nat) : n + 0 = n := by
                                   " exact sorry)\n\n")))
       (should (equal (substring text (1- pos)) "exact sorry)\n\n")))))
 
+(ert-deftest nael-test-indent-hanging-blocks ()
+  "Lines continue a block that hangs after `=>' or a declaration's `:='."
+  (nael-test--check-indentation "def compile : Expr Γ α → Code Γ Τ Γ (α :: Τ)
+  | .nat n => .cons (.pushNat n) .nil
+  | .eq e₁ e₂ => let c₁ := compile e₁
+                 let c₂ := compile e₂
+                 c₁.append (c₂.append (.cons .eq .nil))
+  | .var x => by simp
+  | .bool b => .cons (.pushBool b) .nil
+
+theorem foo (p : Prop) (hp : p) : p ∧ p := by constructor
+                                              all_goals exact hp
+
+theorem bar (p : Prop) (hp : p) : p := by
+  have h : p := by exact hp
+  exact h
+
+def baz : IO Unit := do IO.println \"a\"
+                        IO.println \"b\"
+"))
+
+(ert-deftest nael-test-indent-long-signature ()
+  "The body follows the declaration, however its signature continues."
+  (let ((nael-signature-indent-offset 4))
+    (nael-test--check-indentation "theorem canReturn_bind_imp' [Monad m] [LawfulMonad m]
+    [MonadAttach m] [LawfulMonadAttach m]
+    {x : m α} {f : α → m β} :
+    MonadAttach.CanReturn (x >>= f) b → MonadAttach.CanReturn x b := by
+  intro h
+  exact h
+
+theorem filterMapM_unattach [Monad m]
+    {P : α → Prop} {xs : Array (Subtype P)} :
+    xs.filterMapM f = xs.filterMapM fun ⟨x, h⟩ =>
+      binderNameHint x f <| f (wfParam x) := by
+  simp
+")))
+
 (ert-deftest nael-test-indent-signature-styles ()
   "Further binders align with the first one, or are indented by a number."
   (let ((nael-signature-indent-offset 'align))

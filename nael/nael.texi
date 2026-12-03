@@ -285,7 +285,7 @@ Navigation and editing:
 
 @itemize
 @item
-@samp{TAB} indents.  Repeat it with point in the indentation to cycle through other plausible columns.  With @code{tab-always-indent} set to @code{complete}@comma{} @samp{TAB} after a name or a dot on a plausibly indented line completes instead (after a lone @samp{·} it cycles the column@comma{} and where nothing has been typed it does not complete; @samp{M-TAB} always does)@comma{} e.g. with Corfu@comma{} and expands Tempel templates by name: Nael tries @code{tempel-expand}@comma{} if you use it@comma{} before Eglot's completion.  A new line continues the block above it@comma{} except after a blank line@comma{} where it starts at the top level@comma{} and below a comment@comma{} which it aligns with.  A focusing dot @samp{·} goes inside the innermost enclosing dot whose goals the server reports unsolved: below @samp{· apply And.intro}@comma{} or back out to an outer dot once an inner one’s goals are solved.  Otherwise it aligns with the dot above it.  A dot typed before the server caught up moves when its report arrives@comma{} as long as the line holds only the dot.
+@samp{TAB} indents.  Repeat it with point in the indentation to cycle through other plausible columns.  With @code{tab-always-indent} set to @code{complete}@comma{} @samp{TAB} after a name or a dot on a plausibly indented line completes instead (after a lone @samp{·} it cycles the column@comma{} and where nothing has been typed it does not complete; @samp{M-TAB} always does)@comma{} e.g. with Corfu@comma{} and expands Tempel templates by name: Nael tries @code{tempel-expand}@comma{} if you use it@comma{} before Eglot's completion.  A new line continues the block above it@comma{} except after a blank line@comma{} where it starts at the top level@comma{} and below a comment@comma{} which it aligns with.  A block that starts on the line above continues at its column: after @samp{| .add a b => let x :} f a=@comma{} the next line lines up with @samp{let}@comma{} and after a declaration's @samp{:} by tac= or @samp{:} do act= with the first tactic or action@comma{} as Lean requires.  The body of a declaration goes below the declaration@comma{} however many lines its signature takes.  A focusing dot @samp{·} goes inside the innermost enclosing dot whose goals the server reports unsolved: below @samp{· apply And.intro}@comma{} or back out to an outer dot once an inner one’s goals are solved.  Otherwise it aligns with the dot above it.  A dot typed before the server caught up moves when its report arrives@comma{} as long as the line holds only the dot.
 @item
 @samp{C-M-a} / @samp{C-M-e} move to the beginning or end of a declaration@comma{} including its doc comment and attributes.
 @item
@@ -394,10 +394,13 @@ make check                        # compile and test
 make test                         # only the tests
 make test SELECTOR=infoview       # only the tests whose names match a regexp
 make integration                  # the tests with a real Lean server
+make indent-corpus                # compare the indentation with real Lean code
 make check EMACS=/path/to/emacs   # with another Emacs
 @end example
 
 @samp{make integration} runs the integration tests (@samp{test/nael-integration-test.el})@comma{} which start a real Lean server.  They create a small project in a temporary directory and check what depends on the server: diagnostics@comma{} inline output@comma{} goals@comma{} the goal count in the mode line@comma{} the interactive infoview@comma{} sub-term types@comma{} hover@comma{} hash commands and the documentation key.  They need @samp{lean} from elan in @samp{PATH} and use its toolchain@comma{} or the one @samp{NAEL_LEAN_TOOLCHAIN} names (e.g. @samp{leanprover/lean4:v4.36.0}); without Lean they are skipped.  @samp{SELECTOR} works for them too.
+
+@samp{make indent-corpus} checks the indentation against existing Lean code rather than examples: for each line of the corpus@comma{} it compares the column that Nael computes with the line's own@comma{} and checks that the column is at least among those that repeated @samp{TAB} offers.  The corpus is the @samp{Init} and @samp{Std} libraries of the toolchain of @samp{lean} in @samp{PATH}@comma{} or the directories in @samp{CORPUS}@comma{} separated by colons.  It prints a summary and writes the lines that differ to @samp{indent-corpus.txt}; compare both before and after changing the indentation rules.  Some differences are styles that Nael does not guess first@comma{} such as signatures continued by 4 columns@comma{} and nested focusing dots@comma{} which need the server.
 
 Optional packages come from your package directory (@code{package-user-dir})@comma{} e.g. Tempel for the template tests@comma{} which are skipped without it.  Set @samp{NAEL_PACKAGE_DIR} to use another directory@comma{} or to @samp{none} to use no packages.  Source files newer than their byte code are preferred@comma{} so stale @samp{.elc} files do not hide changes; @samp{make clean} removes them.
 
@@ -445,6 +448,8 @@ Add interactive goals (@samp{nael-rpc.el})@comma{} through Lean's RPC protocol l
 In the infoview@comma{} @samp{p} moves to the previous section@comma{} like @samp{n} to the next; pinning moves to @samp{P}.  (Later@comma{} @samp{n} and @samp{p} step through the proof@comma{} and @samp{M-n} and @samp{M-p} move between sections.)
 @item
 Indentation: after a blank line@comma{} a new line starts at the top level instead of continuing the declaration above; below a comment@comma{} it aligns with the comment.
+@item
+Indentation continues a block that starts after @samp{| … =>} or a declaration's @samp{:=} at its column@comma{} and indents a declaration's body below the declaration when its signature spans several lines.  @samp{make indent-corpus} measures the indentation against Lean's own libraries: this lowered the lines indented differently from 16.3% to 12.5%.
 @item
 ElDoc leaves the goals to the infoview while it is displayed@comma{} and shows the documentation and diagnostics at point (@code{nael-eglot-eldoc-goals}).
 @item

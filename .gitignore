@@ -2,3 +2,4 @@
 **/*-pkg.el
 **/*.elc
 **/*.eln
+/indent-corpus.txt

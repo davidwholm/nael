@@ -504,6 +504,94 @@ inside brackets belong to the line of the opening bracket."
               (when continue (goto-char continue))))))))
   (point))
 
+(defun nael--declaration-start-before (pos)
+  "Return the start of the declaration whose signature runs up to POS.
+POS is on the current line, typically at the declaration's `:='.  The
+signature starts on this line or continues from lines above, at any
+indentation, as long signatures do.  Return nil if POS is not in a
+signature, e.g. after `have' in a proof or in a type."
+  (save-excursion
+    (back-to-indentation)
+    (cond
+     ((looking-at-p (rx (or "have" "haveI" "let" "letI" "show" "suffices"
+                            "obtain" "|" "·")
+                        symbol-end))
+      nil)
+     ((nael--declaration-signature-p (point) pos) (point))
+     (t
+      (let ((indent (current-indentation))
+            result)
+        (while (and (not result) (> indent 0) (nael--previous-code-line))
+          (let ((this (current-indentation)))
+            (cond
+             ((>= this indent))
+             ((nael--declaration-signature-p
+               (progn (back-to-indentation) (point)) pos)
+              (setq result (point)))
+             (t (setq indent this)))))
+        result)))))
+
+(defconst nael--assignment-end-rx
+  (rx ":=" (opt (+ blank) (or "by" "do")) eos)
+  "Regexp matching a line's code that ends with `:=', `:= by' or `:= do'.")
+
+(defun nael--assignment-declaration-start ()
+  "Return the declaration start if this line ends with the declaration's `:='.
+That is with `:=', `:= by' or `:= do' after a signature that may run
+over several lines."
+  (let ((code (nael--line-code)))
+    (when (string-match nael--assignment-end-rx code)
+      (save-excursion
+        (back-to-indentation)
+        (let ((pos (+ (point) (match-beginning 0))))
+          (and (zerop (nth 0 (nael--ppss pos)))
+               (nael--declaration-start-before pos)))))))
+
+(defconst nael--hanging-rx
+  (rx (or ":=" "=>") (+ blank)
+      (or (group-n 2 (group-n 1 (seq symbol-start
+                                     (or "let" "have" "haveI" "letI" "show"
+                                         "suffices")
+                                     symbol-end)))
+          (seq (or "by" "do") (+ blank)
+               (group-n 1 (not (any blank "\n"))))))
+  "Regexp matching where a block hangs after `:=' or `=>' on a line.
+Group 1 starts the code that further lines of the block align with;
+group 2 matches if that is a `let' or the like rather than a tactic or
+action after `by' or `do'.")
+
+(defun nael--hanging-column ()
+  "Return the column of a block that hangs at the end of this line, or nil.
+For example the `let' in `| .add a b => let x := f a': the lines that
+continue the arm's body align with it.  After `:= by tac' or `=> do
+act' they align with the first tactic or action, as Lean requires.  Only
+the first `=>' of a match arm and the `:=' of a declaration count:
+after `have h := by simp' in a proof, the next tactic is a sibling."
+  (save-excursion
+    (back-to-indentation)
+    (let* ((bol (point))
+           (eol (line-end-position))
+           (depth (nth 0 (nael--ppss bol)))
+           (arm (nael--alternative-line-p))
+           result)
+      (while (and (not result) (re-search-forward nael--hanging-rx eol t))
+        (let* ((token (match-beginning 0))
+               (ppss (nael--ppss token)))
+          (when (and (not (nth 8 ppss)) (= (nth 0 ppss) depth)
+                     (if (eq (char-after token) ?:)
+                         (and (zerop (nth 0 ppss))
+                              (nael--declaration-start-before token))
+                       ;; After `| p => by simp', the next line is rarely
+                       ;; more of that tactic block.
+                       (and arm (match-beginning 2)
+                            (not (save-excursion
+                                       (goto-char bol)
+                                       (search-forward "=>" token t))))))
+            (setq result (save-excursion (goto-char (match-beginning 1))
+                                         (current-column))))
+          (goto-char (+ token 2))))
+      result)))
+
 (defun nael--signature-binder-column (start)
   "Return the column of the first binder of the declaration at START, or nil.
 That is the bracket after the keyword and the name, as `(' in
@@ -660,7 +748,8 @@ considered.  Return nil if there is none."
 Return nil if the line should be left alone, e.g. inside a comment."
   (save-excursion
     (back-to-indentation)
-    (let* ((ppss (nael--ppss (line-beginning-position)))
+    (let* ((adjacent nil)
+           (ppss (nael--ppss (line-beginning-position)))
            (code (buffer-substring-no-properties (point)
                                                  (line-end-position))))
       (cond
@@ -729,7 +818,10 @@ Return nil if the line should be left alone, e.g. inside a comment."
           (current-indentation)))
        (t
         (save-excursion
-          (nael--previous-code-line)
+          (let ((bol (line-beginning-position)))
+            (nael--previous-code-line)
+            ;; Lean code rarely continues a block after a blank line.
+            (setq adjacent (save-excursion (forward-line 1) (= (point) bol))))
           (let* ((prev (point))
                  (prev-indent (current-indentation))
                  (prev-code (nael--line-code))
@@ -741,7 +833,12 @@ Return nil if the line should be left alone, e.g. inside a comment."
               (cond
                ((nael--bullet-line-p)
                 (+ prev-indent 2 nael-indent-offset))
+               ;; The body of a declaration whose signature spans lines.
+               ((when-let* ((decl (nael--assignment-declaration-start)))
+                  (+ (save-excursion (goto-char decl) (current-indentation))
+                     nael-indent-offset)))
                (t (+ start-indent nael-indent-offset))))
+             ((and adjacent (nael--hanging-column)))
              ((nael--declaration-signature-p start (line-end-position))
               (cond
                ;; The type after the binders: indented, not aligned.
