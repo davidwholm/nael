@@ -156,7 +156,7 @@ To view all user options, type =M-x customize-group RET nael RET=.  Notable ones
 
 - ~nael-input-method~: whether to activate the Lean input method.
 - ~nael-input-user-abbreviations~: additional abbreviations.
-- ~nael-indent-offset~ and ~nael-signature-indent-offset~: indentation widths (2 and 4, per the Mathlib style guide).
+- ~nael-indent-offset~: indentation of blocks (2).  ~nael-signature-indent-offset~: continuation lines of a signature; ~align~ (the default) lines further binders up with the first one, as in Theorem Proving in Lean, and a number indents them by that much, e.g. 4 per the Mathlib style guide.  A type on its own line after the binders is indented by 4 either way, and repeated =TAB= offers both columns.
 - ~nael-eglot-server-command~: the server command, if the automatic choice does not suit you.
 - ~nael-eglot-show-progress~ and ~nael-eglot-semantic-tokens~.
 - ~nael-problems-show-warnings~: whether the problem list includes warnings (default ~t~), and ~nael-problems-ignored-directories~: directories not searched for sorries.

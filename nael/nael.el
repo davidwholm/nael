@@ -405,13 +405,21 @@ If GOAL is non-nil, also apply `nael-goal-font-lock-keywords'."
   :safe #'natnump
   :group 'nael)
 
-(defcustom nael-signature-indent-offset 4
+(defcustom nael-signature-indent-offset 'align
   "Indentation of continuation lines of a declaration's signature.
-Mathlib's style guide asks for 4 columns, so that the signature is
-visually distinct from the proof, which is indented by
-`nael-indent-offset'."
-  :type 'natnum
-  :safe #'natnump
+The symbol `align' lines them up with the first binder after the
+declaration's name, as in Theorem Proving in Lean:
+
+  example (x y : Nat) (h : x = y)
+          (h' : y = x) : x = x := by
+
+A number indents them by that many columns.  Mathlib's style guide asks
+for 4, so that the signature is visually distinct from the proof, which
+is indented by `nael-indent-offset'.  Without a binder to align with,
+`align' indents by 4 too.  Repeated \\[indent-for-tab-command] offers both."
+  :type '(choice (const :tag "Align with the first binder" align)
+                 (natnum :tag "Columns"))
+  :safe (lambda (v) (or (eq v 'align) (natnump v)))
   :group 'nael)
 
 (defconst nael--opener-rx
@@ -495,6 +503,35 @@ inside brackets belong to the line of the opening bracket."
                   (setq continue (point))))
               (when continue (goto-char continue))))))))
   (point))
+
+(defun nael--signature-binder-column (start)
+  "Return the column of the first binder of the declaration at START, or nil.
+That is the bracket after the keyword and the name, as `(' in
+`theorem foo (a : Nat)' or `example (a : Nat)'."
+  (save-excursion
+    (goto-char start)
+    (when (looking-at (concat nael--modifiers-rx
+                              (nael--symbols-rx nael-declaration-keywords)
+                              "[ \t]+\\(?:[^ \t\n([{⦃:]+[ \t]+\\)?[([{⦃]"))
+      (goto-char (1- (match-end 0)))
+      (current-column))))
+
+(defun nael--signature-offset-column (start)
+  "Return the column of the declaration at START plus the signature offset."
+  (+ (save-excursion (goto-char start) (current-indentation))
+     (if (natnump nael-signature-indent-offset) nael-signature-indent-offset 4)))
+
+(defun nael--signature-binders-column (start)
+  "Return the column for further binders of the declaration at START.
+See `nael-signature-indent-offset'."
+  (or (and (eq nael-signature-indent-offset 'align)
+           (nael--signature-binder-column start))
+      (nael--signature-offset-column start)))
+
+(defun nael--signature-columns (start)
+  "Return both columns for continuing the signature of the declaration at START."
+  (delete-dups (delq nil (list (nael--signature-binder-column start)
+                               (nael--signature-offset-column start)))))
 
 (defun nael--declaration-signature-p (start end)
   "Return non-nil if START begins a declaration whose signature reaches END.
@@ -706,11 +743,12 @@ Return nil if the line should be left alone, e.g. inside a comment."
                 (+ prev-indent 2 nael-indent-offset))
                (t (+ start-indent nael-indent-offset))))
              ((nael--declaration-signature-p start (line-end-position))
-              (if (string-match-p (rx ":" eos) prev-code)
-                  (+ start-indent nael-signature-indent-offset)
-                (if (= prev start)
-                    (+ start-indent nael-signature-indent-offset)
-                  prev-indent)))
+              (cond
+               ;; The type after the binders: indented, not aligned.
+               ((string-match-p (rx ":" eos) prev-code)
+                (nael--signature-offset-column start))
+               ((= prev start) (nael--signature-binders-column start))
+               (t prev-indent)))
              ((nael--bullet-line-p)
               (+ prev-indent 2))
              ;; The previous line continues a bracketed expression.
@@ -742,6 +780,10 @@ up to the closest top-level line."
           (let ((indent (current-indentation)))
             (push indent levels)
             (push (+ indent nael-indent-offset) levels)
+            ;; Both styles of continuing a signature.
+            (let ((start (save-excursion (nael--statement-start))))
+              (when (nael--declaration-signature-p start (line-end-position))
+                (setq levels (append (nael--signature-columns start) levels))))
             (when (nael--bullet-line-p)
               (push (+ indent 2) levels))
             (when (zerop indent) (setq continue nil))))))

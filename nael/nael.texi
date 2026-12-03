@@ -309,7 +309,7 @@ To view all user options@comma{} type @samp{M-x customize-group RET nael RET}.  
 @item
 @code{nael-input-user-abbreviations}: additional abbreviations.
 @item
-@code{nael-indent-offset} and @code{nael-signature-indent-offset}: indentation widths (2 and 4@comma{} per the Mathlib style guide).
+@code{nael-indent-offset}: indentation of blocks (2).  @code{nael-signature-indent-offset}: continuation lines of a signature; @code{align} (the default) lines further binders up with the first one@comma{} as in Theorem Proving in Lean@comma{} and a number indents them by that much@comma{} e.g. 4 per the Mathlib style guide.  A type on its own line after the binders is indented by 4 either way@comma{} and repeated @samp{TAB} offers both columns.
 @item
 @code{nael-eglot-server-command}: the server command@comma{} if the automatic choice does not suit you.
 @item

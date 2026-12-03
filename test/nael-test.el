@@ -265,6 +265,34 @@ example (n : Nat) : n + 0 = n := by
   (nael-test-with-buffer "  · case left => exact Eq.tr¦ans h"
     (should (= (nael--tactic-start (point)) 18))))
 
+(ert-deftest nael-test-indent-signature-styles ()
+  "Further binders align with the first one, or are indented by a number."
+  (let ((nael-signature-indent-offset 'align))
+    (nael-test--check-indentation "example (x y : Nat) (p : Nat → Prop) (q : Prop) (h : q → x = y)
+        (h' : p y) (hq : q) : p x := by
+  rw [h hq]; assumption
+
+theorem foo {α : Type} (a : α)
+            (b : α) :
+    a = a := rfl
+
+instance : Inhabited Nat :=
+  ⟨0⟩
+"))
+  (let ((nael-signature-indent-offset 4))
+    (nael-test--check-indentation "example (x y : Nat) (p : Nat → Prop) (q : Prop) (h : q → x = y)
+    (h' : p y) (hq : q) : p x := by
+  rw [h hq]; assumption
+"))
+  ;; TAB offers both.
+  (let ((nael-signature-indent-offset 'align))
+    (nael-test-with-buffer "example (x : Nat)\n¦(h : x = x) : True := trivial"
+      (should (equal (seq-take (nael--indentation-candidates
+                                (nael-calculate-indentation))
+                               1)
+                     '(8)))
+      (should (memq 4 (nael--indentation-candidates (nael-calculate-indentation)))))))
+
 (ert-deftest nael-test-indent-declarations ()
   (nael-test--check-indentation "namespace Foo
 

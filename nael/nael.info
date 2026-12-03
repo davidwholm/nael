@@ -479,8 +479,13 @@ Notable ones:
 
    • ‘nael-input-method’: whether to activate the Lean input method.
    • ‘nael-input-user-abbreviations’: additional abbreviations.
-   • ‘nael-indent-offset’ and ‘nael-signature-indent-offset’:
-     indentation widths (2 and 4, per the Mathlib style guide).
+   • ‘nael-indent-offset’: indentation of blocks (2).
+     ‘nael-signature-indent-offset’: continuation lines of a signature;
+     ‘align’ (the default) lines further binders up with the first one,
+     as in Theorem Proving in Lean, and a number indents them by that
+     much, e.g.  4 per the Mathlib style guide.  A type on its own line
+     after the binders is indented by 4 either way, and repeated ‘TAB’
+     offers both columns.
    • ‘nael-eglot-server-command’: the server command, if the automatic
      choice does not suit you.
    • ‘nael-eglot-show-progress’ and ‘nael-eglot-semantic-tokens’.
@@ -860,16 +865,16 @@ Node: Top192
 Node: Get Started4195
 Node: Usage4864
 Node: Configuration26358
-Node: Installation30668
-Node: Development31727
-Node: Changelog33407
-Node: Version 090 (unreleased)33903
-Node: Version 082 from 2026-02-2242446
-Node: Version 080 from 2026-12-1642839
-Node: Version 070 from 2025-12-1543484
-Node: Version 062 from 2025-11-3044083
-Node: Version 060 from 2025-11-3044436
-Node: License and Credits45534
+Node: Installation30987
+Node: Development32046
+Node: Changelog33726
+Node: Version 090 (unreleased)34222
+Node: Version 082 from 2026-02-2242765
+Node: Version 080 from 2026-12-1643158
+Node: Version 070 from 2025-12-1543803
+Node: Version 062 from 2025-11-3044402
+Node: Version 060 from 2025-11-3044755
+Node: License and Credits45853
 
 End Tag Table
 
