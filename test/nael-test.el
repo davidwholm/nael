@@ -2185,6 +2185,17 @@ def after := 1
         (nael-eglot--update-goal-decorations (current-buffer))
         (should-not nael-eglot--goal-overlays)))))
 
+(ert-deftest nael-test-unsolved-goals-mark ()
+  "The mark falls back to a glyph the font has."
+  (skip-unless (require 'eglot nil t))
+  (require 'nael-eglot)
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+            ((symbol-function 'internal-char-font)
+             (lambda (_ char) (and (< char #x10000) 'font))))
+    (should (equal (nael-eglot--unsolved-goals-mark) "⚒")))
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
+    (should (equal (nael-eglot--unsolved-goals-mark) "🛠"))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

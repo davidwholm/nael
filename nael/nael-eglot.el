@@ -610,9 +610,29 @@ They include the silent ones, see `nael-eglot--published'."
   "Whether to mark finished proofs and unsolved goals, like VS Code.
 If non-nil, a check mark in the fringe marks the line where the server
 reports \"Goals accomplished\", and 🛠 follows the line where an
-\"unsolved goals\" error ends."
+\"unsolved goals\" error ends; see `nael-eglot-unsolved-goals-marks'."
   :type 'boolean
   :group 'nael-eglot)
+
+(defcustom nael-eglot-unsolved-goals-marks '("🛠" "⚒")
+  "Candidates for the mark after a line with unsolved goals.
+The first that the frame's fonts can display is used, so that a font
+without emoji shows ⚒ rather than a box with the character's code."
+  :type '(repeat string)
+  :group 'nael-eglot)
+
+(defun nael-eglot--displayable-p (string)
+  "Return non-nil if the selected frame has a font for each char of STRING.
+On a text terminal, assume it has."
+  (or (not (display-graphic-p))
+      (not (fboundp 'internal-char-font))
+      (seq-every-p (lambda (char) (internal-char-font nil char)) string)))
+
+(defun nael-eglot--unsolved-goals-mark ()
+  "Return the mark for unsolved goals, from `nael-eglot-unsolved-goals-marks'."
+  (or (seq-find #'nael-eglot--displayable-p nael-eglot-unsolved-goals-marks)
+      (car (last nael-eglot-unsolved-goals-marks))
+      ""))
 
 (defface nael-eglot-goals-accomplished
   '((t :inherit success))
@@ -681,7 +701,8 @@ For `nael-eglot-diagnostics-functions'."
                                   (line-end-position)))
                      (ov (make-overlay eol eol)))
                 (overlay-put ov 'after-string
-                             (propertize " 🛠" 'face 'nael-eglot-unsolved-goals
+                             (propertize (concat " " (nael-eglot--unsolved-goals-mark))
+                                         'face 'nael-eglot-unsolved-goals
                                          'help-echo "Unsolved goals"))
                 (push ov nael-eglot--goal-overlays))))))))))
 
