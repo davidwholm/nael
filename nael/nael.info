@@ -500,7 +500,13 @@ Notable ones:
      as in Theorem Proving in Lean, and a number indents them by that
      much, e.g.  4 per the Mathlib style guide.  A type on its own line
      after the binders is indented by 4 either way, and repeated ‘TAB’
-     offers both columns.
+     offers both columns.  ‘nael-bracket-indent-offset’: continuation
+     lines of a bracketed list or argument, as in ‘simp only [a, b,’;
+     ‘align’ (the default) lines them up with the first element, and a
+     number indents them by that much from the bracket's line, e.g.  2
+     as in Lean's and Mathlib's code.  The fields of a structure
+     instance ‘{ … }’ and the elements of ‘⟨ … ⟩’ align either way, as
+     there.  Repeated ‘TAB’ offers both columns.
    • ‘nael-eglot-server-command’: the server command, if the automatic
      choice does not suit you.
    • ‘nael-eglot-show-progress’ and ‘nael-eglot-semantic-tokens’.
@@ -631,14 +637,14 @@ code rather than examples: for each line of the corpus, it compares the
 column that Nael computes with the line's own, and checks that the
 column is at least among those that repeated ‘TAB’ offers.  The corpus
 is the ‘Init’ and ‘Std’ libraries of the toolchain of ‘lean’ in ‘PATH’,
-or the directories in ‘CORPUS’, separated by colons.  It is measured
-with signatures continued by 4 columns, as in Lean's code; set
-‘SIGNATURE_OFFSET’ to ‘align’ or another number for a corpus in another
-style.  It prints a summary and writes the lines that differ to
-‘indent-corpus.txt’; compare both before and after changing the
-indentation rules.  Some differences are styles that Nael does not guess
-first, such as signatures continued by 4 columns, and nested focusing
-dots, which need the server.
+or the directories in ‘CORPUS’, separated by colons.  It is measured in
+the style of Lean's code, with signatures continued by 4 columns and
+bracketed lists by 2; set ‘SIGNATURE_OFFSET’ and ‘BRACKET_OFFSET’ to
+‘align’ or another number for a corpus in another style.  It prints a
+summary and writes the lines that differ to ‘indent-corpus.txt’; compare
+both before and after changing the indentation rules.  Some differences
+are styles that Nael does not guess first, such as signatures continued
+by 4 columns, and nested focusing dots, which need the server.
 
    Optional packages come from your package directory
 (‘package-user-dir’), e.g.  Tempel for the template tests, which are
@@ -719,6 +725,9 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      comments on fields and constructors stay with them.  In Lean's own
      style, this lowered the lines of ‘Init’ and ‘Std’ indented
      differently from 8.1% to 7.0%.
+   • Add ‘nael-bracket-indent-offset’, to indent the continuation lines
+     of bracketed lists by a number of columns rather than align them
+     with the first element.
    • ElDoc leaves the goals to the infoview while it is displayed, and
      shows the documentation and diagnostics at point
      (‘nael-eglot-eldoc-goals’).
@@ -906,16 +915,16 @@ Node: Top192
 Node: Get Started4195
 Node: Usage4864
 Node: Configuration27487
-Node: Installation32116
-Node: Development33175
-Node: Changelog35836
-Node: Version 090 (unreleased)36332
-Node: Version 082 from 2026-02-2245585
-Node: Version 080 from 2026-12-1645978
-Node: Version 070 from 2025-12-1546623
-Node: Version 062 from 2025-11-3047222
-Node: Version 060 from 2025-11-3047575
-Node: License and Credits48673
+Node: Installation32589
+Node: Development33648
+Node: Changelog36369
+Node: Version 090 (unreleased)36865
+Node: Version 082 from 2026-02-2246295
+Node: Version 080 from 2026-12-1646688
+Node: Version 070 from 2025-12-1547333
+Node: Version 062 from 2025-11-3047932
+Node: Version 060 from 2025-11-3048285
+Node: License and Credits49383
 
 End Tag Table
 

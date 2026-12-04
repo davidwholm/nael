@@ -386,6 +386,34 @@ theorem exists_sum {p : α ⊕ β → Prop} :
     | Or.inr ⟨b, h⟩ => ⟨inr b, h⟩⟩
 "))
 
+(ert-deftest nael-test-indent-bracket-styles ()
+  "Bracketed lists align with the first element, or indent by a number."
+  (let ((nael-bracket-indent-offset 'align))
+    (nael-test--check-indentation "example : a = b := by
+  simp only [Nat.add_comm, Nat.mul_comm,
+             Nat.add_assoc]
+"))
+  (let ((nael-bracket-indent-offset 2))
+    (nael-test--check-indentation "example : a = b := by
+  simp only [Nat.add_comm, Nat.mul_comm,
+    Nat.add_assoc]
+  exact foo (bar baz
+    qux)
+  exact { start := 0,
+          stop := 1 }
+"))
+  ;; Either way, repeated TAB offers both columns.
+  (dolist (style '(align 2))
+    (let ((nael-bracket-indent-offset style))
+      (nael-test-with-buffer "example : a = b := by
+  simp only [Nat.add_comm, Nat.mul_comm,
+¦Nat.add_assoc]
+"
+        (let ((candidates (nael--indentation-candidates
+                           (nael-calculate-indentation))))
+          (should (memq 13 candidates))
+          (should (memq 4 candidates)))))))
+
 (ert-deftest nael-test-indent-signature-styles ()
   "Further binders align with the first one, or are indented by a number."
   (let ((nael-signature-indent-offset 'align))

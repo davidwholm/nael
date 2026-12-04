@@ -422,6 +422,45 @@ is indented by `nael-indent-offset'.  Without a binder to align with,
   :safe (lambda (v) (or (eq v 'align) (natnump v)))
   :group 'nael)
 
+(defcustom nael-bracket-indent-offset 'align
+  "Indentation of the lines that continue a bracketed list or argument.
+That is when the opening bracket is followed by code on its line.  The
+symbol `align' lines them up with that code:
+
+  simp only [Nat.add_comm, Nat.mul_comm,
+             Nat.add_assoc]
+
+A number indents them by that many columns from the line of the
+opening bracket, as in Lean's and Mathlib's code, where it is 2:
+
+  simp only [Nat.add_comm, Nat.mul_comm,
+    Nat.add_assoc]
+
+That is for parentheses and square brackets: the fields of a structure
+instance in braces, and the elements of an anonymous constructor in
+angle brackets, align either way.  Repeated \\[indent-for-tab-command] offers both."
+  :type '(choice (const :tag "Align with the first element" align)
+                 (natnum :tag "Columns"))
+  :safe (lambda (v) (or (eq v 'align) (natnump v)))
+  :group 'nael)
+
+(defun nael--bracket-columns (open)
+  "Return the columns for a line continuing the brackets opened at OPEN.
+That is (ALIGNED . OFFSET): the column of the code after the bracket, or
+nil if there is none on its line, and the indentation of the bracket's
+line plus `nael-bracket-indent-offset', or 2 if that is `align'."
+  (save-excursion
+    (goto-char open)
+    (let ((offset (+ (current-indentation)
+                     (if (natnump nael-bracket-indent-offset)
+                         nael-bracket-indent-offset
+                       2))))
+      (forward-char 1)
+      (skip-chars-forward " \t")
+      (cons (and (not (or (eolp) (looking-at-p "--")))
+                 (current-column))
+            offset))))
+
 (defconst nael--opener-rx
   (rx (or (seq symbol-start
                (or "by" "do" "then" "else" "where" "with" "calc" "from"
@@ -909,10 +948,13 @@ Return nil if the line should be left alone, e.g. inside a comment."
                                  (point) (line-end-position))))
               (+ (save-excursion (nael--statement-start) (current-indentation))
                  nael-indent-offset))
-             ((progn (forward-char 1)
-                     (skip-chars-forward " \t")
-                     (not (or (eolp) (looking-at-p "--"))))
-              (current-column))
+             ((car (nael--bracket-columns open))
+              (pcase-let ((`(,aligned . ,offset) (nael--bracket-columns open)))
+                ;; The fields of a structure instance align either way.
+                (if (or (eq nael-bracket-indent-offset 'align)
+                        (memq (char-after open) '(?\{ ?⟨)))
+                    aligned
+                  offset)))
              (t (+ (save-excursion (nael--statement-start)
                                    (current-indentation))
                    nael-indent-offset))))))
@@ -1032,6 +1074,12 @@ up to the closest top-level line."
             (when (nael--bullet-line-p)
               (push (+ indent 2) levels))
             (when (zerop indent) (setq continue nil))))))
+    ;; Both styles of continuing a bracketed list.
+    (let ((open (nth 1 (nael--ppss (line-beginning-position)))))
+      (when open
+        (pcase-let ((`(,aligned . ,offset) (nael--bracket-columns open)))
+          (when aligned (push aligned levels))
+          (push offset levels))))
     (let* ((sorted (sort (delete-dups (cons computed levels)) #'>))
            (tail (member computed sorted)))
       (append tail (seq-take sorted (- (length sorted) (length tail)))))))

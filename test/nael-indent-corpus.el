@@ -11,8 +11,8 @@
 ;; repeated TAB cycles through.
 ;;
 ;; Run it with `make indent-corpus'; by default the corpus is the Init
-;; and Std libraries of the toolchain of `lean' in PATH, with
-;; signatures continued by 4 columns as there.  Compare the
+;; and Std libraries of the toolchain of `lean' in PATH, in their
+;; style: signatures continued by 4 columns and bracketed lists by 2.  Compare the
 ;; summary, and the reports of the lines that differ, before and after a
 ;; change to the indentation rules.  Some differences are styles that
 ;; Nael does not guess first (e.g. signatures continued by 4 columns),
@@ -78,6 +78,13 @@ return the summary line."
           (insert line "\n")))
       summary)))
 
+(defun nael-indent-corpus--style (value default)
+  "Return the style that the string VALUE names: a number or `align'.
+Return DEFAULT if VALUE is nil or empty."
+  (cond ((or (null value) (string-empty-p value)) default)
+        ((equal value "align") 'align)
+        (t (string-to-number value))))
+
 (defun nael-indent-corpus-batch ()
   "Measure indentation for `make indent-corpus', see the Commentary."
   (let* ((corpus (getenv "NAEL_CORPUS"))
@@ -95,9 +102,9 @@ return the summary line."
          (offset (getenv "NAEL_SIGNATURE_OFFSET"))
          ;; Lean's own code continues signatures by 4 columns.
          (nael-signature-indent-offset
-          (cond ((or (null offset) (string-empty-p offset)) 4)
-                ((equal offset "align") 'align)
-                (t (string-to-number offset)))))
+          (nael-indent-corpus--style offset 4))
+         (nael-bracket-indent-offset
+          (nael-indent-corpus--style (getenv "NAEL_BRACKET_OFFSET") 2)))
     (message "%s" (nael-indent-corpus directories report))
     (message "Lines that differ: %s" report)))
 
