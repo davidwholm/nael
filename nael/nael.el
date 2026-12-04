@@ -647,7 +647,44 @@ after `have h := by simp' in a proof, the next tactic is a sibling."
             (setq result (save-excursion (goto-char (match-beginning 1))
                                          (current-column))))
           (goto-char (+ token 2))))
-      result)))
+      (or result
+          (and arm (nael--tactic-alternative-column))))))
+
+(defun nael--tactic-alternative-column ()
+  "Return the column of the tactics after this tactic alternative's `=>'.
+That is in an alternative of `induction … with' or `cases … with', as
+in `| succ n ih => simp', whose further tactics Lean requires at the
+column of the first.  Return nil if there is no tactic on the line, or
+the alternative is not a tactic's."
+  (save-excursion
+    (back-to-indentation)
+    (let ((column (current-column))
+          (eol (line-end-position))
+          (depth (nth 0 (nael--ppss (point))))
+          result)
+      (when (and (re-search-forward "=>[ \t]*" eol t)
+                 (= depth (nth 0 (nael--ppss (point))))
+                 (not (eolp))
+                 (not (looking-at-p "--"))
+                 (save-excursion
+                   (goto-char eol)
+                   (not (nael--opener-line-p))))
+        (setq result (current-column))
+        ;; Find the line that the alternatives belong to.
+        (let (header)
+          (while (and (not header) (nael--previous-code-line)
+                      (>= (current-indentation) (min column 1)))
+            (when (and (<= (current-indentation) column)
+                       (not (nael--alternative-line-p)))
+              (setq header (nael--line-code))))
+          (and header
+               (string-match-p
+                (rx bos (opt (any "·.") (+ blank))
+                    (or "induction" "cases" "fun_induction" "fun_cases"
+                        "induction'" "cases'")
+                    symbol-end (* nonl) symbol-start "with" eos)
+                header)
+               result))))))
 
 (defun nael--signature-binder-column (start)
   "Return the column of the first binder of the declaration at START, or nil.

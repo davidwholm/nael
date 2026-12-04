@@ -303,6 +303,18 @@ theorem bar (p : Prop) (hp : p) : p := by
 
 def baz : IO Unit := do IO.println \"a\"
                         IO.println \"b\"
+
+theorem compile_correct (e : Expr Γ α) : exec (compile e) = eval e := by
+  induction e with
+  | nat n => intro γ τ
+             rw [eval]
+             sorry
+  | bool b => sorry
+  | var x =>
+    simp
+  cases h with -- ?
+  | inl h => exact h
+             done
 "))
 
 (ert-deftest nael-test-indent-long-signature ()
