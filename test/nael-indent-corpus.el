@@ -11,7 +11,8 @@
 ;; repeated TAB cycles through.
 ;;
 ;; Run it with `make indent-corpus'; by default the corpus is the Init
-;; and Std libraries of the toolchain of `lean' in PATH.  Compare the
+;; and Std libraries of the toolchain of `lean' in PATH, with
+;; signatures continued by 4 columns as there.  Compare the
 ;; summary, and the reports of the lines that differ, before and after a
 ;; change to the indentation rules.  Some differences are styles that
 ;; Nael does not guess first (e.g. signatures continued by 4 columns),
@@ -90,7 +91,13 @@ return the summary line."
                 (list (expand-file-name "Init" src)
                       (expand-file-name "Std" src))))))
          (report (expand-file-name (or (getenv "NAEL_CORPUS_REPORT")
-                                       "indent-corpus.txt"))))
+                                       "indent-corpus.txt")))
+         (offset (getenv "NAEL_SIGNATURE_OFFSET"))
+         ;; Lean's own code continues signatures by 4 columns.
+         (nael-signature-indent-offset
+          (cond ((or (null offset) (string-empty-p offset)) 4)
+                ((equal offset "align") 'align)
+                (t (string-to-number offset)))))
     (message "%s" (nael-indent-corpus directories report))
     (message "Lines that differ: %s" report)))
 

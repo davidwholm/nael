@@ -431,6 +431,17 @@ is indented by `nael-indent-offset'.  Without a binder to align with,
       eos)
   "Regexp matching code at the end of a line that opens a block.")
 
+(defconst nael--block-opener-rx
+  (rx (or (seq symbol-start
+               (or "by" "do" "then" "else" "where" "calc" "from"
+                   "fun" "try" "catch" "finally")
+               symbol-end)
+          ":=" "=>" "↦")
+      eos)
+  "Regexp matching code at the end of a line that opens an indented block.
+Unlike `nael--opener-rx', not `←' or `<|', after which an argument
+continues, nor `with', which in brackets is mostly `{ s with'.")
+
 (defconst nael--toplevel-rx
   (concat "\\(?:" nael--modifiers-rx
           (nael--symbols-rx (append nael-declaration-keywords
@@ -544,8 +555,16 @@ over several lines."
       (save-excursion
         (back-to-indentation)
         (let ((pos (+ (point) (match-beginning 0))))
-          (and (zerop (nth 0 (nael--ppss pos)))
-               (nael--declaration-start-before pos)))))))
+          (nael--declaration-assignment-start pos))))))
+
+(defun nael--declaration-assignment-start (pos)
+  "Return the declaration start if the `:=' at POS is the declaration's.
+Not, e.g., a default value at the end of a binder: the `:=' must be as
+deep in brackets as the declaration, which is usually not at all, but
+may be inside a quotation."
+  (when-let* ((decl (nael--declaration-start-before pos)))
+    (and (= (nth 0 (nael--ppss pos)) (nth 0 (nael--ppss decl)))
+         decl)))
 
 (defconst nael--hanging-rx
   (rx (or ":=" "=>") (+ blank)
@@ -579,8 +598,7 @@ after `have h := by simp' in a proof, the next tactic is a sibling."
                (ppss (nael--ppss token)))
           (when (and (not (nth 8 ppss)) (= (nth 0 ppss) depth)
                      (if (eq (char-after token) ?:)
-                         (and (zerop (nth 0 ppss))
-                              (nael--declaration-start-before token))
+                         (nael--declaration-assignment-start token)
                        ;; After `| p => by simp', the next line is rarely
                        ;; more of that tactic block.
                        (and arm (match-beginning 2)
@@ -676,12 +694,35 @@ previous dot."
   (or (nael--open-bullet-column)
       (nael--alternative-indentation "·")))
 
+(defun nael--hanging-match-column ()
+  "Return the column of a `match' that hangs after an arm's `=>', or nil.
+As in `| .add => match t with': its own arms align with the `match',
+and Lean ends the inner match at the first arm to the left of them."
+  (save-excursion
+    (back-to-indentation)
+    (when (nael--alternative-line-p)
+      (let ((depth (nth 0 (nael--ppss (point))))
+            (eol (line-end-position))
+            result)
+        (when (re-search-forward "=>" eol t)
+          (when (and (looking-at "[ \t]+\\(match\\)\\_>")
+                     (= depth (nth 0 (nael--ppss (point)))))
+            (setq result (save-excursion (goto-char (match-beginning 1))
+                                         (current-column)))))
+        result))))
+
 (defun nael--alternative-indentation (pattern)
   "Return the column for a line starting with PATTERN, `|' or `·'.
-Align with the previous sibling, or indent below the opening line."
+Align with the previous sibling, or indent below the opening line.
+The first arm of a `match' hanging after an arm's `=>' aligns with it."
   (save-excursion
     (let ((min-indent most-positive-fixnum)
-          result)
+          (result (and (equal pattern "|")
+                       (save-excursion
+                         (and (nael--previous-code-line)
+                              (string-match-p (rx symbol-start "with" eos)
+                                              (nael--line-code))
+                              (nael--hanging-match-column))))))
       (while (and (not result) (nael--previous-code-line))
         (let ((indent (current-indentation))
               (code (nael--line-code)))
@@ -697,8 +738,9 @@ Align with the previous sibling, or indent below the opening line."
             (setq result
                   (if (and (equal pattern "|")
                            (string-match-p (rx symbol-start "with" eos) code))
-                      (save-excursion (nael--statement-start)
-                                      (current-indentation))
+                      (or (nael--hanging-match-column)
+                          (save-excursion (nael--statement-start)
+                                          (current-indentation)))
                     (+ (save-excursion (nael--statement-start)
                                        (current-indentation))
                        nael-indent-offset))))
@@ -743,6 +785,78 @@ considered.  Return nil if there is none."
               (setq result (current-indentation))))))
       (or result 0))))
 
+(defun nael--member-column ()
+  "Return the column of the members of the declaration around this line.
+That is the column of the fields after the `where' of a structure,
+class, instance or definition, or of the constructors of an inductive
+type, if this line comes after the first of them.  Return nil
+otherwise, e.g. in a proof."
+  (save-excursion
+    (let ((bol (line-beginning-position))
+          header)
+      (while (and (not header) (nael--previous-code-line))
+        (when (zerop (current-indentation))
+          (setq header (point))))
+      (when header
+        (goto-char header)
+        (let ((inductive (looking-at-p
+                          (concat nael--modifiers-rx
+                                  (nael--symbols-rx '("inductive" "coinductive")))))
+              result)
+          (while (and (not result) (< (point) bol))
+            (let ((code (nael--line-code)))
+              (cond
+               ((and inductive (string-prefix-p "|" code) (> (point) header))
+                (setq result (current-column)))
+               ((and (string-match-p (rx symbol-start "where" eos) code)
+                     (or (= (line-beginning-position) header)
+                         (nael--declaration-signature-p
+                          header (line-beginning-position))))
+                (when (and (nael--next-code-line) (< (point) bol))
+                  (setq result (current-column))))
+               ((not (nael--next-code-line))
+                (goto-char bol)))))
+          (and result (> result 0) result))))))
+
+(defun nael--next-code-line ()
+  "Move to the next line containing code.
+Return non-nil on success.  Point is left at its indentation."
+  (let (found)
+    (while (and (not found) (zerop (forward-line 1)) (not (eobp)))
+      (when (nael--code-line-p)
+        (setq found t)))
+    (when found (back-to-indentation))
+    found))
+
+(defun nael--member-column-for-comment ()
+  "Return the column for a comment on a member, or nil.
+The comment on this line, such as a doc comment, is on a field or
+constructor if the code after it looks like one, `name … :', `name :='
+or `| ctor', at the column of the members: see `nael--member-column'."
+  (save-excursion
+    (back-to-indentation)
+    (let* ((indent nil)
+           (documented
+            (save-excursion
+              ;; Past the comment and any comments after it.
+              (forward-comment (buffer-size))
+              (setq indent (current-indentation))
+              (and (not (eobp))
+                   (buffer-substring-no-properties (point) (line-end-position)))))
+           (column nil))
+      (and documented
+           (string-match-p (rx bos (or "|"
+                                       (seq (opt (any "[({"))
+                                            (+ (not (any " \t:")))
+                                            (* nonl)
+                                            (or " :" ":="))))
+                           documented)
+           (not (string-match-p (concat "\\`" nael--toplevel-rx) documented))
+           (setq column (nael--member-column))
+           ;; Not a comment within a member's definition.
+           (= indent column)
+           column))))
+
 (defun nael-calculate-indentation ()
   "Return the column to which the current line should be indented.
 Return nil if the line should be left alone, e.g. inside a comment."
@@ -758,12 +872,43 @@ Return nil if the line should be left alone, e.g. inside a comment."
        ;; Inside brackets: align with the first element, or indent one
        ;; step relative to the line of the opening bracket.
        ((and (> (nth 0 ppss) 0) (nth 1 ppss))
-        (let ((open (nth 1 ppss)))
+        (let ((open (nth 1 ppss))
+              (bol (line-beginning-position)))
           (save-excursion
             (goto-char open)
             (cond
              ((string-match-p (rx bos (syntax close-parenthesis)) code)
               (save-excursion (nael--statement-start) (current-indentation)))
+             ;; After a block opener within the brackets, as in
+             ;; `{ f := fun x => by' or `(by', indent the block.  Arms
+             ;; after `match … with' or `fun' align as usual.
+             ((and (not (string-match-p (rx bos "|") code))
+                   (save-excursion
+                     (goto-char bol)
+                     (and (nael--previous-code-line)
+                          (>= (line-end-position) open)
+                          (string-match-p nael--block-opener-rx
+                                          (nael--line-code)))))
+              (save-excursion
+                (goto-char bol)
+                (nael--previous-code-line)
+                (+ (cond
+                    ((when-let* ((decl (nael--assignment-declaration-start)))
+                       (save-excursion (goto-char decl) (current-indentation))))
+                    ((< (point) open)
+                     (save-excursion (nael--statement-start)
+                                     (current-indentation)))
+                    (t (current-indentation)))
+                   nael-indent-offset)))
+             ;; The brackets hold a block, as in `(by' or `(fun x =>'.
+             ((save-excursion
+                (forward-char 1)
+                (string-match-p (concat "\\`[ \t]*\\(?:\\_<fun\\_>.*\\)?"
+                                        nael--block-opener-rx)
+                                (buffer-substring-no-properties
+                                 (point) (line-end-position))))
+              (+ (save-excursion (nael--statement-start) (current-indentation))
+                 nael-indent-offset))
              ((progn (forward-char 1)
                      (skip-chars-forward " \t")
                      (not (or (eolp) (looking-at-p "--"))))
@@ -773,6 +918,9 @@ Return nil if the line should be left alone, e.g. inside a comment."
                    nael-indent-offset))))))
        ((string-match-p (rx bos "end" symbol-end) code)
         (nael--end-indentation))
+       ;; A comment on a field or constructor goes with the members.
+       ((and (string-match-p (rx bos (or "/-" "--")) code)
+             (nael--member-column-for-comment)))
        ((string-match-p (concat "\\`" nael--toplevel-rx) code)
         (if (save-excursion
               (and (nael--previous-code-line)
@@ -800,13 +948,13 @@ Return nil if the line should be left alone, e.g. inside a comment."
        ;; starts something new at the top level: Lean code rarely has
        ;; blank lines within declarations.  Repeated indentation still
        ;; offers the deeper columns.
-       ((and (or (string-blank-p code) (string-prefix-p "--" code))
+       ((and (or (string-blank-p code) (string-match-p (rx bos (or "--" "/-")) code))
              (save-excursion
                (and (zerop (forward-line -1))
                     (looking-at-p "[ \t]*$"))))
         0)
        ;; Below a comment, an empty line or comment aligns with it.
-       ((and (or (string-blank-p code) (string-prefix-p "--" code))
+       ((and (or (string-blank-p code) (string-match-p (rx bos (or "--" "/-")) code))
              (save-excursion
                (and (zerop (forward-line -1))
                     (not (looking-at-p "[ \t]*$"))

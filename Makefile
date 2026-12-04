@@ -7,7 +7,9 @@ EMACS ?= emacs
 # `make integration' runs the tests that start a real Lean server.
 # `make indent-corpus' compares the indentation with real Lean code, by
 # default the Init and Std libraries of the toolchain of `lean' in PATH;
-# set CORPUS to other directories, separated by colons.
+# set CORPUS to other directories, separated by colons, and
+# SIGNATURE_OFFSET to the corpus's style of continuing signatures
+# (default 4, as in Lean's code, or align).
 BATCH = $(EMACS) -Q --batch -l test/nael-batch.el
 
 .PHONY: check compile test integration indent-corpus clean
@@ -28,7 +30,7 @@ integration:
 # test/nael-indent-corpus.el.  The lines that differ go to
 # indent-corpus.txt.
 indent-corpus:
-	NAEL_CORPUS='$(CORPUS)' $(BATCH) -l test/nael-indent-corpus.el -f nael-indent-corpus-batch
+	NAEL_CORPUS='$(CORPUS)' NAEL_SIGNATURE_OFFSET='$(SIGNATURE_OFFSET)' $(BATCH) -l test/nael-indent-corpus.el -f nael-indent-corpus-batch
 
 clean:
 	rm -f nael/*.elc test/*.elc

@@ -288,6 +288,12 @@ example (n : Nat) : n + 0 = n := by
   | .var x => by simp
   | .bool b => .cons (.pushBool b) .nil
 
+def run : (i : Instr) → Stack → Stack
+  | .add => match τ with
+            | ⟨n₁, n₂, τ⟩ => ⟨γ, extend τ (n₁ + n₂)⟩
+  | .eq => match τ with -- ?
+           | ⟨n₁, n₂, τ⟩ => ⟨γ, extend τ (n₁ == n₂)⟩
+
 theorem foo (p : Prop) (hp : p) : p ∧ p := by constructor
                                               all_goals exact hp
 
@@ -315,6 +321,70 @@ theorem filterMapM_unattach [Monad m]
       binderNameHint x f <| f (wfParam x) := by
   simp
 ")))
+
+(ert-deftest nael-test-indent-members ()
+  "Comments on fields and constructors go with them, not to the top level."
+  (nael-test--check-indentation "class LawfulMonadLift (m n) [inst : MonadLift m n] : Prop where
+  /-- Lifting preserves `pure` -/
+  monadLift_pure {α : Type u} (a : α) : inst.monadLift (pure a) = pure a
+  /-- Lifting preserves `bind` -/
+  monadLift_bind {α β : Type u} (ma : m α) : inst.monadLift ma = ma
+
+  /--
+  An explanation over several lines.
+  -/
+  [intCast : IntCast α]
+  -- An ordinary comment.
+  foo : Nat := 1
+
+/-- Documents the next declaration, after the members. -/
+def bar := 1
+
+inductive Shape where
+  /-- A circle. -/
+  | circle (r : Nat)
+
+  /-- A dot. -/
+  | dot
+
+structure IterM (α : Type) where
+  /-- Internal. -/
+  internalState : α
+
+/-- A doc comment for a command that Nael does not know. -/
+add_decl_doc IterM.mk
+
+instance : Foo where
+  next := fun x =>
+    -- A comment within a member's definition.
+    x
+"))
+
+(ert-deftest nael-test-indent-openers-in-brackets ()
+  "A block opened within brackets is indented, unlike arms and arguments."
+  (nael-test--check-indentation "class LawfulApplicative (f : Type u → Type v) [Applicative f] : Prop where
+  comp_map g h x := (by
+    repeat rw [← pure_seq]
+    simp [seq_assoc, map_pure, seq_pure])
+
+instance : LawfulMonad Id :=
+  { map_const := funext fun x => funext (map_const x)
+    seqRight_eq := fun x y => by
+      rw [seqRight_eq, ← bind_map]; simp [pure_bind, id_map] }
+
+def update (st : State) : State :=
+  { st with
+    count := 0 }
+
+theorem exists_sum {p : α ⊕ β → Prop} :
+    (∃ x, p x) ↔ (∃ a, p (inl a)) ∨ ∃ b, p (inr b) :=
+  ⟨ fun
+    | ⟨inl a, h⟩ => Or.inl ⟨a, h⟩
+    | ⟨inr b, h⟩ => Or.inr ⟨b, h⟩,
+    fun
+    | Or.inl ⟨a, h⟩ => ⟨inl a, h⟩
+    | Or.inr ⟨b, h⟩ => ⟨inr b, h⟩⟩
+"))
 
 (ert-deftest nael-test-indent-signature-styles ()
   "Further binders align with the first one, or are indented by a number."

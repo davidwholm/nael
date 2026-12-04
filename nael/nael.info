@@ -462,12 +462,19 @@ list.
      up with ‘let’, and after a declaration's ‘:’ by tac= or ‘:’ do act=
      with the first tactic or action, as Lean requires.  The body of a
      declaration goes below the declaration, however many lines its
-     signature takes.  A focusing dot ‘·’ goes inside the innermost
-     enclosing dot whose goals the server reports unsolved: below ‘·
-     apply And.intro’, or back out to an outer dot once an inner one’s
-     goals are solved.  Otherwise it aligns with the dot above it.  A
-     dot typed before the server caught up moves when its report
-     arrives, as long as the line holds only the dot.
+     signature takes.  The arms of a ‘match’ that hangs after an arm's
+     ‘>’, as in ‘| .add => match t with’, line up with the ‘match’,
+     since Lean ends the inner match at the first arm to the left of
+     them.  Inside brackets, a block opened by ‘by’, ‘fun … =>’ or ‘:=’
+     is indented, as in ‘(by’ or ‘f :’ fun x ‘> by’ in a structure
+     instance.  Comments on the fields of a ‘structure’, ‘class’ or
+     instance, or on the constructors of an ‘inductive’ type, go with
+     the fields, also after a blank line.  A focusing dot ‘·’ goes
+     inside the innermost enclosing dot whose goals the server reports
+     unsolved: below ‘· apply And.intro’, or back out to an outer dot
+     once an inner one’s goals are solved.  Otherwise it aligns with the
+     dot above it.  A dot typed before the server caught up moves when
+     its report arrives, as long as the line holds only the dot.
    • ‘C-M-a’ / ‘C-M-e’ move to the beginning or end of a declaration,
      including its doc comment and attributes.
    • ‘M-g i’ (‘imenu’) jumps to a declaration.
@@ -624,11 +631,14 @@ code rather than examples: for each line of the corpus, it compares the
 column that Nael computes with the line's own, and checks that the
 column is at least among those that repeated ‘TAB’ offers.  The corpus
 is the ‘Init’ and ‘Std’ libraries of the toolchain of ‘lean’ in ‘PATH’,
-or the directories in ‘CORPUS’, separated by colons.  It prints a
-summary and writes the lines that differ to ‘indent-corpus.txt’; compare
-both before and after changing the indentation rules.  Some differences
-are styles that Nael does not guess first, such as signatures continued
-by 4 columns, and nested focusing dots, which need the server.
+or the directories in ‘CORPUS’, separated by colons.  It is measured
+with signatures continued by 4 columns, as in Lean's code; set
+‘SIGNATURE_OFFSET’ to ‘align’ or another number for a corpus in another
+style.  It prints a summary and writes the lines that differ to
+‘indent-corpus.txt’; compare both before and after changing the
+indentation rules.  Some differences are styles that Nael does not guess
+first, such as signatures continued by 4 columns, and nested focusing
+dots, which need the server.
 
    Optional packages come from your package directory
 (‘package-user-dir’), e.g.  Tempel for the template tests, which are
@@ -704,6 +714,11 @@ File: nael.info,  Node: Version 090 (unreleased),  Next: Version 082 from 2026-0
      ‘make indent-corpus’ measures the indentation against Lean's own
      libraries: this lowered the lines indented differently from 16.3%
      to 12.5%.
+   • Indentation: arms of a ‘match’ hanging after an arm's ‘>’ line up
+     with the ‘match’; blocks opened inside brackets are indented;
+     comments on fields and constructors stay with them.  In Lean's own
+     style, this lowered the lines of ‘Init’ and ‘Std’ indented
+     differently from 8.1% to 7.0%.
    • ElDoc leaves the goals to the infoview while it is displayed, and
      shows the documentation and diagnostics at point
      (‘nael-eglot-eldoc-goals’).
@@ -890,17 +905,17 @@ Tag Table:
 Node: Top192
 Node: Get Started4195
 Node: Usage4864
-Node: Configuration26928
-Node: Installation31557
-Node: Development32616
-Node: Changelog35111
-Node: Version 090 (unreleased)35607
-Node: Version 082 from 2026-02-2244528
-Node: Version 080 from 2026-12-1644921
-Node: Version 070 from 2025-12-1545566
-Node: Version 062 from 2025-11-3046165
-Node: Version 060 from 2025-11-3046518
-Node: License and Credits47616
+Node: Configuration27487
+Node: Installation32116
+Node: Development33175
+Node: Changelog35836
+Node: Version 090 (unreleased)36332
+Node: Version 082 from 2026-02-2245585
+Node: Version 080 from 2026-12-1645978
+Node: Version 070 from 2025-12-1546623
+Node: Version 062 from 2025-11-3047222
+Node: Version 060 from 2025-11-3047575
+Node: License and Credits48673
 
 End Tag Table
 
