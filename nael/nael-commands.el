@@ -256,8 +256,9 @@ Keeping the unchanged beginning lets Lean reuse its elaboration."
 
 (defvar-local nael--command-queue nil
   "Jobs waiting for the scratch buffer, as (COMMAND TEXT LINE CALLBACK GOALS).
-If GOALS is non-nil, CALLBACK gets the goals at the end of TEXT instead
-of the diagnostics from LINE on.")
+If GOALS is non-nil, CALLBACK gets the goals at the end of TEXT, or at
+position GOALS if it is a number, instead of the diagnostics from LINE
+on.  A job without a COMMAND runs quietly.")
 
 (defvar-local nael--command-running nil
   "Non-nil while a hash command runs in this scratch buffer.
@@ -291,7 +292,7 @@ See the Commentary of `nael-commands' for how this works."
       (error "Eglot does not manage the scratch file %s" buffer-file-name))
     (setq nael--command-queue (append nael--command-queue (list job)))
     (if nael--command-running
-        (message "Queued %s" (car job))
+        (when (car job) (message "Queued %s" (car job)))
       (nael--run-next-command buffer))))
 
 (defun nael--run-next-command (buffer)
@@ -307,7 +308,7 @@ See the Commentary of `nael-commands' for how this works."
           (let ((server (eglot-current-server))
                 (uri (eglot-path-to-uri buffer-file-name))
                 (version eglot--docver))
-            (message "Running %s…" command)
+            (when command (message "Running %s…" command))
             (jsonrpc-async-request
              server :textDocument/waitForDiagnostics
              (list :uri uri :version version)
@@ -333,10 +334,12 @@ See the Commentary of `nael-commands' for how this works."
                         (funcall callback (plist-get response :goals))
                       (nael--run-next-command buffer)))
                   :error-fn (lambda (_)
-                              (unwind-protect (funcall callback nil)
+                              (unwind-protect
+                                  (funcall callback (unless command 'failed))
                                 (nael--run-next-command buffer)))
                   :timeout-fn (lambda ()
-                                (unwind-protect (funcall callback nil)
+                                (unwind-protect
+                                    (funcall callback (unless command 'failed))
                                   (nael--run-next-command buffer)))))
                 (t
                  (let ((diagnostics
@@ -356,11 +359,15 @@ See the Commentary of `nael-commands' for how this works."
                           command (nael--format-output command diagnostics)))
                      (nael--run-next-command buffer))))))
              :error-fn (lambda (err)
-                         (message "%s failed: %s" command
-                                  (or (plist-get err :message) err))
+                         (if command
+                             (message "%s failed: %s" command
+                                      (or (plist-get err :message) err))
+                           (funcall callback 'failed))
                          (nael--run-next-command buffer))
              :timeout-fn (lambda ()
-                           (message "%s timed out" command)
+                           (if command
+                               (message "%s timed out" command)
+                             (funcall callback 'failed))
                            (nael--run-next-command buffer)))))))))
 
 (defun nael--read-expression (prompt &optional default)

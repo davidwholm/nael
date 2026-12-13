@@ -34,7 +34,7 @@
 (defconst nael-batch-libraries
   '("nael-input-data" "nael" "nael-input" "nael-eglot" "nael-tempel"
     "nael-rpc" "nael-hover" "nael-infoview" "nael-commands" "nael-loogle"
-    "nael-lake" "nael-step" "nael-problems")
+    "nael-simp-steps" "nael-lake" "nael-step" "nael-problems")
   "Nael's libraries, in an order in which they can be compiled.")
 
 (setq load-prefer-newer t)

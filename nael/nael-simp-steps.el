@@ -1,0 +1,373 @@
+;;; nael-simp-steps.el --- The goals between the lemmas of simp  -*- lexical-binding: t; -*-
+
+;; SPDX-License-Identifier: GPL-3.0-only
+
+;; This is licensed under GNU General Public License (version 3 only),
+;; see LICENSE.GPL3.
+
+;;; Commentary:
+
+;; Lean records the goals before and after a `simp', but none in between,
+;; unlike after each rewrite of `rw [a, b, c]'.  When `simp' closes the
+;; goal, the server reports "no goals" everywhere on its line.  This
+;; library works the steps out instead, for the infoview's "Simp steps"
+;; section: on a line with `simp', `dsimp' or `simp_all', it lists the
+;; goals after the first lemma, after the first two, and so on, and marks
+;; the lemma at point.
+;;
+;; It runs the variants in the hidden scratch file of `nael-commands', a
+;; copy of the file up to the tactic, so that nothing is edited.  For
+;; `simp only [l₁, …, lₙ]' step k is `simp only [l₁, …, lₖ]'.  A `simp'
+;; without `only' first runs as `simp?', whose suggestion lists the lemmas
+;; it used.  Each step shows what its lemmas do together, which shows how
+;; the goal develops, though not the order in which `simp' rewrote.  The
+;; first run in a file elaborates the copy afresh; later steps are quick.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'nael)
+(require 'nael-commands)
+
+(defgroup nael-simp-steps nil
+  "The goals between the lemmas of `simp' in `nael-mode'."
+  :group 'nael
+  :prefix "nael-simp-steps-")
+
+(defcustom nael-simp-steps t
+  "Whether the infoview shows the goals after each lemma of a `simp'."
+  :type 'boolean
+  :group 'nael-simp-steps)
+
+(defcustom nael-simp-steps-max 30
+  "The most lemmas of a `simp' to show steps for."
+  :type 'natnum
+  :group 'nael-simp-steps)
+
+(defface nael-simp-steps-current
+  '((t :inherit highlight :extend t))
+  "Face for the step of the lemma at point."
+  :group 'nael-simp-steps)
+
+;;;; Finding the tactic:
+
+(defconst nael-simp-steps--tactic-rx
+  (rx symbol-start (group (or "simp" "dsimp" "simp_all")) symbol-end
+      (not (any "?" "!")))
+  "Regexp for a tactic whose steps can be shown, with its name in group 1.")
+
+(defun nael-simp-steps--code-p (pos)
+  "Return non-nil if POS is in code, not in a comment or string."
+  (not (nth 8 (save-excursion (syntax-ppss pos)))))
+
+(defun nael-simp-steps--list-elements (open close)
+  "Return the elements of the list from OPEN to CLOSE, as (START . END).
+OPEN is the position of `[' and CLOSE that of `]'."
+  (save-excursion
+    (goto-char (1+ open))
+    (let (elements)
+      (while (progn (skip-chars-forward " \t\n") (< (point) close))
+        (let ((start (point)))
+          ;; Skip to the next comma outside brackets.
+          (while (and (< (point) close)
+                      (not (eql (char-after) ?,)))
+            (if (memq (char-syntax (char-after)) '(?\( ?\"))
+                (forward-sexp)
+              (forward-char)))
+          (let ((end (save-excursion (skip-chars-backward " \t\n") (point))))
+            (when (< start end)
+              (push (cons start end) elements)))
+          (when (< (point) close) (forward-char))))
+      (nreverse elements))))
+
+(defun nael-simp-steps--tactic-end (from)
+  "Return the end of the tactic whose arguments end at FROM.
+That is the end of the code on the line, before a comment, `;' or `<;>'."
+  (save-excursion
+    (goto-char from)
+    (let ((eol (line-end-position))
+          end)
+      (while (and (not end) (re-search-forward "--\\|<;>\\|;" eol t))
+        (when (nael-simp-steps--code-p (match-beginning 0))
+          (setq end (match-beginning 0))))
+      (goto-char (or end eol))
+      (skip-chars-backward " \t")
+      (max from (point)))))
+
+(defun nael-simp-steps-tactic-at (pos)
+  "Return the `simp' on the line of POS, or nil.
+The result is a plist with :start and :end, the tactic's extent, :name,
+:only, the end of `only' or nil, :list, the positions of its `[' and
+`]' or nil, and :elements, the extents of the list's elements."
+  (save-excursion
+    (goto-char pos)
+    (let ((eol (line-end-position))
+          found)
+      (beginning-of-line)
+      (while (and (not found)
+                  (re-search-forward nael-simp-steps--tactic-rx eol t))
+        (when (nael-simp-steps--code-p (match-beginning 1))
+          (setq found (list (match-beginning 1) (match-end 1)
+                            (match-string-no-properties 1)))))
+      (when found
+        (pcase-let ((`(,start ,name-end ,name) found))
+          (goto-char name-end)
+          (let ((only (when (looking-at "[ \t]+only\\_>")
+                        (goto-char (match-end 0))
+                        (point)))
+                list)
+            ;; Skip the configuration and flags before the lemmas.
+            (while (progn (skip-chars-forward " \t")
+                          (cond ((looking-at-p "(") (forward-sexp) t)
+                                ((looking-at "[+-][[:alnum:]_.]+")
+                                 (goto-char (match-end 0)) t))))
+            (when (looking-at-p "\\[")
+              (let ((open (point)))
+                (when (ignore-errors (forward-sexp) t)
+                  (setq list (cons open (1- (point)))))))
+            (list :start start
+                  :end (nael-simp-steps--tactic-end
+                        (if list (1+ (cdr list)) (point)))
+                  :name name
+                  :only only
+                  :list list
+                  :elements (and list (nael-simp-steps--list-elements
+                                       (car list) (cdr list))))))))))
+
+(defun nael-simp-steps-variant (tactic lemmas)
+  "Return the text of TACTIC as `only' with LEMMAS, a list of strings.
+TACTIC is from `nael-simp-steps-tactic-at', in the current buffer."
+  (let* ((start (plist-get tactic :start))
+         (end (plist-get tactic :end))
+         (name-end (+ start (length (plist-get tactic :name))))
+         (after-name (or (plist-get tactic :only) name-end))
+         (list (plist-get tactic :list))
+         (lemmas (concat "[" (string-join lemmas ", ") "]")))
+    (concat (plist-get tactic :name) " only"
+            (if list
+                (concat (buffer-substring-no-properties after-name (car list))
+                        lemmas
+                        (buffer-substring-no-properties (1+ (cdr list)) end))
+              (concat " " lemmas
+                      (buffer-substring-no-properties after-name end))))))
+
+(defun nael-simp-steps-suggestion-variant (tactic)
+  "Return the text of TACTIC with `?', so that Lean suggests its lemmas."
+  (let ((start (plist-get tactic :start))
+        (name (plist-get tactic :name)))
+    (concat name "?"
+            (buffer-substring-no-properties (+ start (length name))
+                                            (plist-get tactic :end)))))
+
+(defun nael-simp-steps-suggested-lemmas (message)
+  "Return the lemmas of the `simp only' that MESSAGE suggests, or nil."
+  (when (string-match "Try this:[ \t\n]*\\(?:\\[apply\\] \\)?" message)
+    (with-temp-buffer
+      (insert (substring message (match-end 0)))
+      (set-syntax-table nael-mode-syntax-table)
+      (goto-char (point-min))
+      (let ((tactic (nael-simp-steps-tactic-at (point))))
+        (when-let* ((list (plist-get tactic :list)))
+          (mapcar (lambda (e) (buffer-substring-no-properties (car e) (cdr e)))
+                  (plist-get tactic :elements)))))))
+
+;;;; Running the steps:
+
+(defvar-local nael-simp-steps--cache nil
+  "The steps last worked out in this buffer, or nil.
+A plist with :key, see `nael-simp-steps--key', :lemmas, the lemmas as
+strings, :before, the goals before the tactic, :goals, a list of the
+goals after each step, and :error, a description of a failure.  While
+the steps are being worked out, :pending is non-nil.")
+
+(defun nael-simp-steps--key (tactic)
+  "Return the key of TACTIC in the current buffer's present state."
+  (list (buffer-chars-modified-tick)
+        (plist-get tactic :start) (plist-get tactic :end)))
+
+(defun nael-simp-steps--job (scratch text goals-pos callback)
+  "Run TEXT in the SCRATCH buffer; call CALLBACK with a result.
+If GOALS-POS is non-nil, the result is the plain goals at that position
+of TEXT, counting from 1; otherwise the diagnostics of the last line.
+The result is `failed' if the server did not answer."
+  (let ((line (with-temp-buffer
+                (insert text)
+                (goto-char (point-max))
+                (skip-chars-backward "\n")
+                (1- (line-number-at-pos)))))
+    (nael--queue-job scratch (list nil text line callback goals-pos))))
+
+(defun nael-simp-steps--run (buffer tactic done)
+  "Work out the steps of TACTIC in BUFFER, then call DONE.
+Store them in `nael-simp-steps--cache' of BUFFER."
+  (with-current-buffer buffer
+    (let* ((key (nael-simp-steps--key tactic))
+           (prefix (save-restriction
+                     (widen)
+                     (buffer-substring-no-properties (point-min)
+                                                     (plist-get tactic :start))))
+           (current (lambda () (and (buffer-live-p buffer)
+                                    (equal (plist-get (buffer-local-value
+                                                       'nael-simp-steps--cache
+                                                       buffer)
+                                                      :key)
+                                           key))))
+           (state (list :key key :pending t))
+           (scratch (nael--scratch-buffer))
+           steps)
+      (setq nael-simp-steps--cache state)
+      (cl-labels
+          ((finish (&rest props)
+             (when (funcall current)
+               (with-current-buffer buffer
+                 (setq nael-simp-steps--cache
+                       (append (list :key key) props))))
+             (funcall done))
+           (goals-of (text callback)
+             (nael-simp-steps--job scratch (concat prefix text "\n")
+                                   (+ 1 (length prefix) (length text))
+                                   callback))
+           (step (lemmas before k)
+             (if (not (funcall current))
+                 (funcall done)
+               (if (> k (length lemmas))
+                   (finish :lemmas lemmas :before before
+                           :goals (nreverse steps))
+                 (goals-of
+                  (with-current-buffer buffer
+                    (nael-simp-steps-variant tactic (seq-take lemmas k)))
+                  (lambda (goals)
+                    (if (eq goals 'failed)
+                        (finish :error "the server did not answer")
+                      (push goals steps)
+                      (step lemmas before (1+ k))))))))
+           (start (lemmas)
+             (cond
+              ((null lemmas)
+               (finish :error "it uses no lemmas"))
+              ((> (length lemmas) nael-simp-steps-max)
+               (finish :error (format "it uses %d lemmas, more than %d"
+                                      (length lemmas) nael-simp-steps-max)))
+              (t
+               ;; The goals before the tactic.
+               (nael-simp-steps--job scratch (concat prefix "\n")
+                                     (1+ (length prefix))
+                                     (lambda (before)
+                                       (if (eq before 'failed)
+                                           (finish :error "the server did not answer")
+                                         (step lemmas before 1))))))))
+        (if (plist-get tactic :only)
+            (start (mapcar (lambda (e)
+                             (buffer-substring-no-properties (car e) (cdr e)))
+                           (plist-get tactic :elements)))
+          (nael-simp-steps--job
+           scratch
+           (concat prefix (nael-simp-steps-suggestion-variant tactic) "\n")
+           nil
+           (lambda (diagnostics)
+             (when (eq diagnostics 'failed) (setq diagnostics nil))
+             (if (not (funcall current))
+                 (funcall done)
+               (let ((lemmas (seq-some (lambda (d)
+                                         (nael-simp-steps-suggested-lemmas
+                                          (plist-get d :message)))
+                                       diagnostics)))
+                 (if lemmas
+                     (start lemmas)
+                   (finish :error "Lean suggested no lemmas for it")))))))))))
+
+(defun nael-simp-steps (buffer pos done)
+  "Return the steps of the `simp' at POS in BUFFER, or nil.
+If they are not worked out yet, start doing so, call DONE when they
+are, and return a plist with :pending.  See `nael-simp-steps--cache'
+for the result, which also has :tactic, the tactic at POS."
+  (when (and nael-simp-steps (buffer-live-p buffer))
+    (with-current-buffer buffer
+      (when (eglot-managed-p)
+        (when-let* ((tactic (save-restriction
+                              (widen)
+                              (nael-simp-steps-tactic-at pos))))
+          (unless (equal (plist-get nael-simp-steps--cache :key)
+                         (nael-simp-steps--key tactic))
+            (nael-simp-steps--run buffer tactic done))
+          (append (list :tactic tactic) nael-simp-steps--cache))))))
+
+;;;; Display:
+
+(defun nael-simp-steps-index (tactic pos)
+  "Return the number of the step of the lemma at POS in TACTIC, or nil.
+That is the lemma that POS is in or after, within the list of an `only'."
+  (when-let* (((plist-get tactic :only))
+              (list (plist-get tactic :list))
+              ((< (car list) pos))
+              ((<= pos (1+ (cdr list)))))
+    (let ((n (cl-count-if (lambda (e) (< (car e) pos))
+                          (plist-get tactic :elements))))
+      (and (> n 0) n))))
+
+(defun nael-simp-steps--changed-lines (goal previous)
+  "Return the lines of GOAL to show, given the PREVIOUS goal or nil.
+They are the hypotheses that changed and the target."
+  (let* ((lines (split-string goal "\n"))
+         (old (and previous (split-string previous "\n")))
+         (target (cl-position-if (lambda (l) (string-prefix-p "⊢" l)) lines)))
+    (cl-loop for line in lines
+             for i from 0
+             when (or (null previous)
+                      (and target (>= i target))
+                      (not (member line old)))
+             collect line)))
+
+(defun nael-simp-steps-insert (steps pos indent)
+  "Insert the section for STEPS, from `nael-simp-steps', with point at POS.
+INDENT inserts a string indented, as `nael-infoview--insert-indented'."
+  (let* ((tactic (plist-get steps :tactic))
+         (lemmas (plist-get steps :lemmas))
+         (current (nael-simp-steps-index tactic pos)))
+    (insert (propertize (format "Simp steps%s"
+                                (if lemmas (format " (%d)" (length lemmas)) ""))
+                        'face 'nael-infoview-heading)
+            "\n")
+    (cond
+     ((plist-get steps :pending)
+      (insert "  " (propertize "Working them out…" 'face 'shadow) "\n"))
+     ((plist-get steps :error)
+      (insert "  " (propertize (concat "None, since " (plist-get steps :error))
+                               'face 'shadow)
+              "\n"))
+     (t
+      (let ((previous (append (plist-get steps :before) nil))
+            (k 0))
+        (cl-loop
+         for lemma in lemmas
+         for goals in (plist-get steps :goals)
+         do
+         (setq k (1+ k))
+         (let ((goals (append goals nil))
+               (start (point)))
+           (insert "  " (propertize (if (= k 1) lemma (concat "+ " lemma))
+                                    'face 'nael-infoview-goal-heading)
+                   "\n")
+           (when (eql k current)
+             (add-face-text-property start (point) 'nael-simp-steps-current))
+           (cond
+            ((equal goals previous)
+             (insert "    " (propertize "No change" 'face 'shadow) "\n"))
+            ((null goals)
+             (insert "    " (propertize "No goals" 'face 'success) "\n"))
+            (t
+             (cl-loop for goal in goals
+                      for i from 0
+                      do (funcall indent
+                                  (nael-fontify-string
+                                   (string-join
+                                    (nael-simp-steps--changed-lines
+                                     goal (nth i previous))
+                                    "\n")
+                                   t)
+                                  4))))
+           (setq previous goals))))))
+    (insert "\n")))
+
+(provide 'nael-simp-steps)
+;;; nael-simp-steps.el ends here

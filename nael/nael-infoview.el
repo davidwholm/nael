@@ -47,6 +47,9 @@
 (require 'nael-hover)
 
 (defvar nael-loogle-history)
+(declare-function nael-simp-steps "nael-simp-steps" (buffer pos done))
+(declare-function nael-simp-steps-insert "nael-simp-steps" (steps pos indent))
+(defvar nael-simp-steps)
 (declare-function nael-loogle--read-query "nael-loogle" (prompt))
 (declare-function nael-loogle "nael-loogle" (query))
 (declare-function nael-apply-edits "nael-commands" (edits))
@@ -988,6 +991,19 @@ POSITION is the LSP position of point in the source."
                     (cl-loop for x in (car a) for y in (car b)
                              unless (= x y) return (< x y)))))))
 
+(defun nael-infoview--simp-steps (buffer pos)
+  "Return the steps of the `simp' at POS in BUFFER, see `nael-simp-steps'.
+When they are worked out later, refresh the infoview if it still shows
+BUFFER."
+  (when (and (require 'nael-simp-steps nil t) nael-simp-steps)
+    (nael-simp-steps
+     buffer pos
+     (lambda ()
+       (when (and (markerp nael-infoview--source)
+                  (eq (marker-buffer nael-infoview--source) buffer)
+                  (not nael-infoview--history-index))
+         (nael-infoview-refresh nael-infoview--source))))))
+
 (defun nael-infoview--render (buffer pos goals term-goal &optional messages all)
   "Render the infoview for POS in BUFFER, unless it shows the history.
 See `nael-infoview--draw' for GOALS, TERM-GOAL, MESSAGES and ALL."
@@ -1048,7 +1064,9 @@ nil or a vector of all interactive messages of BUFFER."
                 (not (seq-empty-p nael-infoview--solved-goals))
               (not (stringp (elt goals 0))))
             (nael-infoview--insert-interactive-goals goals)
-          (nael-infoview--insert-goals goals)))
+          (nael-infoview--insert-goals goals))
+        (when-let* ((steps (nael-infoview--simp-steps buffer pos)))
+          (nael-simp-steps-insert steps pos #'nael-infoview--insert-indented)))
       (when (and term-goal (not (equal term-goal "")))
         (nael-infoview--insert-term-goal term-goal))
       (when here

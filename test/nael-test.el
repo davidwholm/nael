@@ -2705,6 +2705,86 @@ def after := 1
   (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
     (should (equal (nael-eglot--unsolved-goals-mark) "🛠"))))
 
+;;;; Simp steps:
+
+(ert-deftest nael-test-simp-steps-tactic ()
+  (require 'nael-simp-steps)
+  (nael-test-with-buffer "example : p := by\n  simp only [foo, (bar x), ← baz] at h -- note\n"
+    (let ((tactic (nael-simp-steps-tactic-at (line-beginning-position 2))))
+      (should (equal (plist-get tactic :name) "simp"))
+      (should (plist-get tactic :only))
+      (should (equal (mapcar (lambda (e) (buffer-substring (car e) (cdr e)))
+                             (plist-get tactic :elements))
+                     '("foo" "(bar x)" "← baz")))
+      (should (equal (nael-simp-steps-variant tactic '("foo"))
+                     "simp only [foo] at h"))
+      ;; The step of the lemma at point.
+      (goto-char (point-min))
+      (search-forward "(bar")
+      (should (= (nael-simp-steps-index tactic (point)) 2))
+      (search-backward "simp")
+      (should-not (nael-simp-steps-index tactic (point)))))
+  (nael-test-with-buffer "example : p := by\n  simp (config := {}) [h] at h'; rfl\n"
+    (let ((tactic (nael-simp-steps-tactic-at (line-beginning-position 2))))
+      (should-not (plist-get tactic :only))
+      (should (equal (nael-simp-steps-variant tactic '("h" "foo"))
+                     "simp only (config := {}) [h, foo] at h'"))
+      (should (equal (nael-simp-steps-suggestion-variant tactic)
+                     "simp? (config := {}) [h] at h'"))))
+  (nael-test-with-buffer "example : p := by\n  dsimp at h\n  simp?\n  -- simp\n"
+    (let ((tactic (nael-simp-steps-tactic-at (line-beginning-position 2))))
+      (should (equal (nael-simp-steps-variant tactic '("f"))
+                     "dsimp only [f] at h")))
+    (should-not (nael-simp-steps-tactic-at (line-beginning-position 3)))
+    (should-not (nael-simp-steps-tactic-at (line-beginning-position 4))))
+  (should (equal (nael-simp-steps-suggested-lemmas
+                  "Try this:\n  [apply] simp only [h, Nat.add_zero, f (a, b)]")
+                 '("h" "Nat.add_zero" "f (a, b)")))
+  (should-not (nael-simp-steps-suggested-lemmas "Goals accomplished!")))
+
+(ert-deftest nael-test-simp-steps-run ()
+  "The steps run `simp?', then one variant per lemma, in the scratch file."
+  (require 'nael-simp-steps)
+  (require 'nael-eglot)
+  (nael-test-with-buffer "example : p := by\n  simp [h]\n"
+    (let ((source (current-buffer))
+          (scratch (generate-new-buffer " scratch"))
+          texts done)
+      (unwind-protect
+          (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+                    ((symbol-function 'nael--scratch-buffer) (lambda () scratch))
+                    ((symbol-function 'nael--queue-job)
+                     (lambda (buffer job)
+                       (should (eq buffer scratch))
+                       (pcase-let ((`(,_ ,text ,_ ,callback ,goals) job))
+                         (push text texts)
+                         (funcall callback
+                                  (cond
+                                   ((null goals)
+                                    (list (list :message "Try this: simp only [h, foo]")))
+                                   ((string-search "[h, foo]" text) nil)
+                                   ((string-search "[h]" text) ["⊢ q"])
+                                   (t ["⊢ p"])))))))
+            (let ((steps (nael-simp-steps source (line-beginning-position 2)
+                                          (lambda () (setq done t)))))
+              (should done)
+              (should-not (plist-get steps :pending))
+              (setq steps (nael-simp-steps source (line-beginning-position 2)
+                                           #'ignore))
+              (should (equal (plist-get steps :lemmas) '("h" "foo")))
+              (should (equal (plist-get steps :before) ["⊢ p"]))
+              (should (equal (plist-get steps :goals) '(["⊢ q"] nil)))
+              (should (equal (nreverse texts)
+                             '("example : p := by\n  simp? [h]\n"
+                               "example : p := by\n  \n"
+                               "example : p := by\n  simp only [h]\n"
+                               "example : p := by\n  simp only [h, foo]\n")))
+              (with-temp-buffer
+                (nael-simp-steps-insert steps 1 (lambda (s _) (insert s "\n")))
+                (should (equal (buffer-string)
+                               "Simp steps (2)\n  h\n⊢ q\n  + foo\n    No goals\n\n")))))
+        (kill-buffer scratch)))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
