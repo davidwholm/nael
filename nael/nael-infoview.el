@@ -286,6 +286,10 @@ A list (BUFFER TICK DIAGNOSTICS MESSAGES REFS): MESSAGES were fetched
 when BUFFER had the modification TICK and the plain DIAGNOSTICS, and
 hold the server references REFS.")
 
+(defvar nael-infoview--solved-goals nil
+  "Interactive goals before the line shown that it solved, when none are left.
+They show what the last tactic of a proof did.")
+
 (defvar nael-infoview--history nil
   "Goal states that edits replaced in the infoview, newest first.
 Each is a plist with :text, the rendered goals, :plain, the text
@@ -591,6 +595,24 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
                 lines "\n")
      t)))
 
+(defun nael-infoview--insert-solved-goals ()
+  "Insert the goals that the line before point solved, with nothing left."
+  (unless (seq-empty-p nael-infoview--solved-goals)
+    (insert "\n")
+    (let ((n (length nael-infoview--solved-goals)) (i 0))
+      (seq-doseq (goal nael-infoview--solved-goals)
+        (setq i (1+ i))
+        (insert "  "
+                (propertize (concat "Before this line, "
+                                    (if (> n 1) (format "goal %d/%d" i n) "goal")
+                                    (if-let* ((c (plist-get goal :userName)))
+                                        (concat "  case " c) ""))
+                            'face 'nael-infoview-goal-heading)
+                "\n")
+        (nael-infoview--insert-indented (nael-infoview--goal-string goal) 4)
+        (when (< i n) (insert "\n")))))
+  nil)
+
 (defun nael-infoview--insert-interactive-goals (goals)
   "Insert the section for the interactive GOALS."
   (nael-infoview--heading "Tactic state"
@@ -598,7 +620,9 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
   (nael-infoview--insert-unparsed)
   (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
-      (insert "  " (propertize "No goals" 'face 'success) "\n")
+      (progn
+        (insert "  " (propertize "No goals" 'face 'success) "\n")
+        (nael-infoview--insert-solved-goals))
     (let ((n (length goals)) (i 0))
       (seq-doseq (goal goals)
         (setq i (1+ i))
@@ -1018,7 +1042,11 @@ nil or a vector of all interactive messages of BUFFER."
                         (propertize (concat "  [" filters "]") 'face 'shadow)
                       "")))
       (when goals
-        (if (and (> (length goals) 0) (not (stringp (elt goals 0))))
+        ;; Plain goals are strings.  No goals are interactive too, so
+        ;; that the goals the line solved are shown.
+        (if (if (seq-empty-p goals)
+                (not (seq-empty-p nael-infoview--solved-goals))
+              (not (stringp (elt goals 0))))
             (nael-infoview--insert-interactive-goals goals)
           (nael-infoview--insert-goals goals)))
       (when (and term-goal (not (equal term-goal "")))
@@ -1436,7 +1464,8 @@ introduced none.  The cases go below the line, at its indentation."
   "Request the plain goals at POS in BUFFER.
 Call CALLBACK with the goals and the expected type."
   (setq nael-infoview--solved 0
-        nael-infoview--admitted nil)
+        nael-infoview--admitted nil
+        nael-infoview--solved-goals nil)
   (let ((pending 2) goals term-goal)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
@@ -1463,6 +1492,7 @@ the plain goals and messages."
                          (not all)))
          (pending (if fetch-all 4 3))
          failed goals term-goal messages)
+    (setq nael-infoview--solved-goals nil)
     (cl-flet ((done ()
                 (when (zerop (cl-decf pending))
                   (let ((all (and all (if (eq all 'none) nil all))))
@@ -1610,30 +1640,42 @@ and SOLVED is the number of goals that the line solved."
 
 (defun nael-infoview--mark-goal-changes (buffer pos goals callback)
   "Mark which of GOALS at POS in BUFFER the tactic line creates or solves.
-Call CALLBACK with the marked goals and the number of solved goals."
-  (let ((other (and goals (nael-infoview--other-side buffer pos))))
+Call CALLBACK with the marked goals and the number of solved goals.  If
+no goals are left, set `nael-infoview--solved-goals' to those the line
+solved."
+  (let ((other (nael-infoview--other-side buffer pos)))
     (unless (and other
+                 (or goals (eq (cdr other) 'after))
                  (nael-rpc-call
                   buffer (car other) "Lean.Widget.getInteractiveGoals" nil
                   (lambda (r)
                     (let ((other-goals (plist-get r :goals)))
-                      (nael-rpc-release buffer (nael-rpc-collect-refs r))
                       (cond
-                       ((and (null r) (eq (cdr other) 'after))
-                        ;; The line opens the tactic block, e.g. ends
-                        ;; with `by': these are the goals to prove.
-                        (funcall callback
-                                 (vconcat (mapcar (lambda (g)
-                                                    (append (list :nael-change 'none) g))
-                                                  goals))
-                                 0))
-                       ((null other-goals)
-                        (funcall callback goals 0))
+                       ((seq-empty-p goals)
+                        ;; The line solved the last goals: keep them to
+                        ;; show what it did.
+                        (if (seq-empty-p other-goals)
+                            (nael-rpc-release buffer (nael-rpc-collect-refs r))
+                          (setq nael-infoview--solved-goals other-goals))
+                        (funcall callback goals (length other-goals)))
                        (t
-                        (pcase-let ((`(,marked . ,solved)
-                                     (nael-infoview-goal-changes
-                                      goals other-goals (cdr other))))
-                          (funcall callback marked solved))))))))
+                        (nael-rpc-release buffer (nael-rpc-collect-refs r))
+                        (cond
+                         ((and (null r) (eq (cdr other) 'after))
+                          ;; The line opens the tactic block, e.g. ends
+                          ;; with `by': these are the goals to prove.
+                          (funcall callback
+                                   (vconcat (mapcar (lambda (g)
+                                                      (append (list :nael-change 'none) g))
+                                                    goals))
+                                   0))
+                         ((null other-goals)
+                          (funcall callback goals 0))
+                         (t
+                          (pcase-let ((`(,marked . ,solved)
+                                       (nael-infoview-goal-changes
+                                        goals other-goals (cdr other))))
+                            (funcall callback marked solved))))))))))
       (funcall callback goals 0))))
 
 (defun nael-infoview--release-refs (&optional buffer refs)
@@ -1674,7 +1716,8 @@ if it is hidden."
                    ;; The references of ALL are cached and released
                    ;; separately.
                    (let ((refs (nael-rpc-collect-refs
-                                (list :g goals :t term-goal :m messages))))
+                                (list :g goals :t term-goal :m messages
+                                      :s nael-infoview--solved-goals))))
                      (if (and (= generation nael-infoview--generation)
                               (buffer-live-p buffer))
                          (progn
