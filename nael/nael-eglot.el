@@ -1005,6 +1005,69 @@ For `:around' advice of `eglot--hierarchy-children'."
   (when (boundp 'eglot-semantic-token-types)
     (add-to-list 'eglot-semantic-token-types "leanSorryLike" t)))
 
+(defcustom nael-eglot-plain-bracket-notations t
+  "Whether notations such as `#v[' and `#[' look like plain brackets.
+Lean marks every token that starts with `#' as a keyword, so that the
+opening of a literal such as `#v[1, 2]' would look like `#eval'.  If
+non-nil, a keyword token that starts with `#' and ends with an opening
+bracket, or is followed by one, does not get the keyword face."
+  :type 'boolean
+  :group 'nael-eglot)
+
+(defconst nael-eglot--bracket-notation-rx
+  (rx bos "#" (* (not (any " \t\n" "[({⟨"))) (any "[({⟨") eos)
+  "Regexp for the text of a notation token that opens a bracket.")
+
+(defun nael-eglot--plain-bracket-notations (beg end &rest _)
+  "Remove the keyword face from notations like `#v[' between BEG and END.
+See `nael-eglot-plain-bracket-notations'.  After Eglot's fontification
+with semantic tokens."
+  (when (and nael-eglot-plain-bracket-notations
+             (derived-mode-p 'nael-mode))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (with-silent-modifications
+          (let ((pos (max beg (point-min)))
+                (end (min end (point-max))))
+            (while (< pos end)
+              (let ((next (next-single-property-change
+                           pos 'eglot--semtok-names nil end))
+                    (names (get-text-property pos 'eglot--semtok-names)))
+                (when (and (equal (car names) "keyword")
+                           (eql (char-after pos) ?#)
+                           (let ((text (buffer-substring-no-properties pos next)))
+                             (string-match-p
+                              nael-eglot--bracket-notation-rx
+                              (if (and (not (string-match-p "[[({⟨]\\'" text))
+                                       (memq (char-after next) '(?\[ ?\( ?\{ ?⟨)))
+                                  (concat text (char-to-string (char-after next)))
+                                text))))
+                  (put-text-property pos next 'eglot--semtok-faces
+                                     (remq 'eglot-semantic-keyword
+                                           (get-text-property
+                                            pos 'eglot--semtok-faces)))
+                  (nael-eglot--remove-face-text-property
+                   pos next 'eglot-semantic-keyword))
+                (setq pos next)))))))))
+
+(defun nael-eglot--remove-face-text-property (start end face)
+  "Remove FACE from the `face' property between START and END."
+  (let ((pos start))
+    (while (< pos end)
+      (let* ((next (next-single-property-change pos 'face nil end))
+             (value (get-text-property pos 'face)))
+        (cond
+         ((eq value face) (remove-text-properties pos next '(face nil)))
+         ((and (consp value) (memq face value))
+          (put-text-property pos next 'face (remq face value))))
+        (setq pos next)))))
+
+(with-eval-after-load 'eglot
+  (dolist (f '(eglot--semtok-font-lock-1 eglot--semtok-font-lock-2))
+    (when (fboundp f)
+      (advice-add f :after #'nael-eglot--plain-bracket-notations))))
+
 ;;;; Completion:
 
 (defun nael-eglot--completion-syntax-table ()

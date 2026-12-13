@@ -2705,6 +2705,28 @@ def after := 1
   (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
     (should (equal (nael-eglot--unsolved-goals-mark) "🛠"))))
 
+(ert-deftest nael-test-plain-bracket-notations ()
+  "Keyword tokens like `#v[' lose the keyword face, `#eval' keeps it."
+  (require 'nael-eglot)
+  (nael-test-with-buffer "#eval #v[{a := 1}] ++ #[2] ++ #m {3}\n"
+    (let ((inhibit-read-only t))
+      (dolist (token '("#eval" "#v[" "#[" "#m"))
+        (goto-char (point-min))
+        (search-forward token)
+        (let ((beg (match-beginning 0)) (end (match-end 0)))
+          (put-text-property beg end 'eglot--semtok-names '("keyword"))
+          (put-text-property beg end 'eglot--semtok-faces '(eglot-semantic-keyword))
+          (add-face-text-property beg end 'eglot-semantic-keyword))))
+    (nael-eglot--plain-bracket-notations (point-min) (point-max))
+    (cl-flet ((keyword-p (token)
+                (memq 'eglot-semantic-keyword
+                      (ensure-list (nael-test--face-at token)))))
+      (should (keyword-p "#eval"))
+      (should-not (keyword-p "#v["))
+      (should-not (keyword-p "#["))
+      ;; Followed by a space, not a bracket.
+      (should (keyword-p "#m")))))
+
 ;;;; Simp steps:
 
 (ert-deftest nael-test-simp-steps-tactic ()
