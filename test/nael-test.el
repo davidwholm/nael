@@ -580,6 +580,40 @@ def f (n : Nat) : Nat :=
       (save-excursion (goto-char (point-min)) (insert "-- x\n"))
       (nael-indent-line)
       (should (= (current-indentation) 4)))))
+(ert-deftest nael-test-indent-tab-after-code ()
+  "TAB reindents and cycles anywhere on a line except after a name or a dot."
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n  exact (this)¦"
+    (let ((tab-always-indent 'complete)
+          (this-command 'indent-for-tab-command)
+          (last-command nil))
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should (= (current-indentation) 4))
+      (setq last-command 'indent-for-tab-command)
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should (= (current-indentation) 2))
+      (should (looking-back "(this)" (line-beginning-position)))))
+  (nael-test-with-buffer "theorem t : True := by\n  trivial\n  exact foo ¦"
+    (let ((tab-always-indent 'complete)
+          (this-command 'indent-for-tab-command)
+          (last-command 'indent-for-tab-command))
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (nael--note-command-tick)
+      (nael-indent-line)
+      (should-not (= (current-indentation) 2)))))
+
+(ert-deftest nael-test-hash-notation ()
+  "Notations that start with `#', such as `#v[…]', are not hash commands."
+  (nael-test--check-indentation
+   "def p : Program 1 :=\n  Program.mk\n  #v[x]\n")
+  (nael-test-with-buffer "#eval #v[1, 2]\n#check_failure x\n#exit\n"
+    (should (eq (nael-test--face-at "#eval") 'nael-command-face))
+    (should (eq (nael-test--face-at "#check_failure") 'nael-command-face))
+    (should (eq (nael-test--face-at "#exit") 'nael-command-face))
+    (should-not (eq (nael-test--face-at "#v") 'nael-command-face))))
+
 (ert-deftest nael-test-indent-after-blank-line ()
   ;; Right after a proof, the next line continues it.
   (nael-test-with-buffer "theorem t : True := by\n  trivial\n¦"

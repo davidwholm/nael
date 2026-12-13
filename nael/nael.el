@@ -269,8 +269,10 @@ Match data group 1 is the declared name."
 
 (defvar nael-font-lock-keywords
   `(;; Hash commands: #check, #eval, #print axioms, #guard_msgs, …
+    ;; Not notations that start with `#', such as `#v[1, 2]'.
     (,(rx (or line-start (not (any word "_" "#")))
-          (group "#" (any "a-z") (zero-or-more (any "a-z_")) (opt "!")))
+          (group "#" (any "a-z") (zero-or-more (any "a-z_")) (opt "!"))
+          (or space eol))
      1 'nael-command-face)
     (,(rx "#print" (one-or-more space) (group "axioms") symbol-end)
      1 'nael-command-face)
@@ -485,8 +487,10 @@ continues, nor `with', which in brackets is mostly `{ s with'.")
   (concat "\\(?:" nael--modifiers-rx
           (nael--symbols-rx (append nael-declaration-keywords
                                     (remove "deriving" nael-command-keywords)))
-          "\\|#[a-z]\\|@\\[\\|/-[-!]\\)")
-  "Regexp matching code that starts a top-level command.")
+          "\\|#[a-z][a-z_]*!?\\(?:[ \t]\\|$\\)\\|@\\[\\|/-[-!]\\)")
+  "Regexp matching code that starts a top-level command.
+A hash command such as `#eval' is followed by a space or the end of the
+line, unlike a notation that starts with `#', such as `#v[1, 2]'.")
 
 (defun nael--ppss (pos)
   "Return `syntax-ppss' at POS without moving point."
@@ -1121,24 +1125,30 @@ up to the closest top-level line."
            (tail (member computed sorted)))
       (append tail (seq-take sorted (- (length sorted) (length tail)))))))
 
+(defun nael--completion-context-p ()
+  "Return non-nil if TAB at point completes: right after a name or a dot.
+Like `nael-eglot-completion-at-point', a dot ends a name, as in `Or.'."
+  (let ((before (char-before)))
+    (and before
+         (or (eql before ?.)
+             (memq (char-syntax before) '(?w ?_))))))
+
 (defun nael-indent-line ()
   "Indent the current line as Lean code.
-Repeated invocations on the same line cycle through plausible
-indentation columns.  Unless `tab-always-indent' is t, they cycle only
-with point in the indentation, and with point after the code of a line
-that is already indented plausibly, the line is left alone, so that
-TAB completes when `tab-always-indent' is `complete'."
+The first invocation indents the line to the computed column, and
+repeated invocations on the same line cycle through plausible
+indentation columns, wherever point is on the line.  Only right after
+a name or a dot, where TAB completes when `tab-always-indent' is
+`complete', a line that is already indented plausibly is left alone."
   (interactive)
-  (let ((computed (nael-calculate-indentation))
-        (offset (- (current-column) (current-indentation)))
-        ;; A line with only a focusing dot has nothing to complete:
-        ;; TAB after the dot cycles like in the indentation.
-        (bare-dot (save-excursion
-                    (beginning-of-line)
-                    (looking-at-p "[ \t]*·[ \t]*$"))))
+  (let* ((computed (nael-calculate-indentation))
+         (offset (- (current-column) (current-indentation)))
+         ;; Where TAB completes, it does not reindent a plausible line.
+         (completing (and (> offset 0)
+                          (not (eq tab-always-indent t))
+                          (nael--completion-context-p))))
     (when computed
-      (let* ((repeated (and (or (<= offset 0) bare-dot
-                                (eq tab-always-indent t))
+      (let* ((repeated (and (not completing)
                             (memq last-command '(indent-for-tab-command
                                                   nael-indent-line))
                             (eq this-command last-command)
@@ -1157,9 +1167,7 @@ TAB completes when `tab-always-indent' is `complete'."
                (repeated
                 (or (cadr (member (current-indentation) candidates))
                     (car candidates)))
-               ((and (> offset 0)
-                     (not bare-dot)
-                     (not (eq tab-always-indent t))
+               ((and completing
                      ;; Not after an edit of the same command, e.g. the
                      ;; insertion of a template or a newline.
                      (eql nael--command-tick (buffer-chars-modified-tick))
