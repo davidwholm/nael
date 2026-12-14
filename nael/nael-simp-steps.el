@@ -29,6 +29,7 @@
 (require 'nael)
 (require 'nael-commands)
 (require 'nael-rpc)
+(require 'map)
 
 (defgroup nael-simp-steps nil
   "The goals between the lemmas of `simp' in `nael-mode'."
@@ -173,6 +174,133 @@ from `nael-simp-steps-tactic-at', in the current buffer."
           (mapcar (lambda (e) (buffer-substring-no-properties (car e) (cdr e)))
                   (plist-get tactic :elements)))))))
 
+;;;; Diffs:
+
+;; Lean marks what changed since the goals before the tactic, which for a
+;; step is the whole `simp' so far.  Instead, each step marks what changed
+;; since the previous one, as Lean does within the rewrites of `rw'.
+
+(defun nael-simp-steps--text (code)
+  "Return the tagged text CODE as a plain string."
+  (substring-no-properties (nael-rpc-render-code code)))
+
+(defun nael-simp-steps--strip (code)
+  "Return a copy of the tagged text CODE without diff statuses."
+  (cond
+   ((plist-member code :tag)
+    (let ((tag (plist-get code :tag)))
+      (list :tag (vector (map-delete (copy-sequence (aref tag 0)) :diffStatus)
+                         (nael-simp-steps--strip (aref tag 1))))))
+   ((plist-member code :append)
+    (list :append (vconcat (mapcar #'nael-simp-steps--strip
+                                   (plist-get code :append)))))
+   (t code)))
+
+(defun nael-simp-steps--diff-code (new old status)
+  "Mark the sub-terms of the tagged text NEW that differ from OLD.
+Both have no diff statuses.  Return (CODE . UNMARKED): CODE is NEW
+whose changed sub-terms have the diff STATUS, and UNMARKED is non-nil
+if a change was found that an enclosing sub-term has to mark."
+  (cond
+   ((equal (nael-simp-steps--text new) (nael-simp-steps--text old))
+    (cons new nil))
+   ((and (plist-member new :tag) (plist-member old :tag))
+    (let* ((tag (plist-get new :tag))
+           (child (nael-simp-steps--diff-code
+                   (aref tag 1) (aref (plist-get old :tag) 1) status)))
+      (cons (list :tag (vector (if (cdr child)
+                                   (plist-put (copy-sequence (aref tag 0))
+                                              :diffStatus status)
+                                 (aref tag 0))
+                               (car child)))
+            nil)))
+   ((and (plist-member new :append) (plist-member old :append)
+         (= (length (plist-get new :append)) (length (plist-get old :append))))
+    (let* ((parts (cl-mapcar (lambda (n o)
+                               (nael-simp-steps--diff-code n o status))
+                             (plist-get new :append) (plist-get old :append))))
+      (cons (list :append (vconcat (mapcar #'car parts)))
+            (seq-some #'cdr parts))))
+   (t (cons new t))))
+
+(defun nael-simp-steps--mark (code old status)
+  "Return CODE with what differs from OLD marked by STATUS.
+If no sub-term encloses a change, mark CODE as a whole, if it is one."
+  (pcase-let ((`(,marked . ,unmarked)
+               (nael-simp-steps--diff-code code old status)))
+    (if (and unmarked (plist-member marked :tag))
+        (let ((tag (plist-get marked :tag)))
+          (list :tag (vector (plist-put (copy-sequence (aref tag 0))
+                                        :diffStatus status)
+                             (aref tag 1))))
+      marked)))
+
+(defun nael-simp-steps--clean-goal (goal)
+  "Return a copy of the interactive GOAL without diff markings."
+  (let ((goal (map-delete (map-delete (copy-sequence goal) :isInserted)
+                          :isRemoved)))
+    (plist-put goal :type (nael-simp-steps--strip (plist-get goal :type)))
+    (plist-put goal :hyps
+               (vconcat
+                (mapcar (lambda (hyp)
+                          (let ((hyp (map-delete (map-delete (copy-sequence hyp)
+                                                             :isInserted)
+                                                 :isRemoved)))
+                            (plist-put hyp :type (nael-simp-steps--strip
+                                                  (plist-get hyp :type)))))
+                        (plist-get goal :hyps))))))
+
+(defun nael-simp-steps--diff-goal (goal old status)
+  "Return the clean GOAL with what differs from the clean OLD goal marked.
+STATUS is \"wasChanged\" for what a step changed, or \"willChange\" for
+what the next step will change."
+  (let ((old-hyps (mapcar (lambda (hyp)
+                            (cons (string-join (plist-get hyp :names) " ") hyp))
+                          (plist-get old :hyps)))
+        (goal (copy-sequence goal)))
+    (plist-put goal :type (nael-simp-steps--mark (plist-get goal :type)
+                                                 (plist-get old :type) status))
+    (plist-put goal :hyps
+               (vconcat
+                (mapcar
+                 (lambda (hyp)
+                   (let ((other (cdr (assoc (string-join (plist-get hyp :names) " ")
+                                            old-hyps)))
+                         (hyp (copy-sequence hyp)))
+                     (cond
+                      ((null other)
+                       (plist-put hyp (if (equal status "willChange")
+                                          :isRemoved
+                                        :isInserted)
+                                  t))
+                      (t (plist-put hyp :type
+                                    (nael-simp-steps--mark
+                                     (plist-get hyp :type)
+                                     (plist-get other :type) status))))))
+                 (plist-get goal :hyps))))))
+
+(defun nael-simp-steps--diff (before steps)
+  "Mark the changes between the interactive goals BEFORE and STEPS.
+STEPS is a list of the goals after each step.  Return (BEFORE . STEPS)
+cleaned of Lean's markings: each step marks what changed since the
+previous one, and BEFORE what the first step will change.  Goals are
+paired by their order."
+  (let* ((clean (lambda (goals) (vconcat (mapcar #'nael-simp-steps--clean-goal goals))))
+         (before (funcall clean before))
+         (steps (mapcar clean steps))
+         (diff (lambda (goals old status)
+                 (vconcat (cl-loop for goal across goals
+                                   for i from 0
+                                   collect (if (< i (length old))
+                                               (nael-simp-steps--diff-goal
+                                                goal (aref old i) status)
+                                             goal))))))
+    (cons (if steps (funcall diff before (car steps) "willChange") before)
+          (cl-loop for goals in steps
+                   for old = before then previous
+                   for previous = goals
+                   collect (funcall diff goals old "wasChanged")))))
+
 ;;;; Running the steps:
 
 (defvar-local nael-simp-steps--cache nil
@@ -252,8 +380,12 @@ Store them in `nael-simp-steps--cache' of BUFFER."
              (if (not (funcall current))
                  (funcall done)
                (if (> k (length lemmas))
-                   (finish :lemmas lemmas :before before
-                           :goals (nreverse steps))
+                   (let ((goals (nreverse steps)))
+                     (if interactive
+                         (pcase-let ((`(,before . ,goals)
+                                      (nael-simp-steps--diff before goals)))
+                           (finish :lemmas lemmas :before before :goals goals))
+                       (finish :lemmas lemmas :before before :goals goals)))
                  (goals-of
                   (with-current-buffer buffer
                     (nael-simp-steps-variant tactic (seq-take lemmas k)))

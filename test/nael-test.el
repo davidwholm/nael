@@ -2954,6 +2954,49 @@ their sub-terms go to the scratch buffer."
                       scratch)))
       (kill-buffer scratch))))
 
+(defun nael-test--term (info text)
+  "Return a sub-term with INFO and TEXT, as Lean's tagged text."
+  (list :tag (vector (list :info info) (list :text text))))
+
+(defun nael-test--goal (lhs &optional hyp diff)
+  "Return an interactive goal `LHS = b' with hypothesis `h : HYP'.
+DIFF is added to the info of the equation."
+  (list :type (list :tag (vector (append (list :info "eq") diff)
+                                 (list :append
+                                       (vector (nael-test--term "l" lhs)
+                                               (list :text " = ")
+                                               (nael-test--term "r" "b")))))
+        :hyps (vector (list :names ["h"]
+                            :type (nael-test--term "h" (or hyp "p"))))))
+
+(defun nael-test--status (code &optional part)
+  "Return the diff status of CODE, or of its sub-term PART."
+  (let ((code (if part
+                  (aref (plist-get (aref (plist-get code :tag) 1) :append) part)
+                code)))
+    (plist-get (aref (plist-get code :tag) 0) :diffStatus)))
+
+(ert-deftest nael-test-simp-steps-diff ()
+  "Each step marks what changed since the previous one."
+  (require 'nael-simp-steps)
+  (let* ((result (nael-simp-steps--diff
+                  ;; Lean's own marking is removed.
+                  (vector (nael-test--goal "a + 0" nil '(:diffStatus "wasChanged")))
+                  (list (vector (nael-test--goal "a"))
+                        (vector (nael-test--goal "a" "q")))))
+         (before (aref (car result) 0))
+         (step1 (aref (nth 1 result) 0))
+         (step2 (aref (nth 2 result) 0)))
+    (should-not (nael-test--status (plist-get before :type)))
+    (should (equal (nael-test--status (plist-get before :type) 0) "willChange"))
+    (should-not (nael-test--status (plist-get before :type) 2))
+    (should (equal (nael-test--status (plist-get step1 :type) 0) "wasChanged"))
+    (should-not (nael-test--status (plist-get step1 :type) 2))
+    (should-not (nael-test--status (plist-get step2 :type) 0))
+    (should (equal (nael-test--status
+                    (plist-get (aref (plist-get step2 :hyps) 0) :type))
+                   "wasChanged"))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
