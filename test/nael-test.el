@@ -2997,6 +2997,30 @@ DIFF is added to the info of the equation."
                     (plist-get (aref (plist-get step2 :hyps) 0) :type))
                    "wasChanged"))))
 
+(ert-deftest nael-test-simp-steps-markers ()
+  "Steps compare with the previous step, and their labels name the lemma."
+  (require 'nael-simp-steps)
+  (require 'nael-infoview)
+  (let ((steps (list :before ["b"] :goals '(["1"] ["2"] ["3"]))))
+    (should (equal (nael-simp-steps-neighbour steps 0) ["1"]))
+    (should (equal (nael-simp-steps-neighbour steps 1) ["b"]))
+    (should (equal (nael-simp-steps-neighbour steps 3) ["2"])))
+  ;; A step that leaves no goals solved the goals of the previous one.
+  (pcase-let ((`(,marked . ,solved)
+               (nael-infoview-goal-changes [] (vector '(:mvarId "a")) 'after)))
+    (should (seq-empty-p marked))
+    (should (= solved 1)))
+  (with-temp-buffer
+    (let ((nael-infoview--solved 1)
+          (nael-infoview--admitted nil)
+          (nael-infoview--change-unit "this lemma"))
+      (nael-infoview--insert-solved)
+      (should (equal (buffer-string) "  ✓ 1 goal solved by this lemma\n"))))
+  (let ((nael-infoview--admitted nil)
+        (nael-infoview--change-unit "the first lemma"))
+    (should (equal (substring-no-properties (nael-infoview--closed-label))
+                   "  solved by the first lemma"))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

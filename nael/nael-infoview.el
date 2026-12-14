@@ -51,6 +51,7 @@
 (declare-function nael-simp-steps-insert "nael-simp-steps"
                   (steps pos indent &optional goal-string))
 (declare-function nael-simp-steps-goals-at "nael-simp-steps" (steps pos))
+(declare-function nael-simp-steps-neighbour "nael-simp-steps" (steps k))
 (defvar nael-simp-steps)
 (declare-function nael-loogle--read-query "nael-loogle" (prompt))
 (declare-function nael-loogle "nael-loogle" (query))
@@ -336,11 +337,18 @@ Goals that such a line closes are admitted, not solved."
               (setq found t)))
           found)))))
 
+(defvar nael-infoview--change-unit nil
+  "What the goal markers are about: nil for the tactic line at point.
+While showing a step of `simp', whose markers compare it with the
+previous step, \"this lemma\", or \"the first lemma\" before them.")
+
 (defun nael-infoview--closed-label ()
   "Return the label of a goal that the tactic at point closes."
   (if nael-infoview--admitted
       (nael-infoview--status-label "admitted with sorry" 'nael-infoview-goal-admitted)
-    (nael-infoview--status-label "solved by this tactic" 'nael-infoview-goal-solved)))
+    (nael-infoview--status-label
+     (concat "solved by " (or nael-infoview--change-unit "this tactic"))
+     'nael-infoview-goal-solved)))
 
 (defun nael-infoview--status-label (text face)
   "Return TEXT as a tag in FACE, to follow the heading of a goal.
@@ -479,13 +487,15 @@ COUNT is a number or a string describing the items."
   (when (> nael-infoview--solved 0)
     (insert "  "
             (if nael-infoview--admitted
-                (propertize (format "%d goal%s admitted with sorry by this line"
+                (propertize (format "%d goal%s admitted with sorry by %s"
                                     nael-infoview--solved
-                                    (if (= nael-infoview--solved 1) "" "s"))
+                                    (if (= nael-infoview--solved 1) "" "s")
+                                    (or nael-infoview--change-unit "this line"))
                             'face 'warning)
-              (propertize (format "✓ %d goal%s solved by this line"
+              (propertize (format "✓ %d goal%s solved by %s"
                                   nael-infoview--solved
-                                  (if (= nael-infoview--solved 1) "" "s"))
+                                  (if (= nael-infoview--solved 1) "" "s")
+                                  (or nael-infoview--change-unit "this line"))
                           'face 'success))
             "\n")))
 
@@ -617,7 +627,9 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
       (seq-doseq (goal nael-infoview--solved-goals)
         (setq i (1+ i))
         (insert "  "
-                (propertize (concat "Before this line, "
+                (propertize (concat "Before "
+                                    (or nael-infoview--change-unit "this line")
+                                    ", "
                                     (if (> n 1) (format "goal %d/%d" i n) "goal")
                                     (if-let* ((c (plist-get goal :userName)))
                                         (concat "  case " c) ""))
@@ -1072,7 +1084,8 @@ nil or a vector of all interactive messages of BUFFER."
       (when goals
         (let* ((steps (nael-infoview--simp-steps buffer pos))
                (step (and steps (nael-simp-steps-goals-at steps pos)))
-               (nael-infoview--simp-note nil))
+               (nael-infoview--simp-note nil)
+               (nael-infoview--change-unit nil))
           ;; Within the lemmas of a `simp', the goals after those up to
           ;; point, as Lean shows them within those of `rw'.
           (pcase step
@@ -1088,7 +1101,23 @@ nil or a vector of all interactive messages of BUFFER."
              (unless (memq step-goals '(pending failed))
                (setq goals (vconcat step-goals)
                      nael-infoview--solved 0
-                     nael-infoview--solved-goals nil))))
+                     nael-infoview--solved-goals nil
+                     nael-infoview--admitted nil)
+               ;; Mark the goals that the lemma at point solved, or
+               ;; that the first lemma will solve or split.
+               (when-let* (((and nael-infoview-goal-markers
+                                 (plist-get steps :scratch)))
+                           (other (nael-simp-steps-neighbour steps k)))
+                 (pcase-let ((`(,marked . ,solved)
+                              (nael-infoview-goal-changes
+                               goals other (if (= k 0) 'before 'after))))
+                   (setq goals marked
+                         nael-infoview--change-unit (if (= k 0)
+                                                        "the first lemma"
+                                                      "this lemma")
+                         nael-infoview--solved solved)
+                   (when (and (seq-empty-p goals) (> solved 0))
+                     (setq nael-infoview--solved-goals other)))))))
           ;; Plain goals are strings.  No goals are interactive too, so
           ;; that the goals the line solved are shown.
           (let ((start (point)))

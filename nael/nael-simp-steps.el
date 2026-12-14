@@ -481,6 +481,15 @@ pending, GOALS is `pending', and if they failed, `failed'."
              ((= k 0) (plist-get steps :before))
              (t (nth (1- k) (plist-get steps :goals))))))))
 
+(defun nael-simp-steps-neighbour (steps k)
+  "Return the goals of STEPS to compare those after K lemmas with.
+That is the goals after the lemmas before, or for K = 0, the goals
+after the first lemma."
+  (let ((goals (plist-get steps :goals)))
+    (cond ((= k 0) (car goals))
+          ((= k 1) (plist-get steps :before))
+          (t (nth (- k 2) goals)))))
+
 (defun nael-simp-steps--entries (goal)
   "Return the hypotheses and target of the GOAL text, one string each.
 A line indented by two columns continues the entry above it."
