@@ -3055,7 +3055,34 @@ DIFF is added to the info of the equation."
       (should-not (at 2 8))
       (should (equal (at 3 100) "e]"))
       (should-not (at 4 100))
-      (should (equal (at 6 100) "g]")))))
+      (should (equal (at 6 100) "g]"))))
+  (nael-test-with-buffer "example : p := by\n  simp_rw [h, ← g] at h2\n"
+    (goto-char (point-max))
+    (forward-line -1)
+    (end-of-line)
+    (should (= (nael-infoview--after-rewrite (current-buffer) (point))
+               (save-excursion (search-backward "←"))))))
+
+(ert-deftest nael-test-simp-steps-same-shape ()
+  "Sub-terms pair up only between terms of the same shape."
+  (require 'nael-simp-steps)
+  (let ((b '(:tag [(:info 1) (:text "b")]))
+        (two '(:tag [(:info 2) (:text "2")])))
+    (should (nael-simp-steps--same-shape-p
+             (vector b '(:text " + ") two) (vector two '(:text " + ") b)))
+    (should-not (nael-simp-steps--same-shape-p
+                 (vector b '(:text " * ") two) (vector b '(:text " + ") two)))
+    ;; `b * 2' against `b * 2 + 0' marks `b * 2' as a whole.
+    (let* ((new (list :tag (vector '(:info 3)
+                                   (list :append (vector b '(:text " * ") two)))))
+           (old (list :tag (vector '(:info 4)
+                                   (list :append (vector new '(:text " + ")
+                                                         '(:tag [(:info 5) (:text "0")]))))))
+           (marked (nael-simp-steps--mark new old "wasChanged")))
+      (should (equal (plist-get (aref (plist-get marked :tag) 0) :diffStatus)
+                     "wasChanged"))
+      (should-not (string-match-p "diffStatus"
+                                  (prin1-to-string (aref (plist-get marked :tag) 1)))))))
 
 (provide 'nael-test)
 

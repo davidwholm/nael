@@ -201,6 +201,21 @@ from `nael-simp-steps-tactic-at', in the current buffer."
                                    (plist-get code :append)))))
    (t code)))
 
+(defun nael-simp-steps--same-shape-p (new old)
+  "Return non-nil if the parts NEW and OLD of two appends match up.
+They do if they have as many parts and the same plain text between
+their sub-terms, like the operator of `a + b' and `c + d', unlike that of
+`b * 2' and `b * 2 + 0'."
+  (and (= (length new) (length old))
+       (cl-every (lambda (n o)
+                   (let ((n-text (plist-member n :text))
+                         (o-text (plist-member o :text)))
+                     (if (or n-text o-text)
+                         (and n-text o-text
+                              (equal (plist-get n :text) (plist-get o :text)))
+                       t)))
+                 new old)))
+
 (defun nael-simp-steps--diff-code (new old status)
   "Mark the sub-terms of the tagged text NEW that differ from OLD.
 Both have no diff statuses.  Return (CODE . UNMARKED): CODE is NEW
@@ -220,7 +235,8 @@ if a change was found that an enclosing sub-term has to mark."
                                (car child)))
             nil)))
    ((and (plist-member new :append) (plist-member old :append)
-         (= (length (plist-get new :append)) (length (plist-get old :append))))
+         (nael-simp-steps--same-shape-p (plist-get new :append)
+                                        (plist-get old :append)))
     (let* ((parts (cl-mapcar (lambda (n o)
                                (nael-simp-steps--diff-code n o status))
                              (plist-get new :append) (plist-get old :append))))

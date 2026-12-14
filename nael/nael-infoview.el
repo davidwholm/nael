@@ -1571,9 +1571,11 @@ Call CALLBACK with the goals and the expected type."
 
 (defconst nael-infoview--rewrite-rx
   (rx symbol-start
-      (group (or "rw" "rewrite" "rwa" "erw" "nth_rw" "nth_rewrite"))
+      (group (or "rw" "rewrite" "rwa" "erw" "nth_rw" "nth_rewrite" "simp_rw"))
       symbol-end (not (any "?" "!" "_")))
-  "Regexp for a tactic that rewrites with a list of lemmas, its name in group 1.")
+  "Regexp for a tactic that rewrites with a list of lemmas, its name in group 1.
+Lean records the goals after each of their lemmas, but after the list it
+marks all that the tactic changed, not what the last lemma changed.")
 
 (defun nael-infoview--after-rewrite (buffer pos)
   "Return the start of the last lemma of the `rw' that POS is after, or nil.
@@ -1604,9 +1606,10 @@ may span lines."
 (defun nael-infoview--rewrite-diffs (buffer pos goals callback)
   "Call CALLBACK with GOALS at POS in BUFFER, marked with the last rewrite.
 After the lemmas of a `rw', Lean's goals are those after the `rfl' that
-it tries last, which marks no changes.  Instead, mark what the last
-lemma changed: compare GOALS with those at its start, before it, as
-`nael-simp-steps' compares its steps."
+it tries last, which marks no changes, and after those of `simp_rw', they
+mark all that it changed.  Instead, mark what the last lemma changed:
+compare GOALS with those at its start, before it, as `nael-simp-steps'
+compares its steps."
   (let ((last (and nael-infoview-goal-diffs
                    (not nael-infoview--unparsed)
                    (not (seq-empty-p goals))
