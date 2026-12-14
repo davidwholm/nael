@@ -24,6 +24,12 @@
 ;; that contains `by' is a step too, which covers `:= by simp' and the
 ;; position before the first tactic.  Deeper lines that are not steps
 ;; continue the step above them, like the arguments of a long `rw'.
+;;
+;; Within a step, stepping also stops after each lemma of `rw', `simp'
+;; and similar tactics, right after the comma that follows it, as long
+;; as `nael-step-lemmas' is non-nil: the infoview shows the goals after
+;; that lemma, Lean's own for `rw' and those of `nael-simp-steps' for
+;; `simp'.
 
 ;;; Code:
 
@@ -32,11 +38,20 @@
 (declare-function nael-infoview "nael-infoview" ())
 (declare-function nael-infoview--visible-p "nael-infoview" ())
 (declare-function eglot-managed-p "eglot" ())
+(declare-function nael-simp-steps-arguments "nael-simp-steps" (start name-end name))
 
 (defgroup nael-step nil
   "Stepping through tactic proofs in `nael-mode'."
   :group 'nael
   :prefix "nael-step-")
+
+(defcustom nael-step-lemmas t
+  "Whether stepping also stops after each lemma of `rw' and `simp'.
+That is right after the comma that follows each lemma but the last of
+their list, where the infoview shows the goals after that lemma: for
+`simp', as worked out by `nael-simp-steps'."
+  :type 'boolean
+  :group 'nael-step)
 
 (defcustom nael-step-show-infoview t
   "Whether stepping displays the infoview if it is not displayed yet."
@@ -131,8 +146,40 @@ The step includes the deeper lines below it that are not steps."
           (setq end (nael-step--code-end)))))
     end))
 
+(defconst nael-step--lemma-tactic-rx
+  (rx symbol-start
+      (group (or "rw" "rewrite" "rwa" "erw" "nth_rw" "nth_rewrite" "simp_rw"
+                 "simp" "dsimp" "simp_all"))
+      symbol-end (not (any "?" "!" "_")))
+  "Regexp for a tactic whose lemmas are steps, with its name in group 1.")
+
+(defun nael-step--lemma-positions (beg end)
+  "Return the positions after the lemmas of tactics between BEG and END.
+That is right after the comma that follows each lemma but the last, in
+the lists of the tactics of `nael-step--lemma-tactic-rx'."
+  (require 'nael-simp-steps)
+  (save-excursion
+    (goto-char beg)
+    (let (positions)
+      (while (re-search-forward nael-step--lemma-tactic-rx end t)
+        (let ((start (match-beginning 1))
+              (name-end (match-end 1))
+              (name (match-string-no-properties 1)))
+          (unless (nth 8 (syntax-ppss start))
+            (let ((elements (plist-get (nael-simp-steps-arguments start name-end name)
+                                       :elements)))
+              (dolist (e (butlast elements))
+                (save-excursion
+                  (goto-char (cdr e))
+                  (skip-chars-forward " \t\n")
+                  (when (eql (char-after) ?,)
+                    (push (1+ (point)) positions))))))
+          (goto-char name-end)))
+      (nreverse positions))))
+
 (defun nael-step-positions (beg end)
-  "Return the ends of the steps that start between BEG and END, in order."
+  "Return the ends of the steps that start between BEG and END, in order.
+With `nael-step-lemmas', also the positions after their lemmas."
   (save-excursion
     (save-restriction
       (widen)
@@ -141,9 +188,13 @@ The step includes the deeper lines below it that are not steps."
       (let (positions)
         (while (and (< (point) end) (not (eobp)))
           (when (nael-step--step-p)
-            (push (nael-step--end) positions))
+            (let ((step-end (nael-step--end)))
+              (when nael-step-lemmas
+                (dolist (p (nael-step--lemma-positions (point) step-end))
+                  (push p positions)))
+              (push step-end positions)))
           (forward-line 1))
-        (delete-dups (nreverse positions))))))
+        (sort (delete-dups (nreverse positions)) #'<)))))
 
 ;;;; Declarations:
 

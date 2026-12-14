@@ -1845,12 +1845,30 @@ theorem short : 1 + 1 = 2 := by decide
                      "8:example (p q : Prop) (hp : p) (hq : q) : p ∧ q := by"
                      "9:constructor" "10:· exact hp" "11:· exact hq"
                      "13:example (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by"
+                     ;; After the first lemma of the `rw'.
+                     "14:rw [h₁,"
                      "15:h₂]"
                      "17:example (n : Nat) : n + 0 = n := by"
                      "18:induction n with" "19:| zero => rfl" "20:| succ n ih =>" "21:simp"
                      "23:theorem t (p : Prop) (hp : p) : p ∧ p := by"
                      "24:have h : p := by" "25:exact hp" "26:exact ⟨h, by exact h⟩"
-                     "31:theorem short : 1 + 1 = 2 := by decide")))))
+                     "31:theorem short : 1 + 1 = 2 := by decide"))))
+  (nael-test-with-buffer "example : p := by\n  simp only [a, f (b, c), d] at h\n  nth_rw 2 [e, g]\n  rw? -- [x, y]\n"
+    (let ((positions (nael-step-positions (point-min) (point-max))))
+      (should (equal (mapcar (lambda (p)
+                               (save-excursion
+                                 (goto-char p)
+                                 (buffer-substring (line-beginning-position) p)))
+                             positions)
+                     '("example : p := by"
+                       "  simp only [a,"
+                       "  simp only [a, f (b, c),"
+                       "  simp only [a, f (b, c), d] at h"
+                       "  nth_rw 2 [e,"
+                       "  nth_rw 2 [e, g]"
+                       "  rw?"))))
+    (let ((nael-step-lemmas nil))
+      (should (= (length (nael-step-positions (point-min) (point-max))) 4)))))
 
 (ert-deftest nael-test-step-navigation ()
   (require 'nael-step)

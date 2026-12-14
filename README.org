@@ -19,7 +19,7 @@ Features:
 - *Unicode input:* the =\=-abbreviations of the VS Code extension, e.g. =\a= → α and =\<>= → ⟨⟩ with point in between, as a Quail input method or through completion.
 - *Infoview:* a side window that follows point and shows the goals, the expected type, the messages at point and all messages of the file.  Goals and messages are interactive like in VS Code: inspect the type and documentation of any sub-term, visit its definition or its online documentation, expand traces, and see what each tactic changed, which goals it created and which it solved.  Hypotheses can be filtered, the view pinned, and earlier goal states revisited.
 - *Goals at a glance:* the goal count in the mode line, tooltips when the mouse rests on a term, and a short form in the echo area when the infoview is closed.
-- *Stepping through proofs* tactic by tactic, with the infoview showing each state.
+- *Stepping through proofs* tactic by tactic, and lemma by lemma through =rw= and =simp=, with the infoview showing each state.
 - *Output inline:* results of =#eval=, =#check= and friends at the end of their line, and commands that run any hash command in the context of point without editing the file.
 - *Suggestions:* apply the “Try this” suggestions of =exact?=, =simp?= and friends, one or all at once, and update =#guard_msgs= expectations.
 - *Imports:* add the import for an unknown identifier, or for all of them; notice outdated imports and restart files, optionally by itself.

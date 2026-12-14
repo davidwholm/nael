@@ -96,11 +96,38 @@ That is the end of the code on the line, before a comment, `;' or `<;>'."
       (skip-chars-backward " \t")
       (max from (point)))))
 
-(defun nael-simp-steps-tactic-at (pos)
-  "Return the `simp' on the line of POS, or nil.
+(defun nael-simp-steps-arguments (start name-end name)
+  "Return the tactic NAME from START to NAME-END with its arguments.
 The result is a plist with :start and :end, the tactic's extent, :name,
 :only, the end of `only' or nil, :list, the positions of its `[' and
 `]' or nil, and :elements, the extents of the list's elements."
+  (save-excursion
+    (goto-char name-end)
+    (let ((only (when (looking-at "[ \t]+only\\_>")
+                  (goto-char (match-end 0))
+                  (point)))
+          list)
+      ;; Skip the configuration, flags and occurrences before the lemmas.
+      (while (progn (skip-chars-forward " \t")
+                    (cond ((looking-at-p "(") (forward-sexp) t)
+                          ((looking-at "[+-][[:alnum:]_.]+\\|[0-9]+")
+                           (goto-char (match-end 0)) t))))
+      (when (looking-at-p "\\[")
+        (let ((open (point)))
+          (when (ignore-errors (forward-sexp) t)
+            (setq list (cons open (1- (point)))))))
+      (list :start start
+            :end (nael-simp-steps--tactic-end
+                  (if list (1+ (cdr list)) (point)))
+            :name name
+            :only only
+            :list list
+            :elements (and list (nael-simp-steps--list-elements
+                                 (car list) (cdr list)))))))
+
+(defun nael-simp-steps-tactic-at (pos)
+  "Return the `simp' on the line of POS, or nil.
+See `nael-simp-steps-arguments' for the result."
   (save-excursion
     (goto-char pos)
     (let ((eol (line-end-position))
@@ -112,29 +139,7 @@ The result is a plist with :start and :end, the tactic's extent, :name,
           (setq found (list (match-beginning 1) (match-end 1)
                             (match-string-no-properties 1)))))
       (when found
-        (pcase-let ((`(,start ,name-end ,name) found))
-          (goto-char name-end)
-          (let ((only (when (looking-at "[ \t]+only\\_>")
-                        (goto-char (match-end 0))
-                        (point)))
-                list)
-            ;; Skip the configuration and flags before the lemmas.
-            (while (progn (skip-chars-forward " \t")
-                          (cond ((looking-at-p "(") (forward-sexp) t)
-                                ((looking-at "[+-][[:alnum:]_.]+")
-                                 (goto-char (match-end 0)) t))))
-            (when (looking-at-p "\\[")
-              (let ((open (point)))
-                (when (ignore-errors (forward-sexp) t)
-                  (setq list (cons open (1- (point)))))))
-            (list :start start
-                  :end (nael-simp-steps--tactic-end
-                        (if list (1+ (cdr list)) (point)))
-                  :name name
-                  :only only
-                  :list list
-                  :elements (and list (nael-simp-steps--list-elements
-                                       (car list) (cdr list))))))))))
+        (apply #'nael-simp-steps-arguments found)))))
 
 (defun nael-simp-steps-variant (tactic lemmas)
   "Return the text of TACTIC with LEMMAS, a list of strings, as its list.
