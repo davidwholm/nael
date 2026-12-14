@@ -3039,6 +3039,24 @@ DIFF is added to the info of the equation."
     (should (equal (substring-no-properties (nael-infoview--closed-label))
                    "  solved by the first lemma"))))
 
+(ert-deftest nael-test-after-rewrite ()
+  "After the lemmas of a `rw', the start of its last lemma."
+  (require 'nael-infoview)
+  (nael-test-with-buffer "example : p := by\n  rw [h, f (a, b)] at h2\n  nth_rw 2 [e]\n  rw? -- [x]\n  rw [h,\n    g]\n"
+    (cl-flet ((at (line col)
+                (goto-char (point-min))
+                (forward-line (1- line))
+                (move-to-column col)
+                (when-let* ((p (nael-infoview--after-rewrite (current-buffer) (point))))
+                  (save-excursion (goto-char p) (buffer-substring p (line-end-position))))))
+      (should (equal (at 2 100) "f (a, b)] at h2"))
+      (should (equal (at 2 18) "f (a, b)] at h2"))
+      ;; Inside the list, Lean's goals mark the lemma at point already.
+      (should-not (at 2 8))
+      (should (equal (at 3 100) "e]"))
+      (should-not (at 4 100))
+      (should (equal (at 6 100) "g]")))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

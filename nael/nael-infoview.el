@@ -52,6 +52,8 @@
                   (steps pos indent &optional goal-string))
 (declare-function nael-simp-steps-goals-at "nael-simp-steps" (steps pos))
 (declare-function nael-simp-steps-neighbour "nael-simp-steps" (steps k))
+(declare-function nael-simp-steps-arguments "nael-simp-steps" (start name-end name))
+(declare-function nael-simp-steps--diff "nael-simp-steps" (before steps))
 (defvar nael-simp-steps)
 (declare-function nael-loogle--read-query "nael-loogle" (prompt))
 (declare-function nael-loogle "nael-loogle" (query))
@@ -1567,6 +1569,62 @@ Call CALLBACK with the goals and the expected type."
                (lambda (r) (setq term-goal (plist-get r :goal)) (done)))
         (done)))))
 
+(defconst nael-infoview--rewrite-rx
+  (rx symbol-start
+      (group (or "rw" "rewrite" "rwa" "erw" "nth_rw" "nth_rewrite"))
+      symbol-end (not (any "?" "!" "_")))
+  "Regexp for a tactic that rewrites with a list of lemmas, its name in group 1.")
+
+(defun nael-infoview--after-rewrite (buffer pos)
+  "Return the start of the last lemma of the `rw' that POS is after, or nil.
+That is when POS is right after a `rw' and its list of lemmas, which
+may span lines."
+  (require 'nael-simp-steps)
+  (with-current-buffer buffer
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char pos)
+        (let ((limit (line-beginning-position -20))
+              found)
+          (while (and (not found)
+                      (re-search-backward nael-infoview--rewrite-rx limit t))
+            (unless (nth 8 (syntax-ppss (match-beginning 1)))
+              (let ((tactic (nael-simp-steps-arguments
+                             (match-beginning 1) (match-end 1)
+                             (match-string-no-properties 1))))
+                (when-let* ((list (plist-get tactic :list))
+                            (last (car (last (plist-get tactic :elements))))
+                            ((< (cdr list) pos))
+                            ((<= pos (max (plist-get tactic :end)
+                                          (1+ (cdr list))))))
+                  (setq found (car last))))))
+          found)))))
+
+(defun nael-infoview--rewrite-diffs (buffer pos goals callback)
+  "Call CALLBACK with GOALS at POS in BUFFER, marked with the last rewrite.
+After the lemmas of a `rw', Lean's goals are those after the `rfl' that
+it tries last, which marks no changes.  Instead, mark what the last
+lemma changed: compare GOALS with those at its start, before it, as
+`nael-simp-steps' compares its steps."
+  (let ((last (and nael-infoview-goal-diffs
+                   (not nael-infoview--unparsed)
+                   (not (seq-empty-p goals))
+                   (nael-infoview--after-rewrite buffer pos))))
+    (unless (and last
+                 (nael-rpc-call
+                  buffer last "Lean.Widget.getInteractiveGoals" nil
+                  (lambda (r)
+                    (let ((before (plist-get r :goals)))
+                      (nael-rpc-release buffer (nael-rpc-collect-refs r))
+                      (funcall callback
+                               (if (seq-empty-p before)
+                                   goals
+                                 (cadr (nael-simp-steps--diff
+                                        before (list goals)))))))
+                  (lambda () (funcall callback goals))))
+      (funcall callback goals))))
+
 (defun nael-infoview--fetch-interactive (buffer pos callback)
   "Request the interactive goals and messages at POS in BUFFER.
 Call CALLBACK with the goals, the expected type and the messages.  If
@@ -1603,7 +1661,10 @@ the plain goals and messages."
                         (funcall callback goals term-goal messages all))))))
               (fail () (setq failed t)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveGoals" nil
-                     (lambda (r) (setq goals (plist-get r :goals)) (done))
+                     (lambda (r)
+                       (nael-infoview--rewrite-diffs
+                        buffer pos (plist-get r :goals)
+                        (lambda (g) (setq goals g) (done))))
                      (lambda () (fail) (done)))
       (nael-rpc-call buffer pos "Lean.Widget.getInteractiveTermGoal" nil
                      (lambda (r) (setq term-goal r) (done))
