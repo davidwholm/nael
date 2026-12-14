@@ -2926,6 +2926,34 @@ their sub-terms go to the scratch buffer."
       (kill-buffer scratch)
       (kill-buffer nael-infoview-buffer-name))))
 
+(ert-deftest nael-test-simp-steps-section-interactive ()
+  "The Simp steps section keeps the sub-terms of interactive goals."
+  (require 'nael-simp-steps)
+  (let ((scratch (generate-new-buffer " scratch"))
+        (goal-string (lambda (goal)
+                       (propertize (plist-get goal :text)
+                                   'nael-subexprs (list (plist-get goal :text))))))
+    (unwind-protect
+        (with-temp-buffer
+          (nael-simp-steps-insert
+           (list :tactic (list :start 1 :end 5 :name "simp")
+                 :lemmas '("foo" "bar")
+                 :before (vector '(:text "h : p\n⊢ q"))
+                 :goals (list (vector '(:text "h : p\n⊢ r"))
+                              (vector '(:text "h : s\n⊢ r")))
+                 :scratch scratch)
+           1 (lambda (string indent)
+               (insert (make-string indent ?\s) string "\n"))
+           goal-string)
+          (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                         "Simp steps (2)\n  foo\n    ⊢ r\n  + bar\n    h : s\n⊢ r\n\n"))
+          (goto-char (point-min))
+          (search-forward "⊢ r")
+          (should (get-text-property (match-beginning 0) 'nael-subexprs))
+          (should (eq (get-text-property (match-beginning 0) 'nael-rpc-buffer)
+                      scratch)))
+      (kill-buffer scratch))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

@@ -349,11 +349,22 @@ pending, GOALS is `pending', and if they failed, `failed'."
              ((= k 0) (plist-get steps :before))
              (t (nth (1- k) (plist-get steps :goals))))))))
 
+(defun nael-simp-steps--entries (goal)
+  "Return the hypotheses and target of the GOAL text, one string each.
+A line indented by two columns continues the entry above it."
+  (let (entries)
+    (dolist (line (split-string goal "\n"))
+      (if (and entries (string-prefix-p "  " line))
+          (setcar entries (concat (car entries) "\n" line))
+        (push line entries)))
+    (nreverse entries)))
+
 (defun nael-simp-steps--changed-lines (goal previous)
-  "Return the lines of GOAL to show, given the PREVIOUS goal or nil.
-They are the hypotheses that changed and the target."
-  (let* ((lines (split-string goal "\n"))
-         (old (and previous (split-string previous "\n")))
+  "Return the entries of GOAL to show, given the PREVIOUS goal or nil.
+They are the hypotheses that changed and the target.  Text properties
+of GOAL, such as the sub-terms of an interactive goal, are kept."
+  (let* ((lines (nael-simp-steps--entries goal))
+         (old (and previous (nael-simp-steps--entries previous)))
          (target (cl-position-if (lambda (l) (string-prefix-p "⊢" l)) lines)))
     (cl-loop for line in lines
              for i from 0
@@ -365,15 +376,18 @@ They are the hypotheses that changed and the target."
 (defun nael-simp-steps-insert (steps pos indent &optional goal-string)
   "Insert the section for STEPS, from `nael-simp-steps', with point at POS.
 INDENT inserts a string indented, as `nael-infoview--insert-indented'.
-GOAL-STRING returns the text of an interactive goal; plain goals are
-strings already."
+GOAL-STRING returns the fontified text of an interactive goal, with its
+sub-terms; plain goals are strings, fontified here.  The section's text
+records the scratch buffer whose session the sub-terms belong to, see
+`nael-infoview--rpc-target'."
   (let* ((tactic (plist-get steps :tactic))
          (text (lambda (goals)
                  (mapcar (lambda (goal)
                            (if (stringp goal)
-                               goal
-                             (substring-no-properties (funcall goal-string goal))))
+                               (nael-fontify-string goal t)
+                             (funcall goal-string goal)))
                          goals)))
+         (section-start (point))
          (lemmas (plist-get steps :lemmas))
          (current (nael-simp-steps-index tactic pos)))
     (insert (propertize (format "Simp steps%s"
@@ -411,14 +425,14 @@ strings already."
              (cl-loop for goal in goals
                       for i from 0
                       do (funcall indent
-                                  (nael-fontify-string
-                                   (string-join
-                                    (nael-simp-steps--changed-lines
-                                     goal (nth i previous))
-                                    "\n")
-                                   t)
+                                  (string-join
+                                   (nael-simp-steps--changed-lines
+                                    goal (nth i previous))
+                                   "\n")
                                   4))))
            (setq previous goals))))))
+    (when-let* ((scratch (plist-get steps :scratch)))
+      (put-text-property section-start (point) 'nael-rpc-buffer scratch))
     (insert "\n")))
 
 (provide 'nael-simp-steps)
