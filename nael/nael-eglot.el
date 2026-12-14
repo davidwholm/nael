@@ -33,6 +33,7 @@
 
 (declare-function eglot--TextDocumentPositionParams "eglot" ())
 (declare-function eglot--signal-textDocument/didOpen "eglot" ())
+(declare-function eglot-semantic-tokens-mode "eglot" (&optional arg))
 (declare-function eglot--signal-textDocument/didClose "eglot" ())
 
 (defgroup nael-eglot nil
@@ -357,6 +358,15 @@ Restarting rebuilds the outdated imports, which may take long."
 (defvar-local nael-eglot--last-restart nil
   "Time of the last automatic restart of the file, to avoid loops.")
 
+(defun nael-eglot--reset-semantic-tokens ()
+  "Start the semantic tokens of the current buffer afresh.
+Reopening a document drops the changes that Eglot has not sent yet,
+without the signal that a waiting request for semantic tokens needs:
+that request would wait forever, and the highlighting not follow
+edits anymore.  The old tokens are also of the closed document."
+  (when (bound-and-true-p eglot-semantic-tokens-mode)
+    (eglot-semantic-tokens-mode 1)))
+
 (defun nael-eglot-restart-file ()
   "Restart the Lean server's worker for the current file.
 The server rebuilds out-of-date imports and processes the file anew.
@@ -366,6 +376,7 @@ Use this after changing a file that the current file imports."
     (user-error "Eglot does not manage this buffer; start it with M-x eglot"))
   (eglot--signal-textDocument/didClose)
   (eglot--signal-textDocument/didOpen)
+  (nael-eglot--reset-semantic-tokens)
   (setq nael-eglot--progress nil)
   (nael-eglot--set-outdated (current-buffer) nil)
   (nael-eglot--progress-redisplay (current-buffer))
