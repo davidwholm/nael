@@ -937,6 +937,43 @@ or `| ctor', at the column of the members: see `nael--member-column'."
            (= indent column)
            column))))
 
+(defconst nael--local-definition-rx
+  (rx bos (or "have" "haveI" "let" "letI" "obtain" "replace" "suffices"
+              "show" "set" "generalize")
+      symbol-end)
+  "Regexp for code that starts a local definition with a body after `:='.")
+
+(defun nael--local-definition-column ()
+  "Return the column of the local definition whose body starts here, or nil.
+That is when the current line starts the body of a `have', `let' or
+similar, whose line ends with `:='.  The line after the body continues
+at the definition's column:
+
+  have h : p :=
+    proof
+  exact h"
+  (save-excursion
+    (back-to-indentation)
+    (let ((indent (current-indentation)))
+      (and ;; A body that is itself a `have' or `let' in term mode
+           ;; continues with the term after it, at its column.
+           (not (string-match-p nael--local-definition-rx (nael--line-code)))
+           ;; The body starts with the chain of those above it.
+           (progn
+             (while (and (save-excursion
+                           (and (nael--previous-code-line)
+                                (= (current-indentation) indent)
+                                (string-match-p nael--local-definition-rx
+                                                (nael--line-code))))
+                         (nael--previous-code-line)))
+             t)
+           (nael--previous-code-line)
+           (string-match-p (rx ":=" eos) (nael--line-code))
+           (progn (nael--statement-start)
+                  (string-match-p nael--local-definition-rx (nael--line-code)))
+           (< (current-indentation) indent)
+           (current-indentation)))))
+
 (defun nael-calculate-indentation ()
   "Return the column to which the current line should be indented.
 Return nil if the line should be left alone, e.g. inside a comment."
@@ -1079,6 +1116,17 @@ Return nil if the line should be left alone, e.g. inside a comment."
                (t prev-indent)))
              ((nael--bullet-line-p)
               (+ prev-indent 2))
+             ;; After the body of `have h :=', the next tactic, unless
+             ;; the line continues the body, as with `(f x)' or `then'.
+             ((and (or (string-blank-p code)
+                       (and (string-match-p "\\`[[:alpha:]_@]" code)
+                            (not (string-match-p
+                                  (rx bos (or "then" "else" "with" "fun")
+                                      symbol-end)
+                                  code))))
+                   (save-excursion
+                     (goto-char start)
+                     (nael--local-definition-column))))
              ;; The previous line continues a bracketed expression.
              ((> (nth 0 (nael--ppss (line-beginning-position))) 0)
               start-indent)

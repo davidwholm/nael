@@ -135,21 +135,22 @@ The result is a plist with :start and :end, the tactic's extent, :name,
                                        (car list) (cdr list))))))))))
 
 (defun nael-simp-steps-variant (tactic lemmas)
-  "Return the text of TACTIC as `only' with LEMMAS, a list of strings.
-TACTIC is from `nael-simp-steps-tactic-at', in the current buffer."
+  "Return the text of TACTIC with LEMMAS, a list of strings, as its list.
+A TACTIC with a list keeps whether it is `only'; one without becomes
+`only', since LEMMAS are then those that `simp?' suggested.  TACTIC is
+from `nael-simp-steps-tactic-at', in the current buffer."
   (let* ((start (plist-get tactic :start))
          (end (plist-get tactic :end))
          (name-end (+ start (length (plist-get tactic :name))))
-         (after-name (or (plist-get tactic :only) name-end))
          (list (plist-get tactic :list))
          (lemmas (concat "[" (string-join lemmas ", ") "]")))
-    (concat (plist-get tactic :name) " only"
-            (if list
-                (concat (buffer-substring-no-properties after-name (car list))
-                        lemmas
-                        (buffer-substring-no-properties (1+ (cdr list)) end))
-              (concat " " lemmas
-                      (buffer-substring-no-properties after-name end))))))
+    (if list
+        (concat (buffer-substring-no-properties start (car list))
+                lemmas
+                (buffer-substring-no-properties (1+ (cdr list)) end))
+      (concat (plist-get tactic :name) " only " lemmas
+              (buffer-substring-no-properties
+               (or (plist-get tactic :only) name-end) end)))))
 
 (defun nael-simp-steps-suggestion-variant (tactic)
   "Return the text of TACTIC with `?', so that Lean suggests its lemmas."
@@ -256,7 +257,7 @@ Store them in `nael-simp-steps--cache' of BUFFER."
                                        (if (eq before 'failed)
                                            (finish :error "the server did not answer")
                                          (step lemmas before 1))))))))
-        (if (plist-get tactic :only)
+        (if (plist-get tactic :list)
             (start (mapcar (lambda (e)
                              (buffer-substring-no-properties (car e) (cdr e)))
                            (plist-get tactic :elements)))
@@ -280,7 +281,7 @@ Store them in `nael-simp-steps--cache' of BUFFER."
   "Return the steps of the `simp' at POS in BUFFER, or nil.
 If they are not worked out yet, start doing so, call DONE when they
 are, and return a plist with :pending.  See `nael-simp-steps--cache'
-for the result, which also has :tactic, the tactic at POS."
+for the result, which also has :tactic, the tactic at POS, and :buffer."
   (when (and nael-simp-steps (buffer-live-p buffer))
     (with-current-buffer buffer
       (when (eglot-managed-p)
@@ -290,20 +291,43 @@ for the result, which also has :tactic, the tactic at POS."
           (unless (equal (plist-get nael-simp-steps--cache :key)
                          (nael-simp-steps--key tactic))
             (nael-simp-steps--run buffer tactic done))
-          (append (list :tactic tactic) nael-simp-steps--cache))))))
+          (append (list :tactic tactic :buffer buffer)
+                  nael-simp-steps--cache))))))
 
 ;;;; Display:
 
 (defun nael-simp-steps-index (tactic pos)
   "Return the number of the step of the lemma at POS in TACTIC, or nil.
-That is the lemma that POS is in or after, within the list of an `only'."
-  (when-let* (((plist-get tactic :only))
-              (list (plist-get tactic :list))
+That is the number of lemmas of its list that POS is in or after, 0
+before the first one.  Outside the list, return nil."
+  (when-let* ((list (plist-get tactic :list))
               ((< (car list) pos))
               ((<= pos (1+ (cdr list)))))
-    (let ((n (cl-count-if (lambda (e) (< (car e) pos))
-                          (plist-get tactic :elements))))
-      (and (> n 0) n))))
+    (cl-count-if (lambda (e) (< (car e) pos))
+                 (plist-get tactic :elements))))
+
+(defun nael-simp-steps-goals-at (steps pos)
+  "Return the goals of STEPS, from `nael-simp-steps', at POS, or nil.
+That is when POS is in the list of the tactic, before its last lemma:
+the result is (K N LEMMA GOALS), with GOALS after the first K of its N
+lemmas, the plain goals that the server would show at POS if the
+tactic were cut off there.  LEMMA is the Kth lemma, nil if K is 0.
+After the last lemma, the server's own goals apply.  While STEPS are
+pending, GOALS is `pending', and if they failed, `failed'."
+  (let* ((tactic (plist-get steps :tactic))
+         (n (length (plist-get tactic :elements)))
+         (k (nael-simp-steps-index tactic pos)))
+    (when (and k (< k n))
+      (list k n
+            (and (> k 0)
+                 (let ((e (nth (1- k) (plist-get tactic :elements))))
+                   (with-current-buffer (plist-get steps :buffer)
+                     (buffer-substring-no-properties (car e) (cdr e)))))
+            (cond
+             ((plist-get steps :pending) 'pending)
+             ((plist-get steps :error) 'failed)
+             ((= k 0) (plist-get steps :before))
+             (t (nth (1- k) (plist-get steps :goals))))))))
 
 (defun nael-simp-steps--changed-lines (goal previous)
   "Return the lines of GOAL to show, given the PREVIOUS goal or nil.

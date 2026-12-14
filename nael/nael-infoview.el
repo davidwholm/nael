@@ -49,6 +49,7 @@
 (defvar nael-loogle-history)
 (declare-function nael-simp-steps "nael-simp-steps" (buffer pos done))
 (declare-function nael-simp-steps-insert "nael-simp-steps" (steps pos indent))
+(declare-function nael-simp-steps-goals-at "nael-simp-steps" (steps pos))
 (defvar nael-simp-steps)
 (declare-function nael-loogle--read-query "nael-loogle" (prompt))
 (declare-function nael-loogle "nael-loogle" (query))
@@ -457,6 +458,14 @@ COUNT is a number or a string describing the items."
             (replace-regexp-in-string "\n" (concat "\n" prefix) string)
             "\n")))
 
+(defvar nael-infoview--simp-note nil
+  "A note on the goals shown within the lemmas of a `simp', or nil.")
+
+(defun nael-infoview--insert-simp-note ()
+  "Say which lemmas of a `simp' the goals are after, if they are."
+  (when nael-infoview--simp-note
+    (insert "  " (propertize nael-infoview--simp-note 'face 'shadow) "\n")))
+
 (defun nael-infoview--insert-unparsed ()
   "Say that the goals are before the line, if it does not parse yet."
   (when nael-infoview--unparsed
@@ -484,6 +493,7 @@ COUNT is a number or a string describing the items."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
   (nael-infoview--insert-unparsed)
+  (nael-infoview--insert-simp-note)
   (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (insert "  " (propertize "No goals" 'face 'success) "\n")
@@ -621,6 +631,7 @@ PREFIX defaults to the goal's prefix, which is usually \"⊢ \"."
   (nael-infoview--heading "Tactic state"
                           (and (not (seq-empty-p goals)) (length goals)))
   (nael-infoview--insert-unparsed)
+  (nael-infoview--insert-simp-note)
   (nael-infoview--insert-solved)
   (if (seq-empty-p goals)
       (progn
@@ -1058,15 +1069,37 @@ nil or a vector of all interactive messages of BUFFER."
                         (propertize (concat "  [" filters "]") 'face 'shadow)
                       "")))
       (when goals
-        ;; Plain goals are strings.  No goals are interactive too, so
-        ;; that the goals the line solved are shown.
-        (if (if (seq-empty-p goals)
-                (not (seq-empty-p nael-infoview--solved-goals))
-              (not (stringp (elt goals 0))))
-            (nael-infoview--insert-interactive-goals goals)
-          (nael-infoview--insert-goals goals))
-        (when-let* ((steps (nael-infoview--simp-steps buffer pos)))
-          (nael-simp-steps-insert steps pos #'nael-infoview--insert-indented)))
+        (let* ((steps (nael-infoview--simp-steps buffer pos))
+               (step (and steps (nael-simp-steps-goals-at steps pos)))
+               (nael-infoview--simp-note nil))
+          ;; Within the lemmas of a `simp', the goals after those up to
+          ;; point, as Lean shows them within those of `rw'.
+          (pcase step
+            (`(,k ,n ,lemma ,step-goals)
+             (setq nael-infoview--simp-note
+                   (pcase step-goals
+                     ('pending "Working out the goals after this lemma…")
+                     ('failed "Could not work out the goals after this lemma")
+                     (_ (if (= k 0)
+                            "Before the lemmas of this simp"
+                          (format "After %s, lemma %d of %d of this simp"
+                                  lemma k n)))))
+             (unless (memq step-goals '(pending failed))
+               (setq goals (vconcat step-goals)
+                     nael-infoview--solved 0
+                     nael-infoview--solved-goals nil))))
+          ;; Plain goals are strings.  No goals are interactive too, so
+          ;; that the goals the line solved are shown.
+          (if (if (seq-empty-p goals)
+                  (not (seq-empty-p nael-infoview--solved-goals))
+                (not (stringp (elt goals 0))))
+              (nael-infoview--insert-interactive-goals goals)
+            (nael-infoview--insert-goals goals))
+          ;; Without a list of lemmas, there are no positions to show the
+          ;; steps at: list them.
+          (when (and steps
+                     (not (plist-get (plist-get steps :tactic) :list)))
+            (nael-simp-steps-insert steps pos #'nael-infoview--insert-indented))))
       (when (and term-goal (not (equal term-goal "")))
         (nael-infoview--insert-term-goal term-goal))
       (when here
