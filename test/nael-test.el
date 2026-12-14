@@ -2879,6 +2879,53 @@ def after := 1
                            (nael-simp-steps source pos #'ignore) (point)))))
         (kill-buffer scratch)))))
 
+(ert-deftest nael-test-simp-steps-interactive ()
+  "With an RPC session, the steps ask for interactive goals, and calls on
+their sub-terms go to the scratch buffer."
+  (require 'nael-simp-steps)
+  (require 'nael-infoview)
+  (nael-test-with-buffer "example : p := by\n  simp [h, g]\n"
+    (let ((source (current-buffer))
+          (scratch (generate-new-buffer " scratch"))
+          specs released)
+      (unwind-protect
+          (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+                    ((symbol-function 'nael-rpc--live-p) #'always)
+                    ((symbol-function 'nael-rpc-release)
+                     (lambda (buffer refs) (push (cons buffer refs) released)))
+                    ((symbol-function 'nael--scratch-buffer) (lambda () scratch))
+                    ((symbol-function 'nael--queue-job)
+                     (lambda (_ job)
+                       (pcase-let ((`(,_ ,_ ,_ ,callback ,goals) job))
+                         (push goals specs)
+                         (funcall callback
+                                  (vector (list :type '(:text "p")
+                                                :ref '(:p "1"))))))))
+            (let ((pos (line-beginning-position 2)))
+              (nael-simp-steps source pos #'ignore)
+              (should (seq-every-p (lambda (spec) (eq (car-safe spec) 'interactive))
+                                   specs))
+              (should (eq (plist-get (nael-simp-steps source pos #'ignore) :scratch)
+                          scratch))
+              ;; A new version of the tactic releases the old references.
+              (goto-char (point-max))
+              (insert " ")
+              (nael-simp-steps source pos #'ignore)
+              (should (eq (car (car (last released))) scratch))))
+        (kill-buffer scratch))))
+  ;; Text from the scratch buffer's session routes the calls there.
+  (let ((scratch (generate-new-buffer " scratch")))
+    (unwind-protect
+        (with-current-buffer (get-buffer-create nael-infoview-buffer-name)
+          (let ((inhibit-read-only t)
+                (nael-infoview--source nil))
+            (erase-buffer)
+            (insert (propertize "goal" 'nael-rpc-buffer scratch) " other")
+            (should (eq (car (nael-infoview--rpc-target 2)) scratch))
+            (should-not (nael-infoview--rpc-target 7))))
+      (kill-buffer scratch)
+      (kill-buffer nael-infoview-buffer-name))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here

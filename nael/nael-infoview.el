@@ -48,7 +48,8 @@
 
 (defvar nael-loogle-history)
 (declare-function nael-simp-steps "nael-simp-steps" (buffer pos done))
-(declare-function nael-simp-steps-insert "nael-simp-steps" (steps pos indent))
+(declare-function nael-simp-steps-insert "nael-simp-steps"
+                  (steps pos indent &optional goal-string))
 (declare-function nael-simp-steps-goals-at "nael-simp-steps" (steps pos))
 (defvar nael-simp-steps)
 (declare-function nael-loogle--read-query "nael-loogle" (prompt))
@@ -1090,16 +1091,23 @@ nil or a vector of all interactive messages of BUFFER."
                      nael-infoview--solved-goals nil))))
           ;; Plain goals are strings.  No goals are interactive too, so
           ;; that the goals the line solved are shown.
-          (if (if (seq-empty-p goals)
-                  (not (seq-empty-p nael-infoview--solved-goals))
-                (not (stringp (elt goals 0))))
-              (nael-infoview--insert-interactive-goals goals)
-            (nael-infoview--insert-goals goals))
+          (let ((start (point)))
+            (if (if (seq-empty-p goals)
+                    (not (seq-empty-p nael-infoview--solved-goals))
+                  (not (stringp (elt goals 0))))
+                (nael-infoview--insert-interactive-goals goals)
+              (nael-infoview--insert-goals goals))
+            ;; The goals of a step come from the scratch buffer's
+            ;; session: so do the calls on their sub-terms.
+            (when-let* (((consp step))
+                        (scratch (plist-get steps :scratch)))
+              (put-text-property start (point) 'nael-rpc-buffer scratch)))
           ;; Without a list of lemmas, there are no positions to show the
           ;; steps at: list them.
           (when (and steps
                      (not (plist-get (plist-get steps :tactic) :list)))
-            (nael-simp-steps-insert steps pos #'nael-infoview--insert-indented))))
+            (nael-simp-steps-insert steps pos #'nael-infoview--insert-indented
+                                    #'nael-infoview--goal-string))))
       (when (and term-goal (not (equal term-goal "")))
         (nael-infoview--insert-term-goal term-goal))
       (when here
@@ -1906,14 +1914,27 @@ That is the innermost sub-term at point, or one of its ancestors after
           (overlay-put nael-infoview--subexpr-overlay
                        'face 'nael-infoview-subexpr))))))
 
+(defun nael-infoview--rpc-target (&optional pos)
+  "Return (BUFFER . POSITION) for RPC calls on the text at POS, or nil.
+POS defaults to point in the infoview.  That is the displayed position,
+unless the text came from another buffer's session, as the goals of a
+step of `simp' do from the scratch buffer."
+  (let ((other (and (equal (buffer-name) nael-infoview-buffer-name)
+                    (get-text-property (or pos (point)) 'nael-rpc-buffer)))
+        (source nael-infoview--source))
+    (cond
+     ((buffer-live-p other)
+      (cons other (with-current-buffer other (point-max))))
+     ((and (markerp source) (buffer-live-p (marker-buffer source)))
+      (cons (marker-buffer source) (marker-position source))))))
+
 (defun nael-infoview--rpc-at-source (method params callback)
-  "Call the RPC METHOD with PARAMS for the displayed position.
-Call CALLBACK with the result, or with nil on failure."
-  (let ((source nael-infoview--source))
-    (unless (and (markerp source) (buffer-live-p (marker-buffer source)))
-      (user-error "The infoview shows no Lean buffer"))
-    (nael-rpc-call (marker-buffer source) (marker-position source)
-                   method params callback)))
+  "Call the RPC METHOD with PARAMS for the text at point.
+Call CALLBACK with the result, or with nil on failure.  See
+`nael-infoview--rpc-target' for where the call goes."
+  (let ((target (or (nael-infoview--rpc-target)
+                    (user-error "The infoview shows no Lean buffer"))))
+    (nael-rpc-call (car target) (cdr target) method params callback)))
 
 (defun nael-infoview--popup-string (popup &optional text)
   "Return the string to display for the hover POPUP of a sub-term.
@@ -1947,12 +1968,10 @@ it will be called."
               (text (replace-regexp-in-string
                      "[ \t\n]+" " "
                      (buffer-substring-no-properties (car bounds) (cdr bounds))))
-              (source nael-infoview--source)
-              ((markerp source))
-              (buffer (marker-buffer source))
-              ((buffer-live-p buffer)))
+              (target (nael-infoview--rpc-target pos))
+              (buffer (car target)))
     (nael-rpc-call
-     buffer (marker-position source)
+     buffer (cdr target)
      "Lean.Widget.InteractiveDiagnostics.infoToInteractive"
      (plist-get subexpr :info)
      (lambda (popup)

@@ -28,6 +28,7 @@
 (require 'cl-lib)
 (require 'nael)
 (require 'nael-commands)
+(require 'nael-rpc)
 
 (defgroup nael-simp-steps nil
   "The goals between the lemmas of `simp' in `nael-mode'."
@@ -179,7 +180,16 @@ from `nael-simp-steps-tactic-at', in the current buffer."
 A plist with :key, see `nael-simp-steps--key', :lemmas, the lemmas as
 strings, :before, the goals before the tactic, :goals, a list of the
 goals after each step, and :error, a description of a failure.  While
-the steps are being worked out, :pending is non-nil.")
+the steps are being worked out, :pending is non-nil.  The goals are
+interactive, from the RPC session of the scratch buffer :scratch, or
+else plain strings.")
+
+(defun nael-simp-steps--release (cache)
+  "Release the server references of the goals in CACHE."
+  (when-let* ((scratch (plist-get cache :scratch)))
+    (nael-rpc-release scratch (nael-rpc-collect-refs
+                               (list :b (plist-get cache :before)
+                                     :g (vconcat (plist-get cache :goals)))))))
 
 (defun nael-simp-steps--key (tactic)
   "Return the key of TACTIC in the current buffer's present state."
@@ -188,8 +198,9 @@ the steps are being worked out, :pending is non-nil.")
 
 (defun nael-simp-steps--job (scratch text goals-pos callback)
   "Run TEXT in the SCRATCH buffer; call CALLBACK with a result.
-If GOALS-POS is non-nil, the result is the plain goals at that position
-of TEXT, counting from 1; otherwise the diagnostics of the last line.
+If GOALS-POS is non-nil, the result is the goals at that position of
+TEXT, counting from 1, interactive if it is (interactive . POS), see
+`nael--command-queue'; otherwise the diagnostics of the last line.
 The result is `failed' if the server did not answer."
   (let ((line (with-temp-buffer
                 (insert text)
@@ -215,19 +226,28 @@ Store them in `nael-simp-steps--cache' of BUFFER."
                                            key))))
            (state (list :key key :pending t))
            (scratch (nael--scratch-buffer))
+           (interactive (with-current-buffer scratch (nael-rpc--live-p)))
            steps)
+      (nael-simp-steps--release nael-simp-steps--cache)
       (setq nael-simp-steps--cache state)
       (cl-labels
           ((finish (&rest props)
-             (when (funcall current)
-               (with-current-buffer buffer
-                 (setq nael-simp-steps--cache
-                       (append (list :key key) props))))
+             (if (funcall current)
+                 (with-current-buffer buffer
+                   (setq nael-simp-steps--cache
+                         (append (list :key key
+                                       :scratch (and interactive scratch))
+                                 props)))
+               (when interactive
+                 (nael-simp-steps--release
+                  (append (list :scratch scratch) props))))
              (funcall done))
            (goals-of (text callback)
              (nael-simp-steps--job scratch (concat prefix text "\n")
-                                   (+ 1 (length prefix) (length text))
+                                   (goals-at (+ 1 (length prefix) (length text)))
                                    callback))
+           (goals-at (pos)
+             (if interactive (cons 'interactive pos) pos))
            (step (lemmas before k)
              (if (not (funcall current))
                  (funcall done)
@@ -252,7 +272,7 @@ Store them in `nael-simp-steps--cache' of BUFFER."
               (t
                ;; The goals before the tactic.
                (nael-simp-steps--job scratch (concat prefix "\n")
-                                     (1+ (length prefix))
+                                     (goals-at (1+ (length prefix)))
                                      (lambda (before)
                                        (if (eq before 'failed)
                                            (finish :error "the server did not answer")
@@ -342,10 +362,18 @@ They are the hypotheses that changed and the target."
                       (not (member line old)))
              collect line)))
 
-(defun nael-simp-steps-insert (steps pos indent)
+(defun nael-simp-steps-insert (steps pos indent &optional goal-string)
   "Insert the section for STEPS, from `nael-simp-steps', with point at POS.
-INDENT inserts a string indented, as `nael-infoview--insert-indented'."
+INDENT inserts a string indented, as `nael-infoview--insert-indented'.
+GOAL-STRING returns the text of an interactive goal; plain goals are
+strings already."
   (let* ((tactic (plist-get steps :tactic))
+         (text (lambda (goals)
+                 (mapcar (lambda (goal)
+                           (if (stringp goal)
+                               goal
+                             (substring-no-properties (funcall goal-string goal))))
+                         goals)))
          (lemmas (plist-get steps :lemmas))
          (current (nael-simp-steps-index tactic pos)))
     (insert (propertize (format "Simp steps%s"
@@ -360,14 +388,14 @@ INDENT inserts a string indented, as `nael-infoview--insert-indented'."
                                'face 'shadow)
               "\n"))
      (t
-      (let ((previous (append (plist-get steps :before) nil))
+      (let ((previous (funcall text (plist-get steps :before)))
             (k 0))
         (cl-loop
          for lemma in lemmas
          for goals in (plist-get steps :goals)
          do
          (setq k (1+ k))
-         (let ((goals (append goals nil))
+         (let ((goals (funcall text goals))
                (start (point)))
            (insert "  " (propertize (if (= k 1) lemma (concat "+ " lemma))
                                     'face 'nael-infoview-goal-heading)

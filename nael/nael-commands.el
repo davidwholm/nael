@@ -29,6 +29,7 @@
 (require 'cl-lib)
 (require 'nael)
 (require 'nael-eglot)
+(require 'nael-rpc)
 
 (declare-function eglot--signal-textDocument/didChange "eglot" ())
 (declare-function eglot--TextDocumentIdentifier "eglot" ())
@@ -258,7 +259,9 @@ Keeping the unchanged beginning lets Lean reuse its elaboration."
   "Jobs waiting for the scratch buffer, as (COMMAND TEXT LINE CALLBACK GOALS).
 If GOALS is non-nil, CALLBACK gets the goals at the end of TEXT, or at
 position GOALS if it is a number, instead of the diagnostics from LINE
-on.  A job without a COMMAND runs quietly.")
+on.  If GOALS is (interactive . POS), CALLBACK gets the interactive
+goals at POS, a vector, or `failed'.  A job without a COMMAND runs
+quietly.")
 
 (defvar-local nael--command-running nil
   "Non-nil while a hash command runs in this scratch buffer.
@@ -317,6 +320,16 @@ See the Commentary of `nael-commands' for how this works."
              (lambda (_)
                (cond
                 ((not (buffer-live-p buffer)))
+                ((eq (car-safe goals) 'interactive)
+                 (let ((finish (lambda (result)
+                                 (unwind-protect (funcall callback result)
+                                   (nael--run-next-command buffer)))))
+                   (unless (nael-rpc-call
+                            buffer (cdr goals) "Lean.Widget.getInteractiveGoals"
+                            nil
+                            (lambda (r) (funcall finish (vconcat (plist-get r :goals))))
+                            (lambda () (funcall finish 'failed)))
+                     (funcall finish 'failed))))
                 (goals
                  (jsonrpc-async-request
                   server :$/lean/plainGoal
