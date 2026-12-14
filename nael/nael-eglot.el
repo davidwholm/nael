@@ -808,7 +808,7 @@ not right after you indented it yourself.  For
     (with-current-buffer buffer
       (when (and (derived-mode-p 'nael-mode)
                  (bound-and-true-p electric-indent-mode)
-                 (not (memq last-command '(indent-for-tab-command nael-indent-line)))
+                 (not (memq last-command nael--indent-cycle-commands))
                  (save-excursion
                    (beginning-of-line)
                    (looking-at-p "[ \t]*·[ \t]*$")))

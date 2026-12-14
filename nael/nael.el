@@ -1181,11 +1181,26 @@ Like `nael-eglot-completion-at-point', a dot ends a name, as in `Or.'."
          (or (eql before ?.)
              (memq (char-syntax before) '(?w ?_))))))
 
+(defconst nael--indent-cycle-commands
+  '(indent-for-tab-command nael-indent-line nael-dedent-line)
+  "Commands that continue a run of `nael-indent-line' cycling.")
+
+(defun nael--indent-cycle-repeated-p ()
+  "Return non-nil if this command continues the current indentation cycle.
+That is when this and the last command cycle indentation, and nothing
+else changed since, e.g. a template inserted by the previous TAB."
+  (and (memq last-command nael--indent-cycle-commands)
+       (memq this-command nael--indent-cycle-commands)
+       nael--indent-cycle
+       (eql (car nael--indent-cycle) (buffer-chars-modified-tick))
+       (eql (cadr nael--indent-cycle) (line-beginning-position))))
+
 (defun nael-indent-line ()
   "Indent the current line as Lean code.
 The first invocation indents the line to the computed column, and
-repeated invocations on the same line cycle through plausible
-indentation columns, wherever point is on the line.  Only right after
+repeated invocations on the same line move it to the next deeper
+plausible column, wherever point is on the line, up to the deepest.
+\\[nael-dedent-line] moves it back out.  Only right after
 a name or a dot, where TAB completes when `tab-always-indent' is
 `complete', a line that is already indented plausibly is left alone."
   (interactive)
@@ -1196,25 +1211,14 @@ a name or a dot, where TAB completes when `tab-always-indent' is
                           (not (eq tab-always-indent t))
                           (nael--completion-context-p))))
     (when computed
-      (let* ((repeated (and (not completing)
-                            (memq last-command '(indent-for-tab-command
-                                                  nael-indent-line))
-                            (eq this-command last-command)
-                            nael--indent-cycle
-                            ;; Nothing else changed since, e.g. a
-                            ;; template inserted by the previous TAB.
-                            (eql (car nael--indent-cycle)
-                                 (buffer-chars-modified-tick))
-                            (eql (cadr nael--indent-cycle)
-                                 (line-beginning-position))))
+      (let* ((repeated (and (not completing) (nael--indent-cycle-repeated-p)))
              (candidates (if repeated
                              (cddr nael--indent-cycle)
                            (nael--indentation-candidates computed)))
              (column
               (cond
                (repeated
-                (or (cadr (member (current-indentation) candidates))
-                    (car candidates)))
+                (nael--next-indentation candidates #'>))
                ((and completing
                      ;; Not after an edit of the same command, e.g. the
                      ;; insertion of a template or a newline.
@@ -1229,6 +1233,36 @@ a name or a dot, where TAB completes when `tab-always-indent' is
         (setq nael--indent-cycle
               (cons (buffer-chars-modified-tick)
                     (cons (line-beginning-position) candidates)))))))
+
+(defun nael--next-indentation (candidates direction)
+  "Return the closest of CANDIDATES beyond the current indentation.
+DIRECTION is `>' for a deeper column and `<' for a shallower one.
+Without one, return the current indentation."
+  (let ((current (current-indentation)))
+    (or (seq-find (lambda (c) (funcall direction c current))
+                  (sort (copy-sequence candidates)
+                        (if (eq direction #'>) #'< #'>)))
+        current)))
+
+(defun nael-dedent-line ()
+  "Move the current line out to the next shallower plausible column.
+It considers the same columns as `nael-indent-line', which moves the
+line back in, and stops at column 0."
+  (interactive)
+  (when (nael-calculate-indentation)
+    (let* ((offset (- (current-column) (current-indentation)))
+           (candidates (if (nael--indent-cycle-repeated-p)
+                           (cddr nael--indent-cycle)
+                         (nael--indentation-candidates
+                          (nael-calculate-indentation))))
+           (column (nael--next-indentation candidates #'<)))
+      (unless (= column (current-indentation))
+        (indent-line-to column)
+        (when (> offset 0)
+          (forward-char offset)))
+      (setq nael--indent-cycle
+            (cons (buffer-chars-modified-tick)
+                  (cons (line-beginning-position) candidates))))))
 
 (defun nael-indent-region (start end)
   "Indent the lines between START and END.
@@ -1643,6 +1677,7 @@ the whole buffer: \\[universal-argument] \\[nael-browse-docs] reads a declaratio
 found by Loogle, \\[universal-argument] \\[nael-describe-input-at-point] inserts a symbol by name, and
 \\[universal-argument] \\[nael-apply-suggestion] applies all suggestions of the buffer."
   "<remap> <display-local-help>" #'eldoc-doc-buffer
+  "<backtab>" #'nael-dedent-line
   ;; Server and project.
   "C-c C-e" #'eglot
   "C-c C-d" #'nael-restart-file

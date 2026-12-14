@@ -507,15 +507,28 @@ def f (n : Nat) : Nat :=
 "))
 
 (ert-deftest nael-test-indent-cycling ()
+  "Repeated TAB moves the line deeper, and backtab moves it back out."
   (nael-test-with-buffer "theorem t : True := by\n  have : True := by\n    trivial\n¦exact this"
-    (let ((this-command 'indent-for-tab-command)
-          (last-command nil))
-      (nael-indent-line)
-      (should (= (current-indentation) 4))
-      (setq last-command 'indent-for-tab-command)
-      (nael-indent-line)
-      (should (= (current-indentation) 2)))))
-
+    (cl-flet ((press (command)
+                (setq this-command command)
+                (funcall command)
+                (setq last-command command)
+                (current-indentation)))
+      (let ((this-command nil)
+            (last-command nil))
+        (should (= (press #'nael-indent-line) 4))
+        (should (= (press #'nael-indent-line) 6))
+        ;; The deepest column is where it stops.
+        (should (= (press #'nael-indent-line) 6))
+        (should (= (press #'nael-dedent-line) 4))
+        (should (= (press #'nael-dedent-line) 2))
+        (should (= (press #'nael-dedent-line) 0))
+        (should (= (press #'nael-dedent-line) 0))
+        (should (= (press #'nael-indent-line) 2))
+        ;; Backtab dedents on its own too, not only after TAB.
+        (setq last-command nil)
+        (indent-line-to 4)
+        (should (= (press #'nael-dedent-line) 2))))))
 
 (ert-deftest nael-test-tab-after-bare-dot ()
   "TAB after a lone dot cycles its column and does not complete."
@@ -592,7 +605,7 @@ def f (n : Nat) : Nat :=
       (setq last-command 'indent-for-tab-command)
       (nael--note-command-tick)
       (nael-indent-line)
-      (should (= (current-indentation) 2))
+      (should (= (current-indentation) 6))
       (should (looking-back "(this)" (line-beginning-position)))))
   (nael-test-with-buffer "theorem t : True := by\n  trivial\n  exact foo ¦"
     (let ((tab-always-indent 'complete)
