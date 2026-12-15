@@ -47,8 +47,8 @@ your code.
    • *Goals at a glance:* the goal count in the mode line, tooltips when
      the mouse rests on a term, and a short form in the echo area when
      the infoview is closed.
-   • *Stepping through proofs* tactic by tactic, with the infoview
-     showing each state.
+   • *Stepping through proofs* tactic by tactic, and lemma by lemma
+     through ‘rw’ and ‘simp’, with the infoview showing each state.
    • *Output inline:* results of ‘#eval’, ‘#check’ and friends at the
      end of their line, and commands that run any hash command in the
      context of point without editing the file.
@@ -80,6 +80,10 @@ your code.
 * License and Credits::
 
 -- The Detailed Node Listing --
+
+Usage
+
+* Steps of simp::
 
 Changelog
 
@@ -201,6 +205,21 @@ Language server (via Eglot):
      Loogle for that sub-term (or else as ‘C-c C-l’ does), ‘C-c C-g c’
      inserts a case skeleton (see below), and ‘C-c C-g f i’ etc.  toggle
      the hypothesis filters.
+   • Within the lemmas of ‘simp [l₁, …, lₙ]’, ‘dsimp’ or ‘simp_all’, the
+     tactic state shows the goals after the lemmas up to point, as Lean
+     shows them within those of ‘rw’, and on the line of a tactic that
+     closes the goal, the goals it solved.  Lean records no goals within
+     a ‘simp’, so Nael runs the tactic with the first lemmas only, in
+     the hidden scratch file of the hash commands.  These goals are
+     interactive like the others, their sub-terms inspected in the
+     scratch file, and highlight what the lemma at point changed, or
+     right after ‘[’ what the first lemma will change.  The goal markers
+     likewise count the goals that the lemma at point solved, show them,
+     and mark those that the first lemma will solve.  A ‘simp’ without a
+     list lists its steps under ‘Simp steps’ instead, running as ‘simp?’
+     to learn its lemmas.  The steps show what the first lemmas do
+     together, not the order in which ‘simp’ rewrote.  See
+     ‘nael-simp-steps’.
    • In the infoview, resting the mouse on a sub-term of a goal or
      message highlights it and shows its type and documentation in a
      tooltip.
@@ -448,35 +467,33 @@ list.
 
    Navigation and editing:
 
-   • ‘TAB’ indents.  Repeat it with point in the indentation to cycle
-     through other plausible columns.  With ‘tab-always-indent’ set to
-     ‘complete’, ‘TAB’ after a name or a dot on a plausibly indented
-     line completes instead (after a lone ‘·’ it cycles the column, and
-     where nothing has been typed it does not complete; ‘M-TAB’ always
-     does), e.g.  with Corfu, and expands Tempel templates by name: Nael
-     tries ‘tempel-expand’, if you use it, before Eglot's completion.  A
-     new line continues the block above it, except after a blank line,
-     where it starts at the top level, and below a comment, which it
-     aligns with.  A block that starts on the line above continues at
-     its column: after ‘| .add a b => let x :’ f a=, the next line lines
-     up with ‘let’, and after a declaration's ‘:’ by tac= or ‘:’ do
-     act=, or an alternative of ‘induction … with’ or ‘cases … with’
-     such as ‘| succ n ih => simp’, with the first tactic or action, as
-     Lean requires.  The body of a declaration goes below the
-     declaration, however many lines its signature takes.  The arms of a
-     ‘match’ that hangs after an arm's ‘>’, as in ‘| .add => match t
-     with’, line up with the ‘match’, since Lean ends the inner match at
-     the first arm to the left of them.  Inside brackets, a block opened
-     by ‘by’, ‘fun … =>’ or ‘:=’ is indented, as in ‘(by’ or ‘f :’ fun x
-     ‘> by’ in a structure instance.  Comments on the fields of a
-     ‘structure’, ‘class’ or instance, or on the constructors of an
-     ‘inductive’ type, go with the fields, also after a blank line.  A
-     focusing dot ‘·’ goes inside the innermost enclosing dot whose
-     goals the server reports unsolved: below ‘· apply And.intro’, or
-     back out to an outer dot once an inner one’s goals are solved.
-     Otherwise it aligns with the dot above it.  A dot typed before the
-     server caught up moves when its report arrives, as long as the line
-     holds only the dot.
+   • ‘TAB’ (‘nael-indent-inwards’) indents, wherever point is on the
+     line: to the computed column, or from there to the next deeper
+     plausible column.  ‘S-TAB’ (‘nael-dedent-line’) moves the line back
+     out.  ‘TAB’ does not complete; ‘M-TAB’ does, e.g.  with Corfu, and
+     expands Tempel templates by name: Nael tries ‘tempel-expand’, if
+     you use it, before Eglot's completion.  A new line continues the
+     block above it, except after a blank line, where it starts at the
+     top level, and below a comment, which it aligns with.  A block that
+     starts on the line above continues at its column: after ‘| .add a b
+     => let x :’ f a=, the next line lines up with ‘let’, and after a
+     declaration's ‘:’ by tac= or ‘:’ do act=, or an alternative of
+     ‘induction … with’ or ‘cases … with’ such as ‘| succ n ih => simp’,
+     with the first tactic or action, as Lean requires.  The body of a
+     declaration goes below the declaration, however many lines its
+     signature takes.  The arms of a ‘match’ that hangs after an arm's
+     ‘>’, as in ‘| .add => match t with’, line up with the ‘match’,
+     since Lean ends the inner match at the first arm to the left of
+     them.  Inside brackets, a block opened by ‘by’, ‘fun … =>’ or ‘:=’
+     is indented, as in ‘(by’ or ‘f :’ fun x ‘> by’ in a structure
+     instance.  Comments on the fields of a ‘structure’, ‘class’ or
+     instance, or on the constructors of an ‘inductive’ type, go with
+     the fields, also after a blank line.  A focusing dot ‘·’ goes
+     inside the innermost enclosing dot whose goals the server reports
+     unsolved: below ‘· apply And.intro’, or back out to an outer dot
+     once an inner one’s goals are solved.  Otherwise it aligns with the
+     dot above it.  A dot typed before the server caught up moves when
+     its report arrives, as long as the line holds only the dot.
    • ‘C-M-a’ / ‘C-M-e’ move to the beginning or end of a declaration,
      including its doc comment and attributes.
    • ‘M-g i’ (‘imenu’) jumps to a declaration.
@@ -484,6 +501,29 @@ list.
      ‘nael-comment-use-block’.
    • ‘M-q’ fills the comment or doc comment at point.
    • ‘outline-minor-mode’ folds namespaces, sections and declarations.
+
+* Menu:
+
+* Steps of simp::
+
+
+File: nael.info,  Node: Steps of simp,  Up: Usage
+
+2.1 Steps of ‘simp’
+===================
+
+With point right after the ‘[’ of a ‘simp’, the infoview shows the goal
+before the first lemma, with what that lemma will rewrite in red.  ‘C-c
+C-n’, then ‘n’ and ‘p’, step through the lemmas: after each one, the
+infoview shows the goal with what the lemma changed in green, and at the
+end of the line, the goal that the ‘simp’ solved.
+
+   <https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps.png>
+
+   A ‘simp’ without a list shows its steps in a section of their own,
+with the lemmas that ‘simp?’ suggests:
+
+   <https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps-bare.png>
 
 
 File: nael.info,  Node: Configuration,  Next: Installation,  Prev: Usage,  Up: Top
@@ -914,19 +954,20 @@ of its many authors, who are listed in ‘nael.el’.
 
 Tag Table:
 Node: Top192
-Node: Get Started4195
-Node: Usage4864
-Node: Configuration27602
-Node: Installation32704
-Node: Development33763
-Node: Changelog36484
-Node: Version 090 (unreleased)36980
-Node: Version 082 from 2026-02-2246410
-Node: Version 080 from 2026-12-1646803
-Node: Version 070 from 2025-12-1547448
-Node: Version 062 from 2025-11-3048047
-Node: Version 060 from 2025-11-3048400
-Node: License and Credits49498
+Node: Get Started4273
+Node: Usage4942
+Node: Steps of simp28660
+Node: Configuration29416
+Node: Installation34518
+Node: Development35577
+Node: Changelog38298
+Node: Version 090 (unreleased)38794
+Node: Version 082 from 2026-02-2248224
+Node: Version 080 from 2026-12-1648617
+Node: Version 070 from 2025-12-1549262
+Node: Version 062 from 2025-11-3049861
+Node: Version 060 from 2025-11-3050214
+Node: License and Credits51312
 
 End Tag Table
 

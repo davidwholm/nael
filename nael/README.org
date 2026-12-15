@@ -147,6 +147,16 @@ Navigation and editing:
 - =M-q= fills the comment or doc comment at point.
 - ~outline-minor-mode~ folds namespaces, sections and declarations.
 
+** Steps of =simp=
+
+With point right after the =[= of a =simp=, the infoview shows the goal before the first lemma, with what that lemma will rewrite in red.  =C-c C-n=, then =n= and =p=, step through the lemmas: after each one, the infoview shows the goal with what the lemma changed in green, and at the end of the line, the goal that the =simp= solved.
+
+[[https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps.png]]
+
+A =simp= without a list shows its steps in a section of their own, with the lemmas that =simp?= suggests:
+
+[[https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps-bare.png]]
+
 * Configuration
 
 To view all user options, type =M-x customize-group RET nael RET=.  Notable ones:

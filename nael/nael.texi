@@ -37,7 +37,7 @@ Features:
 @item
 @strong{Goals at a glance:} the goal count in the mode line@comma{} tooltips when the mouse rests on a term@comma{} and a short form in the echo area when the infoview is closed.
 @item
-@strong{Stepping through proofs} tactic by tactic@comma{} with the infoview showing each state.
+@strong{Stepping through proofs} tactic by tactic@comma{} and lemma by lemma through @samp{rw} and @samp{simp}@comma{} with the infoview showing each state.
 @item
 @strong{Output inline:} results of @samp{#eval}@comma{} @samp{#check} and friends at the end of their line@comma{} and commands that run any hash command in the context of point without editing the file.
 @item
@@ -67,6 +67,10 @@ Features:
 
 @detailmenu
 --- The Detailed Node Listing ---
+
+Usage
+
+* Steps of @samp{simp}::
 
 Changelog
 
@@ -134,6 +138,8 @@ In the infoview@comma{} @samp{n} and @samp{p} step through the proof like @samp{
 Case skeletons: with point on a tactic that splits the goal@comma{} such as @samp{split}@comma{} @samp{cases h}@comma{} @samp{induction n} or @samp{constructor}@comma{} @samp{C-c C-g c} (@code{nael-insert-case-skeleton}) inserts a case for each goal it leaves@comma{} below the line: @samp{next b n h => sorry} naming the hypotheses that the tactic introduced as inaccessible (@samp{b✝ n✝ heq✝})@comma{} or @samp{· sorry} if there are none.  This is the closest Lean comes to a case split.
 @item
 You need not leave the Lean buffer for these: @samp{C-c C-g} followed by the infoview's key runs its goal commands from there@comma{} showing the infoview if it is hidden.  @samp{C-c C-g l} / @samp{r} / @samp{h} go through the goal history (after @samp{C-c C-g l}@comma{} plain @samp{l} and @samp{r} go on)@comma{} @samp{C-c C-g g} returns to the live state@comma{} @samp{C-c C-g n} / @samp{p} / @samp{<} / @samp{>} step through the proof (forward@comma{} back@comma{} to its start or end; plain @samp{n}@comma{} @samp{p}@comma{} @samp{<} and @samp{>} go on)@comma{} @samp{C-c C-g P} pins@comma{} @samp{C-c C-g o} opens the documentation of the sub-term selected in the infoview (or else of the declaration at point@comma{} like @samp{C-c C-o})@comma{} @samp{C-c C-g s} searches Loogle for that sub-term (or else as @samp{C-c C-l} does)@comma{} @samp{C-c C-g c} inserts a case skeleton (see below)@comma{} and @samp{C-c C-g f i} etc. toggle the hypothesis filters.
+@item
+Within the lemmas of @samp{simp [l₁@comma{} …@comma{} lₙ]}@comma{} @samp{dsimp} or @samp{simp_all}@comma{} the tactic state shows the goals after the lemmas up to point@comma{} as Lean shows them within those of @samp{rw}@comma{} and on the line of a tactic that closes the goal@comma{} the goals it solved.  Lean records no goals within a @samp{simp}@comma{} so Nael runs the tactic with the first lemmas only@comma{} in the hidden scratch file of the hash commands.  These goals are interactive like the others@comma{} their sub-terms inspected in the scratch file@comma{} and highlight what the lemma at point changed@comma{} or right after @samp{[} what the first lemma will change.  The goal markers likewise count the goals that the lemma at point solved@comma{} show them@comma{} and mark those that the first lemma will solve.  A @samp{simp} without a list lists its steps under @samp{Simp steps} instead@comma{} running as @samp{simp?} to learn its lemmas.  The steps show what the first lemmas do together@comma{} not the order in which @samp{simp} rewrote.  See @code{nael-simp-steps}.
 @item
 In the infoview@comma{} resting the mouse on a sub-term of a goal or message highlights it and shows its type and documentation in a tooltip.
 @item
@@ -297,6 +303,21 @@ Navigation and editing:
 @item
 @code{outline-minor-mode} folds namespaces@comma{} sections and declarations.
 @end itemize
+
+@menu
+* Steps of @samp{simp}::
+@end menu
+
+@node Steps of @samp{simp}
+@section Steps of @samp{simp}
+
+With point right after the @samp{[} of a @samp{simp}@comma{} the infoview shows the goal before the first lemma@comma{} with what that lemma will rewrite in red.  @samp{C-c C-n}@comma{} then @samp{n} and @samp{p}@comma{} step through the lemmas: after each one@comma{} the infoview shows the goal with what the lemma changed in green@comma{} and at the end of the line@comma{} the goal that the @samp{simp} solved.
+
+@uref{https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps.png}
+
+A @samp{simp} without a list shows its steps in a section of their own@comma{} with the lemmas that @samp{simp?} suggests:
+
+@uref{https://raw.githubusercontent.com/davidwholm/nael/improved/images/simp-steps-bare.png}
 
 @node Configuration
 @chapter Configuration
