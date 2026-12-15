@@ -55,7 +55,7 @@
 
 (defconst nael-simp-steps--tactic-rx
   (rx symbol-start (group (or "simp" "dsimp" "simp_all")) symbol-end
-      (not (any "?" "!")))
+      (or eol (not (any "?" "!"))))
   "Regexp for a tactic whose steps can be shown, with its name in group 1.")
 
 (defun nael-simp-steps--code-p (pos)
@@ -216,6 +216,17 @@ their sub-terms, like the operator of `a + b' and `c + d', unlike that of
                        t)))
                  new old)))
 
+(defun nael-simp-steps--sub-term-p (text code)
+  "Return non-nil if TEXT is that of a sub-term within the tagged text CODE."
+  (cond
+   ((plist-member code :tag)
+    (let ((child (aref (plist-get code :tag) 1)))
+      (or (equal text (nael-simp-steps--text child))
+          (nael-simp-steps--sub-term-p text child))))
+   ((plist-member code :append)
+    (seq-some (lambda (part) (nael-simp-steps--sub-term-p text part))
+              (plist-get code :append)))))
+
 (defun nael-simp-steps--diff-code (new old status)
   "Mark the sub-terms of the tagged text NEW that differ from OLD.
 Both have no diff statuses.  Return (CODE . UNMARKED): CODE is NEW
@@ -234,6 +245,12 @@ if a change was found that an enclosing sub-term has to mark."
                                  (aref tag 0))
                                (car child)))
             nil)))
+   ;; One term became a part of the other, as `a + b + 0' becomes `a + b':
+   ;; their parts don't correspond, even if both are sums.
+   ((and (plist-member new :append) (plist-member old :append)
+         (or (nael-simp-steps--sub-term-p (nael-simp-steps--text new) old)
+             (nael-simp-steps--sub-term-p (nael-simp-steps--text old) new)))
+    (cons new t))
    ((and (plist-member new :append) (plist-member old :append)
          (nael-simp-steps--same-shape-p (plist-get new :append)
                                         (plist-get old :append)))

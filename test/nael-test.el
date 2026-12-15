@@ -3097,6 +3097,48 @@ DIFF is added to the info of the equation."
       (should-not (string-match-p "diffStatus"
                                   (prin1-to-string (aref (plist-get marked :tag) 1)))))))
 
+(ert-deftest nael-test-simp-steps-tactic-at-line-end ()
+  "A `simp' is found with nothing after it, at the end of a line or buffer."
+  (require 'nael-simp-steps)
+  (dolist (end '("" "\n" " \n" "\n  rfl\n"))
+    (nael-test-with-buffer (concat "example : p := by\n  simp" end)
+      (let ((tactic (nael-simp-steps-tactic-at
+                     (save-excursion (goto-char (point-min)) (line-end-position 2)))))
+        (should (equal (plist-get tactic :name) "simp"))
+        (should-not (plist-get tactic :list)))))
+  (dolist (text '("simp?" "simp!" "simp_rw"))
+    (nael-test-with-buffer (concat "example : p := by\n  " text "\n")
+      (should-not (nael-simp-steps-tactic-at
+                   (save-excursion (goto-char (point-min)) (line-end-position 2)))))))
+
+(ert-deftest nael-test-simp-steps-diff-sub-term ()
+  "A term that became a part of the old one is marked as a whole."
+  (require 'nael-simp-steps)
+  (cl-labels ((leaf (text) (list :tag (vector '(:info 1) (list :text text))))
+              (sum (a b) (list :tag (vector '(:info 2)
+                                            (list :append (vector a '(:text " + ") b)))))
+              (marked (code)
+                (cond
+                 ((plist-member code :tag)
+                  (let ((tag (plist-get code :tag)))
+                    (append (and (plist-get (aref tag 0) :diffStatus)
+                                 (list (nael-simp-steps--text code)))
+                            (marked (aref tag 1)))))
+                 ((plist-member code :append)
+                  (mapcan #'marked (append (plist-get code :append) nil)))))
+              (diff (new old)
+                (marked (nael-simp-steps--mark new old "wasChanged"))))
+    (let ((a (leaf "a")) (b (leaf "b")) (c (leaf "c")) (zero (leaf "0")))
+      ;; a + b + 0 becomes a + b, and the other way around.
+      (should (equal (diff (sum a b) (sum (sum a b) zero)) '("a + b")))
+      (should (equal (diff (sum (sum a b) zero) (sum a b)) '("a + b + 0")))
+      ;; Also within a larger term, whose other parts stay unmarked.
+      (should (equal (diff (sum (sum a b) c) (sum (sum (sum a b) zero) c))
+                     '("a + b")))
+      ;; Parts that do correspond are still marked one by one.
+      (should (equal (diff (sum a c) (sum a b)) '("c")))
+      (should (equal (diff (sum b b) (sum a a)) '("b" "b"))))))
+
 (provide 'nael-test)
 
 ;;; nael-test.el ends here
