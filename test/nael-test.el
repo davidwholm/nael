@@ -530,6 +530,59 @@ def f (n : Nat) : Nat :=
         (indent-line-to 4)
         (should (= (press #'nael-dedent-line) 2))))))
 
+(ert-deftest nael-test-indent-inwards-anywhere ()
+  "TAB and S-TAB move the line in and out wherever point is."
+  (dolist (text '("  exact foo¦" "  exa¦ct foo" "  ¦exact foo" "  exact (foo) ¦"))
+    (nael-test-with-buffer (concat "theorem t : True := by\n  have : True := by\n    trivial\n" text)
+      (let ((rest (buffer-substring (point) (line-end-position))))
+        (cl-flet ((press (command)
+                    (setq this-command command)
+                    (funcall command)
+                    (setq last-command command)
+                    (should (looking-at-p (regexp-quote rest)))
+                    (current-indentation))
+                  (indent-to-afresh (column)
+                    (let ((offset (- (current-column) (current-indentation))))
+                      (indent-line-to column)
+                      (forward-char offset)
+                      (setq last-command nil))))
+          (let ((this-command nil)
+                (last-command nil))
+            ;; Shallower than the computed column, so TAB goes there.
+            (should (= (press #'nael-indent-inwards) 4))
+            (should (= (press #'nael-indent-inwards) 6))
+            (should (= (press #'nael-indent-inwards) 6))
+            (should (= (press #'nael-dedent-line) 4))
+            (should (= (press #'nael-dedent-line) 2))
+            (should (= (press #'nael-dedent-line) 0))
+            ;; Right after S-TAB, TAB takes one step back in.
+            (should (= (press #'nael-indent-inwards) 2))
+            ;; Afresh, a line shallower than computed goes to it.
+            (indent-to-afresh 0)
+            (should (= (press #'nael-indent-inwards) 4))
+            ;; At it, TAB goes deeper.
+            (setq last-command nil)
+            (should (= (press #'nael-indent-inwards) 6))
+            ;; And an implausible column is fixed.
+            (indent-to-afresh 5)
+            (should (= (press #'nael-indent-inwards) 4))))))))
+
+(ert-deftest nael-test-indent-inwards-inline-by ()
+  "TAB reaches the column of a tactic after `by' on the line above."
+  (nael-test-with-buffer "theorem t : True := by\n  have : True := by intro x\n¦\n  sorry"
+    (let ((this-command 'nael-indent-inwards)
+          (last-command nil))
+      (nael-indent-inwards)
+      (should (= (current-indentation) 2))
+      (setq last-command 'nael-indent-inwards)
+      (nael-indent-inwards)
+      (should (= (current-indentation) 4))
+      (nael-indent-inwards)
+      (should (= (current-indentation) 20))
+      (setq this-command 'nael-dedent-line)
+      (nael-dedent-line)
+      (should (= (current-indentation) 4)))))
+
 (ert-deftest nael-test-tab-after-bare-dot ()
   "TAB after a lone dot cycles its column and does not complete."
   (skip-unless (require 'eglot nil t))

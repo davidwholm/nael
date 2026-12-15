@@ -1145,11 +1145,31 @@ For `pre-command-hook'."
 A list (TICK LINE-START . COLUMNS): the buffer's modification tick and
 the line after the last indentation, and the candidate columns.")
 
+(defun nael--inline-block-columns ()
+  "Return the columns of tactics or actions after `by' or `do' on this line.
+As in `have h : p := by intro x', where the next line may continue the
+tactic block at the column of `intro'."
+  (save-excursion
+    (back-to-indentation)
+    (let ((eol (line-end-position))
+          columns)
+      (while (re-search-forward (rx symbol-start (or "by" "do") symbol-end
+                                    (+ blank))
+                                eol t)
+        (unless (or (nth 8 (nael--ppss (match-beginning 0)))
+                    (eolp)
+                    (looking-at-p "--"))
+          (push (current-column) columns)))
+      columns)))
+
 (defun nael--indentation-candidates (computed)
   "Return candidate columns for the current line, starting with COMPUTED.
 The other candidates are the indentation levels of the enclosing lines,
-up to the closest top-level line."
-  (let ((levels (list 0)))
+up to the closest top-level line, and the columns of the tactics after a
+`by' on the line above, to continue that block."
+  (let ((levels (cons 0 (save-excursion
+                          (and (nael--previous-code-line)
+                               (nael--inline-block-columns))))))
     (save-excursion
       (let ((continue t))
         (while (and continue (nael--previous-code-line))
@@ -1182,7 +1202,8 @@ Like `nael-eglot-completion-at-point', a dot ends a name, as in `Or.'."
              (memq (char-syntax before) '(?w ?_))))))
 
 (defconst nael--indent-cycle-commands
-  '(indent-for-tab-command nael-indent-line nael-dedent-line)
+  '(indent-for-tab-command nael-indent-line nael-indent-inwards
+    nael-dedent-line)
   "Commands that continue a run of `nael-indent-line' cycling.")
 
 (defun nael--indent-cycle-repeated-p ()
@@ -1244,10 +1265,44 @@ Without one, return the current indentation."
                         (if (eq direction #'>) #'< #'>)))
         current)))
 
+(defun nael-indent-inwards ()
+  "Move the current line in, wherever point is on the line.
+A line that is not at a plausible column, or that is shallower than the
+computed column, goes to the computed column.  Otherwise, and when
+repeated or right after \\[nael-dedent-line], it goes to the next deeper
+plausible column, up to the deepest.  \\[nael-dedent-line] moves
+it back out.  With an active region, indent the region instead.
+
+Unlike `indent-for-tab-command', this never completes; \\[completion-at-point]
+does."
+  (interactive)
+  (if (use-region-p)
+      (indent-region (region-beginning) (region-end))
+    (when-let* ((computed (nael-calculate-indentation)))
+      (let* ((offset (- (current-column) (current-indentation)))
+             (current (current-indentation))
+             (repeated (nael--indent-cycle-repeated-p))
+             (candidates (if repeated
+                             (cddr nael--indent-cycle)
+                           (nael--indentation-candidates computed)))
+             (column (if (and (not repeated)
+                              (or (< current computed)
+                                  (not (memq current candidates))))
+                         computed
+                       (nael--next-indentation candidates #'>))))
+        (unless (= column current)
+          (indent-line-to column)
+          (when (> offset 0)
+            (forward-char offset)))
+        (setq nael--indent-cycle
+              (cons (buffer-chars-modified-tick)
+                    (cons (line-beginning-position) candidates)))))))
+
 (defun nael-dedent-line ()
   "Move the current line out to the next shallower plausible column.
-It considers the same columns as `nael-indent-line', which moves the
-line back in, and stops at column 0."
+It considers the same columns as `nael-indent-inwards', which moves
+the line back in, and stops at column 0.  It works wherever point is on
+the line."
   (interactive)
   (when (nael-calculate-indentation)
     (let* ((offset (- (current-column) (current-indentation)))
@@ -1677,6 +1732,7 @@ the whole buffer: \\[universal-argument] \\[nael-browse-docs] reads a declaratio
 found by Loogle, \\[universal-argument] \\[nael-describe-input-at-point] inserts a symbol by name, and
 \\[universal-argument] \\[nael-apply-suggestion] applies all suggestions of the buffer."
   "<remap> <display-local-help>" #'eldoc-doc-buffer
+  "TAB" #'nael-indent-inwards
   "<backtab>" #'nael-dedent-line
   ;; Server and project.
   "C-c C-e" #'eglot
